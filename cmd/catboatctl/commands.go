@@ -1,0 +1,1230 @@
+// Copyright 2026 Packet Boats
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/packet-boats/catboatctl/internal/client"
+)
+
+type items[T any] struct {
+	Items []T `json:"items"`
+}
+
+func api() (*client.Client, *Config, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, nil, err
+	}
+	if cfg.Token == "" {
+		return nil, nil, errors.New("not logged in; run catboatctl login")
+	}
+	c, err := newClient(cfg)
+	return c, cfg, err
+}
+
+var stdin = bufio.NewReader(os.Stdin)
+
+func readLine(prompt string) (string, error) {
+	fmt.Fprint(os.Stderr, prompt)
+	s, err := stdin.ReadString('\n')
+	if err != nil && s == "" {
+		return "", err
+	}
+	return strings.TrimSpace(s), nil
+}
+
+func secretArg(file, env, prompt string) (string, error) {
+	if file != "" {
+		b, err := os.ReadFile(file)
+		return strings.TrimSpace(string(b)), err
+	}
+	if env != "" {
+		if v := os.Getenv(env); v != "" {
+			return v, nil
+		}
+	}
+	return readLine(prompt)
+}
+
+func init() {
+	register("login", "log in with password and one-time code; pins the control plane CA", cmdLogin)
+	register("logout", "end this session", cmdLogout)
+	register("installation", "show the installation", cmdInstallation)
+
+	register("hosts token", "--name NAME: create a one-time enrollment token and install command", cmdHostToken)
+	register("hosts list", "list Hosts", cmdHostList)
+	register("hosts get", "HOST: show a Host", cmdHostGet)
+	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
+	register("hosts engine", "HOST --version V [--wait]: install an engine version from the signed manifest", cmdHostEngine)
+
+	register("nodes import", "--name --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
+	register("nodes list", "list Nodes", cmdNodeList)
+	register("nodes get", "NODE: show a Node and its capabilities", cmdNodeGet)
+	register("nodes probe", "NODE [--wait]: probe again from the dialing Host", cmdNodeProbe)
+	register("nodes override", "NODE PROPERTY --state declared|false [--value] --reason: override a probe result", cmdNodeOverride)
+	register("nodes delete", "NODE: delete a Node no route uses", cmdNodeDelete)
+
+	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
+	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
+	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--note]: plan, apply and watch", cmdRouteApply)
+	register("routes list", "list routes", cmdRouteList)
+	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
+
+	register("operations get", "ID: show an operation", cmdOpGet)
+	register("operations watch", "ID: follow an operation until it ends", cmdOpWatch)
+
+	register("subscribers create", "--name [--external-id]: create a subscriber", cmdSubCreate)
+	register("subscribers list", "list subscribers", cmdSubList)
+	register("devices create", "--subscriber S --name N: create a device credential", cmdDeviceCreate)
+	register("devices list", "--subscriber S: list a subscriber's devices", cmdDeviceList)
+	register("assignments list", "--subscriber S: list which routes each device may use", cmdAssignList)
+	register("assignments add", "--subscriber S --device D --route R: let a device use a route", cmdAssignAdd)
+	register("assignments remove", "--subscriber S --device D --route R: stop a device using a route", cmdAssignRemove)
+	register("config export", "--subscriber S --device D [--format singbox|uri] [--out FILE]: client configuration", cmdConfigExport)
+
+	register("audit list", "[--resource ID] [--action A] [--limit N]: recent audit events", cmdAuditList)
+}
+
+// ---- login ----
+
+func cmdLogin(ctx context.Context, args []string) error {
+	fs := flags("login")
+	server := fs.String("server", "", "Admin API URL, https://host:port")
+	ca := fs.String("ca-sha256", "", "SHA-256 fingerprint of the control plane CA (catboat-server init prints it)")
+	name := fs.String("server-name", "", "TLS name of the control plane (default: host of --server)")
+	login := fs.String("login", "", "login")
+	pwFile := fs.String("password-file", "", "read the password from a file (else $CATBOAT_PASSWORD or stdin)")
+	totp := fs.String("totp", "", "one-time code (else $CATBOAT_TOTP or stdin)")
+	label := fs.String("label", "", "session label")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	old, _ := loadConfig()
+	cfg := &Config{Server: *server, ServerName: *name, CASHA256: *ca, Login: *login}
+	if old != nil {
+		if cfg.Server == "" {
+			cfg.Server, cfg.ServerName = old.Server, old.ServerName
+		}
+		if cfg.CASHA256 == "" {
+			cfg.CASHA256 = old.CASHA256
+		}
+		if cfg.Login == "" {
+			cfg.Login = old.Login
+		}
+	}
+	if cfg.Server == "" || cfg.CASHA256 == "" {
+		return errors.New("login needs --server and --ca-sha256 the first time")
+	}
+	var err error
+	if cfg.Login == "" {
+		if cfg.Login, err = readLine("login: "); err != nil {
+			return err
+		}
+	}
+	pw, err := secretArg(*pwFile, "CATBOAT_PASSWORD", "password: ")
+	if err != nil {
+		return err
+	}
+	code := *totp
+	if code == "" {
+		if code, err = secretArg("", "CATBOAT_TOTP", "one-time code: "); err != nil {
+			return err
+		}
+	}
+	c, err := newClient(cfg)
+	if err != nil {
+		return err
+	}
+	if *label == "" {
+		h, _ := os.Hostname()
+		*label = "catboatctl@" + h
+	}
+	s, err := decode[client.CliSession](c.CreateCliSession(ctx, client.LoginRequest{Login: cfg.Login, Password: pw, TotpCode: code, Label: label}))
+	if err != nil {
+		return err
+	}
+	cfg.Token = deref(s.Token)
+	if err := saveConfig(cfg); err != nil {
+		return err
+	}
+	fmt.Printf("logged in as %s; session %s expires %s\n", cfg.Login, s.TokenPrefix, s.ExpiresAt.Local().Format(time.RFC3339))
+	return nil
+}
+
+func cmdLogout(ctx context.Context, _ []string) error {
+	c, cfg, err := api()
+	if err != nil {
+		return err
+	}
+	ss, err := decode[items[client.CliSession]](c.ListCliSessions(ctx))
+	if err != nil {
+		return err
+	}
+	for _, s := range ss.Items {
+		if strings.HasPrefix(cfg.Token, s.TokenPrefix) {
+			if _, err := decode[struct{}](c.RevokeCliSession(ctx, s.Id)); err != nil {
+				return err
+			}
+		}
+	}
+	cfg.Token = ""
+	return saveConfig(cfg)
+}
+
+func cmdInstallation(ctx context.Context, _ []string) error {
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	in, err := decode[client.Installation](c.GetInstallation(ctx))
+	if err != nil || output == "json" {
+		return orJSON(in, err)
+	}
+	fmt.Printf("installation:    %s\nversion:         %s\nagent endpoint:  %s\nca_sha256:       %s\ndefault engine:  sing-box %s\n",
+		in.Id, in.Version, in.AgentEndpoint, in.CaSha256, in.DefaultEngineVersion)
+	return nil
+}
+
+func orJSON(v any, err error) error {
+	if err != nil {
+		return err
+	}
+	return printJSON(v)
+}
+
+// ---- resolution by name or ID ----
+
+func resolveHost(ctx context.Context, c *client.Client, ref string) (client.Host, error) {
+	if id, err := uuid.Parse(ref); err == nil {
+		return decode[client.Host](c.GetHost(ctx, id))
+	}
+	hs, err := decode[items[client.Host]](c.ListHosts(ctx))
+	if err != nil {
+		return client.Host{}, err
+	}
+	for _, h := range hs.Items {
+		if h.Name == ref {
+			return h, nil
+		}
+	}
+	return client.Host{}, fmt.Errorf("no Host named %q", ref)
+}
+
+func resolveNode(ctx context.Context, c *client.Client, ref string) (client.Node, error) {
+	if id, err := uuid.Parse(ref); err == nil {
+		return decode[client.Node](c.GetNode(ctx, id))
+	}
+	ns, err := decode[items[client.Node]](c.ListNodes(ctx))
+	if err != nil {
+		return client.Node{}, err
+	}
+	for _, n := range ns.Items {
+		if n.Name == ref {
+			return n, nil
+		}
+	}
+	return client.Node{}, fmt.Errorf("no Node named %q", ref)
+}
+
+func resolveRoute(ctx context.Context, c *client.Client, ref string) (client.RouteInstance, error) {
+	if id, err := uuid.Parse(ref); err == nil {
+		return decode[client.RouteInstance](c.GetRouteInstance(ctx, id))
+	}
+	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx))
+	if err != nil {
+		return client.RouteInstance{}, err
+	}
+	for _, r := range rs.Items {
+		if r.Name == ref {
+			return decode[client.RouteInstance](c.GetRouteInstance(ctx, r.Id))
+		}
+	}
+	return client.RouteInstance{}, fmt.Errorf("no route named %q", ref)
+}
+
+func resolveSubscriber(ctx context.Context, c *client.Client, ref string) (client.Subscriber, error) {
+	if ref == "" {
+		return client.Subscriber{}, errors.New("--subscriber is required")
+	}
+	if id, err := uuid.Parse(ref); err == nil {
+		return decode[client.Subscriber](c.GetSubscriber(ctx, id))
+	}
+	ss, err := decode[items[client.Subscriber]](c.ListSubscribers(ctx))
+	if err != nil {
+		return client.Subscriber{}, err
+	}
+	var found []client.Subscriber
+	for _, s := range ss.Items {
+		if s.Name == ref || deref(s.ExternalId) == ref {
+			found = append(found, s)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return client.Subscriber{}, fmt.Errorf("no subscriber named %q", ref)
+	case 1:
+		return found[0], nil
+	}
+	return client.Subscriber{}, fmt.Errorf("%d subscribers are named %q; use the ID", len(found), ref)
+}
+
+func resolveDevice(ctx context.Context, c *client.Client, sub client.Subscriber, ref string) (client.Credential, error) {
+	if ref == "" {
+		return client.Credential{}, errors.New("--device is required")
+	}
+	ds, err := decode[items[client.Credential]](c.ListCredentials(ctx, sub.Id))
+	if err != nil {
+		return client.Credential{}, err
+	}
+	for _, d := range ds.Items {
+		if d.Id.String() == ref || d.Name == ref {
+			return d, nil
+		}
+	}
+	return client.Credential{}, fmt.Errorf("subscriber %s has no device %q", sub.Name, ref)
+}
+
+// ---- hosts ----
+
+func cmdHostToken(ctx context.Context, args []string) error {
+	fs := flags("hosts token")
+	name := fs.String("name", "", "name of the new Host")
+	ttl := fs.Int("ttl", 3600, "seconds the token is valid")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	t, err := decode[client.EnrollmentToken](c.CreateEnrollmentToken(ctx, client.EnrollmentTokenCreate{HostName: *name, TtlSeconds: ttl}))
+	if err != nil || output == "json" {
+		return orJSON(t, err)
+	}
+	fmt.Printf("token for %s (expires %s, works once):\n  %s\n\ninstall command:\n  %s\n", t.HostName,
+		t.ExpiresAt.Local().Format(time.RFC3339), deref(t.Token), deref(t.InstallCommand))
+	return nil
+}
+
+func printHosts(hs []client.Host) {
+	tw := table()
+	fmt.Fprintln(tw, "NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN")
+	for _, h := range hs {
+		e := h.Engine
+		seen := "-"
+		if h.LastSeenAt != nil {
+			seen = time.Since(*h.LastSeenAt).Truncate(time.Second).String() + " ago"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
+			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen)
+	}
+	tw.Flush()
+}
+
+func cmdHostList(ctx context.Context, _ []string) error {
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	hs, err := decode[items[client.Host]](c.ListHosts(ctx))
+	if err != nil || output == "json" {
+		return orJSON(hs, err)
+	}
+	printHosts(hs.Items)
+	return nil
+}
+
+func cmdHostGet(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: hosts get HOST")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	h, err := resolveHost(ctx, c, args[0])
+	if err != nil || output == "json" {
+		return orJSON(h, err)
+	}
+	printHosts([]client.Host{h})
+	e := h.Engine
+	if deref(e.InstallState) == client.EngineStateInstallStateFailed {
+		fmt.Printf("\nengine install failed: %s: %s\n", deref(e.InstallErrorCode), deref(e.InstallErrorDetail))
+	}
+	return nil
+}
+
+func cmdHostSetAddress(ctx context.Context, args []string) error {
+	if len(args) != 2 {
+		return errors.New("usage: hosts set-address HOST ADDRESS")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	h, err := resolveHost(ctx, c, args[0])
+	if err != nil {
+		return err
+	}
+	h, err = decode[client.Host](c.UpdateHost(ctx, h.Id, client.HostUpdate{Address: &args[1]}))
+	if err != nil || output == "json" {
+		return orJSON(h, err)
+	}
+	printHosts([]client.Host{h})
+	return nil
+}
+
+func cmdHostEngine(ctx context.Context, args []string) error {
+	fs := flags("hosts engine")
+	ver := fs.String("version", "", "engine version from the signed manifest")
+	wait := fs.Bool("wait", false, "wait for the install to finish")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || *ver == "" {
+		return errors.New("usage: hosts engine HOST --version V [--wait]")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	h, err := resolveHost(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	if h, err = decode[client.Host](c.SetHostEngine(ctx, h.Id, client.EngineRequest{Engine: client.EngineRequestEngineSingbox, Version: *ver})); err != nil {
+		return err
+	}
+	fmt.Printf("%s: installing sing-box %s\n", h.Name, *ver)
+	if !*wait {
+		return nil
+	}
+	deadline := time.Now().Add(10 * time.Minute)
+	for time.Now().Before(deadline) {
+		if h, err = decode[client.Host](c.GetHost(ctx, h.Id)); err != nil {
+			return err
+		}
+		switch deref(h.Engine.InstallState) {
+		case client.EngineStateInstallStateInstalled:
+			fmt.Printf("%s: sing-box %s installed (sha256 %s)\n", h.Name, deref(h.Engine.InstallVersion), deref(h.Engine.BinarySha256))
+			return nil
+		case client.EngineStateInstallStateFailed:
+			fmt.Printf("%s: install failed: %s: %s\n", h.Name, deref(h.Engine.InstallErrorCode), deref(h.Engine.InstallErrorDetail))
+			return exitError(1)
+		}
+		if err := sleep(ctx, time.Second); err != nil {
+			return err
+		}
+	}
+	return errors.New("timed out waiting for the install")
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+// ---- nodes ----
+
+func cmdNodeImport(ctx context.Context, args []string) error {
+	fs := flags("nodes import")
+	name := fs.String("name", "", "Node name")
+	endpoint := fs.String("endpoint", "", "SOCKS5 address, host:port")
+	from := fs.String("dialed-from", "", "the Host that dials this Node; it runs the probes")
+	user := fs.String("username", "", "SOCKS5 username")
+	pwFile := fs.String("password-file", "", "file with the SOCKS5 password")
+	pwEnv := fs.String("password-env", "", "environment variable with the SOCKS5 password")
+	wait := fs.Bool("wait", false, "wait for the first probe")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	host, portS, err := net.SplitHostPort(*endpoint)
+	if err != nil {
+		return fmt.Errorf("--endpoint: %w", err)
+	}
+	port, _ := strconv.Atoi(portS)
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	h, err := resolveHost(ctx, c, *from)
+	if err != nil {
+		return err
+	}
+	body := client.NodeCreate{Name: *name, Type: client.ExternalSocks, Endpoint: client.Endpoint{Host: host, Port: port}, DialedFromHostId: h.Id}
+	if *user != "" {
+		a := client.NodeAuth{Username: *user}
+		if *pwFile != "" || *pwEnv != "" {
+			pw, err := secretArg(*pwFile, *pwEnv, "")
+			if err != nil {
+				return err
+			}
+			a.Password = &pw
+		}
+		body.Auth = &a
+	}
+	n, err := decode[client.Node](c.CreateNode(ctx, body))
+	if err != nil {
+		return err
+	}
+	if *wait {
+		if n, err = waitProbe(ctx, c, n); err != nil {
+			return err
+		}
+	}
+	if output == "json" {
+		return printJSON(n)
+	}
+	printNode(n)
+	return nil
+}
+
+func waitProbe(ctx context.Context, c *client.Client, n client.Node) (client.Node, error) {
+	deadline := time.Now().Add(2 * time.Minute)
+	for n.Status == client.NodeStatusProbing && time.Now().Before(deadline) {
+		if err := sleep(ctx, time.Second); err != nil {
+			return n, err
+		}
+		var err error
+		if n, err = decode[client.Node](c.GetNode(ctx, n.Id)); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress", "udp_relay", "ipv6_egress"}
+
+func printNode(n client.Node) {
+	fmt.Printf("%s  %s  %s:%d  status %s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
+	tw := table()
+	fmt.Fprintln(tw, "  PROPERTY\tSTATE\tVALUE\tNOTE")
+	for _, k := range capOrder {
+		cp, ok := n.Capabilities[k]
+		if !ok {
+			continue
+		}
+		note := deref(cp.Detail)
+		if cp.DeclaredBy != nil {
+			note = fmt.Sprintf("override by %s: %s", *cp.DeclaredBy, deref(cp.Reason))
+			if deref(cp.ProbeDisagrees) {
+				note += " (probe disagrees: " + deref(cp.Detail) + ")"
+			}
+		}
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", k, cp.State, deref(cp.Value), note)
+	}
+	tw.Flush()
+}
+
+func cmdNodeList(ctx context.Context, _ []string) error {
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	ns, err := decode[items[client.Node]](c.ListNodes(ctx))
+	if err != nil || output == "json" {
+		return orJSON(ns, err)
+	}
+	tw := table()
+	fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS")
+	for _, n := range ns.Items {
+		fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s\t%s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status, deref(n.Capabilities["egress_address"].Value))
+	}
+	tw.Flush()
+	return nil
+}
+
+func cmdNodeGet(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: nodes get NODE")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, args[0])
+	if err != nil || output == "json" {
+		return orJSON(n, err)
+	}
+	printNode(n)
+	return nil
+}
+
+func cmdNodeProbe(ctx context.Context, args []string) error {
+	fs := flags("nodes probe")
+	wait := fs.Bool("wait", false, "wait for the result")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New("usage: nodes probe NODE [--wait]")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	if n, err = decode[client.Node](c.ProbeNode(ctx, n.Id)); err != nil {
+		return err
+	}
+	if *wait {
+		if n, err = waitProbe(ctx, c, n); err != nil {
+			return err
+		}
+	}
+	if output == "json" {
+		return printJSON(n)
+	}
+	printNode(n)
+	return nil
+}
+
+func cmdNodeOverride(ctx context.Context, args []string) error {
+	fs := flags("nodes override")
+	state := fs.String("state", "", "declared or false")
+	value := fs.String("value", "", "value, e.g. the egress address")
+	reason := fs.String("reason", "", "why the probe result is overridden (audited)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return errors.New("usage: nodes override NODE PROPERTY --state declared|false [--value V] --reason R")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	body := client.CapabilityOverride{State: client.CapabilityOverrideState(*state), Reason: *reason}
+	if *value != "" {
+		body.Value = value
+	}
+	n, err = decode[client.Node](c.OverrideNodeCapability(ctx, n.Id, pos[1], body))
+	if err != nil || output == "json" {
+		return orJSON(n, err)
+	}
+	printNode(n)
+	return nil
+}
+
+func cmdNodeDelete(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: nodes delete NODE")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, args[0])
+	if err != nil {
+		return err
+	}
+	_, err = decode[struct{}](c.DeleteNode(ctx, n.Id))
+	return err
+}
+
+// ---- routes ----
+
+func readRoute(path string) (client.RouteTemplate, error) {
+	var t client.RouteTemplate
+	if path == "" {
+		return t, errors.New("-f FILE is required")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return t, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&t); err != nil {
+		return t, fmt.Errorf("%s: %w", path, err)
+	}
+	return t, nil
+}
+
+func newDraft(ctx context.Context, c *client.Client, file string) (client.RouteDraft, error) {
+	t, err := readRoute(file)
+	if err != nil {
+		return client.RouteDraft{}, err
+	}
+	return decode[client.RouteDraft](c.CreateRouteDraft(ctx, client.RouteDraftWrite{GraphIr: t}))
+}
+
+func printReport(r client.ValidationReport) {
+	for _, e := range r.Errors {
+		fmt.Printf("  error   [%s] %s: %s%s\n", e.Step, e.Code, e.Message, where(e))
+	}
+	for _, w := range r.Warnings {
+		fmt.Printf("  warning [%s] %s: %s%s\n", w.Step, w.Code, w.Message, where(w))
+	}
+}
+
+func where(i client.ValidationIssue) string {
+	var parts []string
+	if i.Path != nil {
+		parts = append(parts, *i.Path)
+	}
+	if i.NodeRef != nil {
+		parts = append(parts, "node "+*i.NodeRef)
+	}
+	if i.Property != nil {
+		parts = append(parts, "property "+*i.Property)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
+}
+
+func validate(ctx context.Context, c *client.Client, d client.RouteDraft) (bool, error) {
+	r, err := decode[client.ValidationReport](c.ValidateRouteDraft(ctx, d.Id))
+	if err != nil {
+		return false, err
+	}
+	if output == "json" {
+		printJSON(r)
+	} else {
+		status := "ok"
+		if !r.Ok {
+			status = "failed"
+		}
+		fmt.Printf("validate %s: %s (%d errors, %d warnings)\n", d.GraphIr.Metadata.Name, status, len(r.Errors), len(r.Warnings))
+		printReport(r)
+	}
+	return r.Ok, nil
+}
+
+func cmdRouteValidate(ctx context.Context, args []string) error {
+	fs := flags("routes validate")
+	file := fs.String("f", "", "route file (IR JSON)")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	d, err := newDraft(ctx, c, *file)
+	if err != nil {
+		return err
+	}
+	ok, err := validate(ctx, c, d)
+	if err == nil && !ok {
+		return exitError(1)
+	}
+	return err
+}
+
+func printPlan(p client.DeploymentPlan) {
+	fmt.Printf("plan %s  digest %s  expires %s\n", p.Id, p.PlanDigest[:12], p.ExpiresAt.Local().Format("15:04:05"))
+	tw := table()
+	fmt.Fprintln(tw, "  STEP\tHOST\tROLE\tREVISION\tCONFIG\tRESTART")
+	for _, s := range p.Steps {
+		fmt.Fprintf(tw, "  %d\t%s\t%s\t%d\t%s\t%v\n", s.Order, s.HostName, s.Role, s.Revision, s.ConfigDigest[:12], deref(s.Restart))
+	}
+	tw.Flush()
+	im := p.Impact
+	fmt.Printf("impact: %d Hosts, %d routes, %d subscribers, %d devices; fixed egress changes: %v\n  %s\n",
+		im.Hosts, im.Routes, im.Subscribers, im.Devices, im.FixedEgressChanges, im.PotentialInterruption)
+	for _, u := range im.UnencryptedSegments {
+		fmt.Printf("  unencrypted: %s\n", u)
+	}
+	for _, w := range p.Warnings {
+		fmt.Printf("  warning [%s] %s: %s\n", w.Step, w.Code, w.Message)
+	}
+}
+
+func plan(ctx context.Context, c *client.Client, file string) (client.DeploymentPlan, error) {
+	d, err := newDraft(ctx, c, file)
+	if err != nil {
+		return client.DeploymentPlan{}, err
+	}
+	ok, err := validate(ctx, c, d)
+	if err != nil {
+		return client.DeploymentPlan{}, err
+	}
+	if !ok {
+		return client.DeploymentPlan{}, exitError(1)
+	}
+	p, err := decode[client.DeploymentPlan](c.PlanRouteDraft(ctx, d.Id))
+	if err != nil {
+		return p, err
+	}
+	if output == "json" {
+		printJSON(p)
+	} else {
+		printPlan(p)
+	}
+	return p, nil
+}
+
+func cmdRoutePlan(ctx context.Context, args []string) error {
+	fs := flags("routes plan")
+	file := fs.String("f", "", "route file (IR JSON)")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	_, err = plan(ctx, c, *file)
+	return err
+}
+
+func cmdRouteApply(ctx context.Context, args []string) error {
+	fs := flags("routes apply")
+	file := fs.String("f", "", "route file (IR JSON)")
+	yes := fs.Bool("yes", false, "apply without asking")
+	confirm := fs.Bool("confirm-unencrypted", false, "accept a plaintext segment to an external Node")
+	note := fs.String("note", "", "note stored with the revision")
+	timeout := fs.Duration("timeout", 15*time.Minute, "how long to follow the operation")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	p, err := plan(ctx, c, *file)
+	if err != nil {
+		return err
+	}
+	if len(p.Impact.UnencryptedSegments) > 0 && !*confirm {
+		return errors.New("the plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
+	}
+	if !*yes {
+		a, err := readLine("apply this plan? [y/N] ")
+		if err != nil || (a != "y" && a != "yes") {
+			return errors.New("not applied")
+		}
+	}
+	key := uuid.NewString()
+	body := client.ApplyRequest{PlanDigest: p.PlanDigest, ExpectedRevision: p.ExpectedRevision, ConfirmUnencrypted: confirm}
+	if *note != "" {
+		body.Note = note
+	}
+	op, err := decode[client.Operation](c.ApplyDeploymentPlan(ctx, p.Id, &client.ApplyDeploymentPlanParams{IdempotencyKey: &key}, body))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("operation %s started\n", op.Id)
+	return watch(ctx, c, op.Id, *timeout)
+}
+
+var finished = map[client.OperationState]bool{client.Succeeded: true, client.RolledBack: true, client.RollbackFailed: true, client.Aborted: true}
+
+func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	var seen int64
+	for {
+		evs, err := decode[items[client.OperationEvent]](c.ListOperationEvents(ctx, id))
+		if err != nil {
+			return err
+		}
+		for _, e := range evs.Items {
+			if e.Seq <= seen {
+				continue
+			}
+			seen = e.Seq
+			if output != "json" {
+				fmt.Printf("  %s  %s\n", e.At.Local().Format("15:04:05"), e.Message)
+				if e.Detail != nil && deref(e.Result) == "failed" {
+					d := *e.Detail
+					if v, ok := d["detail"]; ok && v != "" {
+						fmt.Printf("            %v\n", v)
+					}
+				}
+			}
+		}
+		op, err := decode[client.Operation](c.GetOperation(ctx, id))
+		if err != nil {
+			return err
+		}
+		if finished[op.State] {
+			if output == "json" {
+				printJSON(op)
+			} else {
+				fmt.Printf("operation %s: %s\n", op.Id, op.State)
+			}
+			if op.State != client.Succeeded {
+				return exitError(1)
+			}
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("operation still %s after %s; follow it with: catboatctl operations watch %s", op.State, timeout, id)
+		}
+		if err := sleep(ctx, time.Second); err != nil {
+			return err
+		}
+	}
+}
+
+func cmdRouteList(ctx context.Context, _ []string) error {
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx))
+	if err != nil || output == "json" {
+		return orJSON(rs, err)
+	}
+	tw := table()
+	fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS")
+	for _, r := range rs.Items {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n", r.Name, r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress))
+	}
+	tw.Flush()
+	return nil
+}
+
+func cmdRouteGet(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: routes get ROUTE")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	r, err := resolveRoute(ctx, c, args[0])
+	if err != nil || output == "json" {
+		return orJSON(r, err)
+	}
+	fmt.Printf("%s  %s  revision %d  egress %s\n  id %s\n", r.Name, r.LifecycleState, r.Revision, deref(r.EgressAddress), r.Id)
+	if r.Hosts != nil {
+		tw := table()
+		fmt.Fprintln(tw, "  HOST\tROLE\tREVISION\tIN SYNC")
+		for _, h := range *r.Hosts {
+			fmt.Fprintf(tw, "  %s\t%s\t%d/%d\t%v\n", h.HostName, h.Role, h.ObservedRevision, h.DesiredRevision, deref(h.InSync))
+		}
+		tw.Flush()
+	}
+	return nil
+}
+
+func parseID(args []string, usage string) (uuid.UUID, error) {
+	if len(args) != 1 {
+		return uuid.Nil, errors.New("usage: " + usage)
+	}
+	return uuid.Parse(args[0])
+}
+
+func cmdOpGet(ctx context.Context, args []string) error {
+	id, err := parseID(args, "operations get ID")
+	if err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	return orJSON(decode[client.Operation](c.GetOperation(ctx, id)))
+}
+
+func cmdOpWatch(ctx context.Context, args []string) error {
+	id, err := parseID(args, "operations watch ID")
+	if err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	return watch(ctx, c, id, time.Hour)
+}
+
+// ---- subscribers, devices, assignments ----
+
+func cmdSubCreate(ctx context.Context, args []string) error {
+	fs := flags("subscribers create")
+	name := fs.String("name", "", "subscriber name")
+	ext := fs.String("external-id", "", "ID in your own system")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	body := client.SubscriberCreate{Name: *name}
+	if *ext != "" {
+		body.ExternalId = ext
+	}
+	key := uuid.NewString()
+	s, err := decode[client.Subscriber](c.CreateSubscriber(ctx, &client.CreateSubscriberParams{IdempotencyKey: &key}, body))
+	if err != nil || output == "json" {
+		return orJSON(s, err)
+	}
+	fmt.Printf("subscriber %s  %s\n", s.Name, s.Id)
+	return nil
+}
+
+func cmdSubList(ctx context.Context, _ []string) error {
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	ss, err := decode[items[client.Subscriber]](c.ListSubscribers(ctx))
+	if err != nil || output == "json" {
+		return orJSON(ss, err)
+	}
+	tw := table()
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXTERNAL ID")
+	for _, s := range ss.Items {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Name, s.Id, s.Status, deref(s.ExternalId))
+	}
+	tw.Flush()
+	return nil
+}
+
+func cmdDeviceCreate(ctx context.Context, args []string) error {
+	fs := flags("devices create")
+	subRef := fs.String("subscriber", "", "subscriber name or ID")
+	name := fs.String("name", "", "device name")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	sub, err := resolveSubscriber(ctx, c, *subRef)
+	if err != nil {
+		return err
+	}
+	key := uuid.NewString()
+	d, err := decode[client.Credential](c.CreateCredential(ctx, sub.Id, &client.CreateCredentialParams{IdempotencyKey: &key}, client.CredentialCreate{Name: *name}))
+	if err != nil || output == "json" {
+		return orJSON(d, err)
+	}
+	fmt.Printf("device %s  %s  (subscriber %s)\n", d.Name, d.Id, sub.Name)
+	return nil
+}
+
+func cmdDeviceList(ctx context.Context, args []string) error {
+	fs := flags("devices list")
+	subRef := fs.String("subscriber", "", "subscriber name or ID")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	sub, err := resolveSubscriber(ctx, c, *subRef)
+	if err != nil {
+		return err
+	}
+	ds, err := decode[items[client.Credential]](c.ListCredentials(ctx, sub.Id))
+	if err != nil || output == "json" {
+		return orJSON(ds, err)
+	}
+	tw := table()
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS")
+	for _, d := range ds.Items {
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", d.Name, d.Id, d.Status)
+	}
+	tw.Flush()
+	return nil
+}
+
+func assignmentArgs(ctx context.Context, args []string, withTarget bool) (*client.Client, client.Subscriber, client.Credential, client.RouteInstance, error) {
+	fs := flags("assignments")
+	subRef := fs.String("subscriber", "", "subscriber name or ID")
+	devRef := fs.String("device", "", "device name or ID")
+	routeRef := fs.String("route", "", "route name or ID")
+	var sub client.Subscriber
+	var dev client.Credential
+	var route client.RouteInstance
+	if _, err := parse(fs, args); err != nil {
+		return nil, sub, dev, route, err
+	}
+	c, _, err := api()
+	if err != nil {
+		return nil, sub, dev, route, err
+	}
+	if sub, err = resolveSubscriber(ctx, c, *subRef); err != nil {
+		return nil, sub, dev, route, err
+	}
+	if !withTarget {
+		return c, sub, dev, route, nil
+	}
+	if dev, err = resolveDevice(ctx, c, sub, *devRef); err != nil {
+		return nil, sub, dev, route, err
+	}
+	if *routeRef == "" {
+		return nil, sub, dev, route, errors.New("--route is required")
+	}
+	route, err = resolveRoute(ctx, c, *routeRef)
+	return c, sub, dev, route, err
+}
+
+func printAssignments(ctx context.Context, c *client.Client, sub client.Subscriber, as []client.Assignment) error {
+	if output == "json" {
+		return printJSON(items[client.Assignment]{Items: as})
+	}
+	ds, _ := decode[items[client.Credential]](c.ListCredentials(ctx, sub.Id))
+	rs, _ := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx))
+	dn, rn := map[uuid.UUID]string{}, map[uuid.UUID]string{}
+	for _, d := range ds.Items {
+		dn[d.Id] = d.Name
+	}
+	for _, r := range rs.Items {
+		rn[r.Id] = r.Name
+	}
+	tw := table()
+	fmt.Fprintln(tw, "DEVICE\tROUTE\tMODE")
+	for _, a := range as {
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", dn[a.CredentialId], rn[a.RouteInstanceId], deref(a.Mode))
+	}
+	return tw.Flush()
+}
+
+func cmdAssignList(ctx context.Context, args []string) error {
+	c, sub, _, _, err := assignmentArgs(ctx, args, false)
+	if err != nil {
+		return err
+	}
+	as, err := decode[client.Assignments](c.GetAssignments(ctx, sub.Id))
+	if err != nil {
+		return err
+	}
+	return printAssignments(ctx, c, sub, as.Items)
+}
+
+func cmdAssignAdd(ctx context.Context, args []string) error { return changeAssignment(ctx, args, true) }
+func cmdAssignRemove(ctx context.Context, args []string) error {
+	return changeAssignment(ctx, args, false)
+}
+
+func changeAssignment(ctx context.Context, args []string, add bool) error {
+	c, sub, dev, route, err := assignmentArgs(ctx, args, true)
+	if err != nil {
+		return err
+	}
+	cur, err := decode[client.Assignments](c.GetAssignments(ctx, sub.Id))
+	if err != nil {
+		return err
+	}
+	var next []client.Assignment
+	for _, a := range cur.Items {
+		if a.CredentialId == dev.Id && a.RouteInstanceId == route.Id {
+			continue
+		}
+		next = append(next, client.Assignment{CredentialId: a.CredentialId, RouteInstanceId: a.RouteInstanceId, Mode: a.Mode})
+	}
+	if add {
+		m := client.Fixed
+		next = append(next, client.Assignment{CredentialId: dev.Id, RouteInstanceId: route.Id, Mode: &m})
+	}
+	if next == nil {
+		next = []client.Assignment{}
+	}
+	as, err := decode[client.Assignments](c.PutAssignments(ctx, sub.Id, client.Assignments{Items: next}))
+	if err != nil {
+		return err
+	}
+	return printAssignments(ctx, c, sub, as.Items)
+}
+
+func cmdConfigExport(ctx context.Context, args []string) error {
+	fs := flags("config export")
+	subRef := fs.String("subscriber", "", "subscriber name or ID")
+	devRef := fs.String("device", "", "device name or ID")
+	format := fs.String("format", "singbox", "singbox or uri")
+	out := fs.String("out", "", "write to a file (mode 0600) instead of stdout")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	sub, err := resolveSubscriber(ctx, c, *subRef)
+	if err != nil {
+		return err
+	}
+	dev, err := resolveDevice(ctx, c, sub, *devRef)
+	if err != nil {
+		return err
+	}
+	cfg, err := decode[client.ClientConfig](c.ExportCredentialConfig(ctx, sub.Id, dev.Id,
+		&client.ExportCredentialConfigParams{Format: client.ExportCredentialConfigParamsFormat(*format)}))
+	if err != nil {
+		return err
+	}
+	var data []byte
+	switch {
+	case cfg.Singbox != nil:
+		data, _ = json.MarshalIndent(cfg.Singbox, "", "  ")
+		data = append(data, '\n')
+	case cfg.Uris != nil:
+		data = []byte(strings.Join(*cfg.Uris, "\n") + "\n")
+	}
+	if *out == "" {
+		_, err = os.Stdout.Write(data)
+		return err
+	}
+	return os.WriteFile(*out, data, 0o600)
+}
+
+func cmdAuditList(ctx context.Context, args []string) error {
+	fs := flags("audit list")
+	res := fs.String("resource", "", "resource ID")
+	action := fs.String("action", "", "action, e.g. node.capability.override")
+	limit := fs.Int("limit", 50, "number of events")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	p := &client.ListAuditEventsParams{Limit: limit}
+	if *res != "" {
+		p.ResourceId = res
+	}
+	if *action != "" {
+		p.Action = action
+	}
+	evs, err := decode[items[client.AuditEvent]](c.ListAuditEvents(ctx, p))
+	if err != nil || output == "json" {
+		return orJSON(evs, err)
+	}
+	tw := table()
+	fmt.Fprintln(tw, "TIME\tACTOR\tACTION\tRESOURCE\tOUTCOME\tREASON")
+	for _, e := range evs.Items {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s %s\t%s\t%s\n", e.OccurredAt.Local().Format(time.DateTime), e.ActorId, e.Action,
+			deref(e.ResourceType), deref(e.ResourceId), e.Outcome, deref(e.Reason))
+	}
+	return tw.Flush()
+}

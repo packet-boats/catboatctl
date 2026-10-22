@@ -1,0 +1,1006 @@
+# Copyright 2026 Packet Boats
+# SPDX-License-Identifier: Apache-2.0
+#
+# Catboat Admin API (design 9.2). This file is the public contract; the
+# control plane and catboatctl are both generated from it. It holds the MVP
+# subset and grows by addition only under /v1.
+openapi: 3.0.3
+info:
+  title: Catboat Admin API
+  version: 0.1.0-mvp
+  license:
+    name: Apache-2.0
+servers:
+  - url: https://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /v1/cli-sessions:
+    post:
+      operationId: createCliSession
+      summary: Log in with password and TOTP and get a personal short-lived token (catboatctl login)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '201':
+          description: Token issued. The token is shown only once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CliSession' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listCliSessions
+      summary: List the caller's own tokens
+      responses:
+        '200':
+          description: Tokens, without secrets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/CliSession' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/cli-sessions/{id}:
+    delete:
+      operationId: revokeCliSession
+      summary: Revoke one of the caller's own tokens
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Revoked }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/installation:
+    get:
+      operationId: getInstallation
+      summary: Installation facts, including the CA fingerprint Hosts pin when they enroll
+      responses:
+        '200':
+          description: Installation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Installation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/enrollment-tokens:
+    post:
+      operationId: createEnrollmentToken
+      summary: Create a one-time Host enrollment token; the install command embeds the CA fingerprint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnrollmentTokenCreate' }
+      responses:
+        '201':
+          description: Token created. The token is shown only once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnrollmentToken' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listEnrollmentTokens
+      summary: List enrollment tokens that have not been used
+      responses:
+        '200':
+          description: Tokens, without secrets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/EnrollmentToken' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/enrollment-tokens/{id}:
+    delete:
+      operationId: revokeEnrollmentToken
+      summary: Revoke an unused enrollment token
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Revoked }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts:
+    get:
+      operationId: listHosts
+      summary: Hosts and their enrollment state
+      responses:
+        '200':
+          description: Hosts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}:
+    get:
+      operationId: getHost
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateHost
+      summary: Override the address other hops use to reach this Host
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostUpdate' }
+      responses:
+        '200':
+          description: Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/engine:
+    put:
+      operationId: setHostEngine
+      summary: Install or upgrade the Host's engine to a version in the signed manifest
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EngineRequest' }
+      responses:
+        '202':
+          description: Install sent to the Agent; the result appears on the Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes:
+    get:
+      operationId: listNodes
+      responses:
+        '200':
+          description: Nodes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createNode
+      summary: Import an external Node; the Host that will dial it probes it straight away
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NodeCreate' }
+      responses:
+        '201':
+          description: Node imported; probe results follow on the Node
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}:
+    get:
+      operationId: getNode
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Node
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteNode
+      summary: Delete a Node; 409 in-use while a route or draft refers to it
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}:probe:
+    post:
+      operationId: probeNode
+      summary: Probe the Node again from the Host that dials it
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '202':
+          description: Probe sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}/capabilities/{property}:
+    put:
+      operationId: overrideNodeCapability
+      summary: Operator override of one capability property; shown as declared and audited
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: property
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CapabilityOverride' }
+      responses:
+        '200':
+          description: Node
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-drafts:
+    post:
+      operationId: createRouteDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteDraftWrite' }
+      responses:
+        '201':
+          description: Draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteDraft' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-drafts/{id}:
+    get:
+      operationId: getRouteDraft
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteDraft' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateRouteDraft
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: If-Match
+          in: header
+          required: true
+          description: The draft version being edited
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteDraftWrite' }
+      responses:
+        '200':
+          description: Draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteDraft' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-drafts/{id}:validate:
+    post:
+      operationId: validateRouteDraft
+      summary: Static checks (design 4.2 steps 1-8); returns a ValidationReport
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationReport' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-drafts/{id}:plan:
+    post:
+      operationId: planRouteDraft
+      summary: Compile the draft and return a deployment plan; nothing is deployed
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '201':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeploymentPlan' }
+        '422':
+          description: The draft does not validate
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/deployment-plans/{id}:
+    get:
+      operationId: getDeploymentPlan
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeploymentPlan' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/deployment-plans/{id}:apply:
+    post:
+      operationId: applyDeploymentPlan
+      summary: Start the rollout of a plan; returns an operation, not a success
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplyRequest' }
+      responses:
+        '202':
+          description: Operation started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/operations/{id}:
+    get:
+      operationId: getOperation
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/operations/{id}/events:
+    get:
+      operationId: listOperationEvents
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Events, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/OperationEvent' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances:
+    get:
+      operationId: listRouteInstances
+      responses:
+        '200':
+          description: Route instances
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RouteInstance' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}:
+    get:
+      operationId: getRouteInstance
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Route instance with desired and observed state per Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteInstance' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers:
+    get:
+      operationId: listSubscribers
+      responses:
+        '200':
+          description: Subscribers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createSubscriber
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriberCreate' }
+      responses:
+        '201':
+          description: Subscriber
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}:
+    get:
+      operationId: getSubscriber
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Subscriber
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials:
+    get:
+      operationId: listCredentials
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Device credentials, without secrets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Credential' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createCredential
+      summary: Create a device credential
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialCreate' }
+      responses:
+        '201':
+          description: Credential
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Credential' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}/config:
+    get:
+      operationId: exportCredentialConfig
+      summary: Client configuration for one device (MVP export path; the portal comes in 1.0)
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: credential_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [singbox, uri]
+      responses:
+        '200':
+          description: Configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientConfig' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/assignments:
+    get:
+      operationId: getAssignments
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Assignments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Assignments' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: putAssignments
+      summary: Replace the subscriber's route assignments; ingress Agents add or remove users over SSM
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assignments' }
+      responses:
+        '200':
+          description: Assignments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Assignments' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      parameters:
+        - name: resource_id
+          in: query
+          schema: { type: string }
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: Audit events, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AuditEvent' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Personal token from catboatctl login (cbu_ prefix)
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Required for apply, creating subscribers and creating devices (design 9.4)
+      schema: { type: string, maxLength: 128 }
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, example: 'urn:catboat:problem:validation' }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        request_id: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }
+    FieldError:
+      type: object
+      required: [path, code, message]
+      properties:
+        path: { type: string, description: JSON Pointer }
+        code: { type: string }
+        message: { type: string }
+    LoginRequest:
+      type: object
+      required: [login, password, totp_code]
+      properties:
+        login: { type: string }
+        password: { type: string, format: password }
+        totp_code: { type: string, pattern: '^[0-9]{6}$' }
+        label: { type: string, maxLength: 64 }
+    CliSession:
+      type: object
+      required: [id, token_prefix, expires_at, refresh_until, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        token: { type: string, description: Only in the login response }
+        token_prefix: { type: string }
+        label: { type: string }
+        expires_at: { type: string, format: date-time }
+        refresh_until: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+    Installation:
+      type: object
+      required: [id, version, ca_sha256, agent_endpoint, default_engine_version]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string }
+        ca_sha256: { type: string }
+        agent_endpoint: { type: string, description: host:port Agents connect to }
+        default_engine_version: { type: string }
+    EnrollmentTokenCreate:
+      type: object
+      required: [host_name]
+      properties:
+        host_name: { type: string, minLength: 1, maxLength: 63 }
+        ttl_seconds: { type: integer, minimum: 300, maximum: 604800, default: 86400 }
+    EnrollmentToken:
+      type: object
+      required: [id, host_name, expires_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        host_name: { type: string }
+        token: { type: string, description: Only in the create response }
+        install_command: { type: string, description: Only in the create response }
+        ca_sha256: { type: string }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    HostUpdate:
+      type: object
+      properties:
+        address: { type: string, description: IPv4 address other hops dial; empty clears the override }
+    EngineRequest:
+      type: object
+      required: [engine, version]
+      properties:
+        engine: { type: string, enum: [singbox] }
+        version: { type: string }
+    EngineState:
+      type: object
+      required: [engine]
+      properties:
+        engine: { type: string }
+        version: { type: string }
+        binary_sha256: { type: string }
+        running: { type: boolean }
+        active_revision: { type: integer, format: int64 }
+        lkg_revision: { type: integer, format: int64 }
+        started_at_unix_ms: { type: integer, format: int64 }
+        install_state: { type: string, enum: [none, installing, installed, failed] }
+        install_version: { type: string }
+        install_error_code: { type: string }
+        install_error_detail: { type: string }
+    Host:
+      type: object
+      required: [id, name, status, desired_revision, observed_revision, engine]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [enrolling, ready, unreachable, draining, decommissioned] }
+        address: { type: string, description: Address other hops dial (override or detected) }
+        detected_address: { type: string }
+        source_address: { type: string, description: Local address the Host dials from, if the Agent pins one }
+        agent_version: { type: string }
+        last_seen_at: { type: string, format: date-time }
+        desired_revision: { type: integer, format: int64 }
+        observed_revision: { type: integer, format: int64 }
+        engine: { $ref: '#/components/schemas/EngineState' }
+        facts:
+          type: object
+          additionalProperties: true
+    NodeCreate:
+      type: object
+      required: [name, type, endpoint, dialed_from_host_id]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 63 }
+        type: { type: string, enum: [external.socks] }
+        endpoint: { $ref: '#/components/schemas/Endpoint' }
+        auth: { $ref: '#/components/schemas/NodeAuth' }
+        dialed_from_host_id:
+          type: string
+          format: uuid
+          description: The Host that will dial this Node; it runs the probes
+    Endpoint:
+      type: object
+      required: [host, port]
+      properties:
+        host: { type: string }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+    NodeAuth:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password, writeOnly: true }
+    Capability:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [unknown, verified, declared, 'false'] }
+        value: { type: string }
+        probed_from: { type: string, description: Host ID that ran the probe }
+        checked_at: { type: string, format: date-time }
+        detail: { type: string }
+        declared_by: { type: string }
+        reason: { type: string }
+        probe_disagrees: { type: boolean, description: A later probe disagrees with the override }
+    CapabilityOverride:
+      type: object
+      required: [state, reason]
+      properties:
+        state: { type: string, enum: [declared, 'false'] }
+        value: { type: string }
+        reason: { type: string, minLength: 1 }
+    Node:
+      type: object
+      required: [id, name, type, endpoint, status, capabilities, has_auth]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string }
+        endpoint: { $ref: '#/components/schemas/Endpoint' }
+        has_auth: { type: boolean }
+        dialed_from_host_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, probing, ready, failed] }
+        capabilities:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/Capability' }
+        created_at: { type: string, format: date-time }
+    RouteDraftWrite:
+      type: object
+      required: [graph_ir]
+      properties:
+        graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
+    RouteDraft:
+      type: object
+      required: [id, version, graph_ir, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        route_instance_id: { type: string, format: uuid }
+        base_revision: { type: integer, format: int64 }
+        graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
+        updated_at: { type: string, format: date-time }
+    RouteTemplate:
+      type: object
+      description: Platform IR (design 4.1), not engine configuration
+      required: [apiVersion, kind, metadata, spec]
+      properties:
+        apiVersion: { type: string, enum: [catboat.packet.boats/v1alpha1] }
+        kind: { type: string, enum: [RouteTemplate] }
+        metadata:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string }
+        spec:
+          type: object
+          additionalProperties: true
+    ValidationReport:
+      type: object
+      required: [ok, errors, warnings]
+      properties:
+        ok: { type: boolean }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ValidationIssue' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/ValidationIssue' }
+    ValidationIssue:
+      type: object
+      required: [step, code, message]
+      properties:
+        step: { type: string, enum: [schema, ownership, graph, protocol, reachability, security, capacity, compatibility] }
+        code: { type: string }
+        path: { type: string, description: JSON Pointer into graph_ir }
+        node_ref: { type: string }
+        property: { type: string, description: Capability property that failed }
+        message: { type: string }
+    PlanStep:
+      type: object
+      required: [order, host_id, host_name, role, revision, config_digest]
+      properties:
+        order: { type: integer }
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        role: { type: string, enum: [ingress, relay, egress] }
+        revision: { type: integer, format: int64 }
+        config_digest: { type: string }
+        restart: { type: boolean, description: The engine restarts and drops its connections }
+    ImpactSummary:
+      type: object
+      required: [hosts, routes, subscribers, devices, fixed_egress_changes, unencrypted_segments, potential_interruption]
+      properties:
+        hosts: { type: integer }
+        routes: { type: integer }
+        subscribers: { type: integer }
+        devices: { type: integer }
+        fixed_egress_changes: { type: boolean }
+        unencrypted_segments:
+          type: array
+          items: { type: string }
+        potential_interruption: { type: string }
+    DeploymentPlan:
+      type: object
+      required: [id, draft_id, plan_digest, expected_revision, impact, steps, warnings, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        draft_id: { type: string, format: uuid }
+        route_instance_id: { type: string, format: uuid }
+        plan_digest: { type: string }
+        expected_revision: { type: integer, format: int64 }
+        impact: { $ref: '#/components/schemas/ImpactSummary' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/PlanStep' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/ValidationIssue' }
+        operation_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    ApplyRequest:
+      type: object
+      required: [plan_digest, expected_revision]
+      properties:
+        plan_digest: { type: string }
+        expected_revision: { type: integer, format: int64 }
+        confirm_unencrypted:
+          type: boolean
+          description: Required when the plan has a plaintext segment to an external Node (design 4.6 rule 3)
+        note: { type: string }
+    Operation:
+      type: object
+      required: [id, plan_id, state, started_at]
+      properties:
+        id: { type: string, format: uuid }
+        plan_id: { type: string, format: uuid }
+        route_instance_id: { type: string, format: uuid }
+        state: { type: string, enum: [pending, preparing, activating, verifying, succeeded, partially_failed, rolling_back, rolled_back, rollback_failed, aborted] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        error:
+          type: object
+          additionalProperties: true
+    OperationEvent:
+      type: object
+      required: [seq, at, kind, message]
+      properties:
+        seq: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        kind: { type: string }
+        host_id: { type: string, format: uuid }
+        phase: { type: string }
+        result: { type: string }
+        message: { type: string }
+        detail:
+          type: object
+          additionalProperties: true
+    HostState:
+      type: object
+      required: [host_id, host_name, role, desired_revision, observed_revision]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        role: { type: string }
+        desired_revision: { type: integer, format: int64 }
+        observed_revision: { type: integer, format: int64 }
+        in_sync: { type: boolean }
+    RouteInstance:
+      type: object
+      required: [id, name, lifecycle_state, health_state, revision]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        lifecycle_state: { type: string, enum: [provisioning, active, suspended, retired] }
+        health_state: { type: string, enum: [healthy, degraded, down, unknown] }
+        revision: { type: integer, format: int64 }
+        graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
+        hosts:
+          type: array
+          items: { $ref: '#/components/schemas/HostState' }
+        egress_address: { type: string }
+    SubscriberCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        external_id: { type: string, maxLength: 128 }
+    Subscriber:
+      type: object
+      required: [id, name, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        external_id: { type: string }
+        status: { type: string, enum: [active, suspended, expired, deleted] }
+        created_at: { type: string, format: date-time }
+    CredentialCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+    Credential:
+      type: object
+      required: [id, name, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [active, suspended, expired, revoked] }
+        created_at: { type: string, format: date-time }
+    Assignment:
+      type: object
+      required: [credential_id, route_instance_id]
+      properties:
+        credential_id: { type: string, format: uuid }
+        route_instance_id: { type: string, format: uuid }
+        mode: { type: string, enum: [fixed], default: fixed }
+    Assignments:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Assignment' }
+    ClientConfig:
+      type: object
+      required: [format]
+      properties:
+        format: { type: string, enum: [singbox, uri] }
+        singbox:
+          type: object
+          additionalProperties: true
+        uris:
+          type: array
+          items: { type: string }
+    AuditEvent:
+      type: object
+      required: [id, occurred_at, actor_type, actor_id, action, outcome]
+      properties:
+        id: { type: string, format: uuid }
+        occurred_at: { type: string, format: date-time }
+        actor_type: { type: string }
+        actor_id: { type: string }
+        action: { type: string }
+        resource_type: { type: string }
+        resource_id: { type: string }
+        outcome: { type: string }
+        reason: { type: string }
+        request_id: { type: string }
+        payload:
+          type: object
+          additionalProperties: true
