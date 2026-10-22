@@ -90,7 +90,7 @@ func init() {
 
 	register("subscribers create", "--name [--external-id]: create a subscriber", cmdSubCreate)
 	register("subscribers list", "list subscribers", cmdSubList)
-	register("devices create", "--subscriber S --name N: create a device credential", cmdDeviceCreate)
+	register("devices create", "--subscriber S --name N [--expires-at RFC3339]: create a device credential", cmdDeviceCreate)
 	register("devices list", "--subscriber S: list a subscriber's devices", cmdDeviceList)
 	register("assignments list", "--subscriber S: list which routes each device may use", cmdAssignList)
 	register("assignments add", "--subscriber S --device D --route R: let a device use a route", cmdAssignAdd)
@@ -1010,6 +1010,7 @@ func cmdDeviceCreate(ctx context.Context, args []string) error {
 	fs := flags("devices create")
 	subRef := fs.String("subscriber", "", "subscriber name or ID")
 	name := fs.String("name", "", "device name")
+	exp := fs.String("expires-at", "", "the device stops working at this time (RFC 3339)")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -1021,8 +1022,16 @@ func cmdDeviceCreate(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	body := client.CredentialCreate{Name: *name}
+	if *exp != "" {
+		t, err := time.Parse(time.RFC3339, *exp)
+		if err != nil {
+			return fmt.Errorf("--expires-at: %w", err)
+		}
+		body.ExpiresAt = &t
+	}
 	key := uuid.NewString()
-	d, err := decode[client.Credential](c.CreateCredential(ctx, sub.Id, &client.CreateCredentialParams{IdempotencyKey: &key}, client.CredentialCreate{Name: *name}))
+	d, err := decode[client.Credential](c.CreateCredential(ctx, sub.Id, &client.CreateCredentialParams{IdempotencyKey: &key}, body))
 	if err != nil || output == "json" {
 		return orJSON(d, err)
 	}
@@ -1049,9 +1058,13 @@ func cmdDeviceList(ctx context.Context, args []string) error {
 		return orJSON(ds, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tID\tSTATUS")
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXPIRES")
 	for _, d := range ds.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", d.Name, d.Id, d.Status)
+		exp := "-"
+		if d.ExpiresAt != nil {
+			exp = d.ExpiresAt.Format(time.RFC3339)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Name, d.Id, d.Status, exp)
 	}
 	tw.Flush()
 	return nil

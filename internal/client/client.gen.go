@@ -106,9 +106,20 @@ const (
 
 // Defines values for PlanStepRole.
 const (
-	Egress  PlanStepRole = "egress"
-	Ingress PlanStepRole = "ingress"
-	Relay   PlanStepRole = "relay"
+	PlanStepRoleEgress  PlanStepRole = "egress"
+	PlanStepRoleIngress PlanStepRole = "ingress"
+	PlanStepRoleRelay   PlanStepRole = "relay"
+)
+
+// Defines values for QuotaPeriod.
+const (
+	Monthly QuotaPeriod = "monthly"
+)
+
+// Defines values for QuotaScope.
+const (
+	QuotaScopeCredential QuotaScope = "credential"
+	QuotaScopeSubscriber QuotaScope = "subscriber"
 )
 
 // Defines values for RouteInstanceHealthState.
@@ -143,6 +154,20 @@ const (
 	Deleted   SubscriberStatus = "deleted"
 	Expired   SubscriberStatus = "expired"
 	Suspended SubscriberStatus = "suspended"
+)
+
+// Defines values for TenantChargeMode.
+const (
+	TenantChargeModeIngress          TenantChargeMode = "ingress"
+	TenantChargeModeNodeWeightedSum  TenantChargeMode = "node_weighted_sum"
+	TenantChargeModeRouteCoefficient TenantChargeMode = "route_coefficient"
+)
+
+// Defines values for UsageAnomalyKind.
+const (
+	DuplicateMismatch UsageAnomalyKind = "duplicate_mismatch"
+	Regression        UsageAnomalyKind = "regression"
+	UnknownMeter      UsageAnomalyKind = "unknown_meter"
 )
 
 // Defines values for ValidationIssueStep.
@@ -202,6 +227,26 @@ type AuditEvent struct {
 	ResourceType *string                 `json:"resource_type,omitempty"`
 }
 
+// BudgetSlice defines model for BudgetSlice.
+type BudgetSlice struct {
+	// CeilingBytes Quota bytes the device may reach at this Host in the period
+	CeilingBytes int64              `json:"ceiling_bytes"`
+	CredentialId openapi_types.UUID `json:"credential_id"`
+	HostId       openapi_types.UUID `json:"host_id"`
+
+	// HostSettled The Agent is connected and its usage backlog is in; otherwise the slice is held in reserve until valid_until
+	HostSettled       bool               `json:"host_settled"`
+	Id                openapi_types.UUID `json:"id"`
+	IssuedRevision    int64              `json:"issued_revision"`
+	Period            string             `json:"period"`
+	ReportedUsedBytes int64              `json:"reported_used_bytes"`
+
+	// UsedBaseBytes The Host's count when the slice was issued
+	UsedBaseBytes int64     `json:"used_base_bytes"`
+	ValidFrom     time.Time `json:"valid_from"`
+	ValidUntil    time.Time `json:"valid_until"`
+}
+
 // Capability defines model for Capability.
 type Capability struct {
 	CheckedAt  *time.Time `json:"checked_at,omitempty"`
@@ -258,8 +303,10 @@ type ClientConfigFormat string
 // Credential defines model for Credential.
 type Credential struct {
 	CreatedAt time.Time          `json:"created_at"`
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
 	Id        openapi_types.UUID `json:"id"`
 	Name      string             `json:"name"`
+	RevokedAt *time.Time         `json:"revoked_at,omitempty"`
 	Status    CredentialStatus   `json:"status"`
 }
 
@@ -268,7 +315,9 @@ type CredentialStatus string
 
 // CredentialCreate defines model for CredentialCreate.
 type CredentialCreate struct {
-	Name string `json:"name"`
+	// ExpiresAt The device stops working at this time; Agents enforce it offline too
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Name      string     `json:"name"`
 }
 
 // DeploymentPlan defines model for DeploymentPlan.
@@ -284,6 +333,13 @@ type DeploymentPlan struct {
 	RouteInstanceId  *openapi_types.UUID `json:"route_instance_id,omitempty"`
 	Steps            []PlanStep          `json:"steps"`
 	Warnings         []ValidationIssue   `json:"warnings"`
+}
+
+// DeviceUsage defines model for DeviceUsage.
+type DeviceUsage struct {
+	CredentialId openapi_types.UUID `json:"credential_id"`
+	Name         *string            `json:"name,omitempty"`
+	Totals       UsageTotals        `json:"totals"`
 }
 
 // Endpoint defines model for Endpoint.
@@ -408,6 +464,14 @@ type Installation struct {
 	Version              string             `json:"version"`
 }
 
+// InterfaceUsageDay defines model for InterfaceUsageDay.
+type InterfaceUsageDay struct {
+	Day       openapi_types.Date `json:"day"`
+	Interface string             `json:"interface"`
+	RxBytes   int64              `json:"rx_bytes"`
+	TxBytes   int64              `json:"tx_bytes"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Label    *string `json:"label,omitempty"`
@@ -478,6 +542,15 @@ type OperationEvent struct {
 	Seq     int64                   `json:"seq"`
 }
 
+// Period defines model for Period.
+type Period struct {
+	End time.Time `json:"end"`
+
+	// Period Label; the month the period starts in
+	Period string    `json:"period"`
+	Start  time.Time `json:"start"`
+}
+
 // PlanStep defines model for PlanStep.
 type PlanStep struct {
 	ConfigDigest string             `json:"config_digest"`
@@ -503,6 +576,47 @@ type Problem struct {
 	Status    int           `json:"status"`
 	Title     string        `json:"title"`
 	Type      string        `json:"type"`
+}
+
+// Quota defines model for Quota.
+type Quota struct {
+	CredentialId    *openapi_types.UUID `json:"credential_id,omitempty"`
+	ExpiresAt       *time.Time          `json:"expires_at"`
+	HardLimitBytes  *int64              `json:"hard_limit_bytes"`
+	Id              openapi_types.UUID  `json:"id"`
+	MaxDevices      *int                `json:"max_devices"`
+	MaxIpsPerDevice int                 `json:"max_ips_per_device"`
+	Period          QuotaPeriod         `json:"period"`
+	Revision        int64               `json:"revision"`
+	Scope           QuotaScope          `json:"scope"`
+	SoftLimitBytes  *int64              `json:"soft_limit_bytes"`
+	SubscriberId    openapi_types.UUID  `json:"subscriber_id"`
+}
+
+// QuotaPeriod defines model for Quota.Period.
+type QuotaPeriod string
+
+// QuotaScope defines model for Quota.Scope.
+type QuotaScope string
+
+// QuotaWrite defines model for QuotaWrite.
+type QuotaWrite struct {
+	// CredentialId Set for a device-scope policy
+	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
+
+	// ExpiresAt Service ends; the subscriber becomes expired
+	ExpiresAt *time.Time `json:"expires_at"`
+
+	// HardLimitBytes Quota bytes per period; enforced by the ingress Agents with local budget slices
+	HardLimitBytes *int64 `json:"hard_limit_bytes"`
+
+	// MaxDevices Subscriber scope only
+	MaxDevices *int `json:"max_devices"`
+
+	// MaxIpsPerDevice Distinct sources per device per Host (IPv6 by /64); 0 means no limit
+	MaxIpsPerDevice *int               `json:"max_ips_per_device,omitempty"`
+	SoftLimitBytes  *int64             `json:"soft_limit_bytes"`
+	SubscriberId    openapi_types.UUID `json:"subscriber_id"`
 }
 
 // RouteDraft defines model for RouteDraft.
@@ -577,6 +691,84 @@ type SubscriberCreate struct {
 	Name       string  `json:"name"`
 }
 
+// SubscriberUsage defines model for SubscriberUsage.
+type SubscriberUsage struct {
+	// Budgets Local budget slices held by ingress Agents now (design 7.4)
+	Budgets        *[]BudgetSlice `json:"budgets,omitempty"`
+	Days           []UsageDay     `json:"days"`
+	Devices        []DeviceUsage  `json:"devices"`
+	HardLimitBytes *int64         `json:"hard_limit_bytes"`
+	Period         Period         `json:"period"`
+
+	// RemainingBytes Hard limit minus confirmed quota bytes
+	RemainingBytes *int64             `json:"remaining_bytes"`
+	SubscriberId   openapi_types.UUID `json:"subscriber_id"`
+	Timezone       string             `json:"timezone"`
+	Totals         UsageTotals        `json:"totals"`
+}
+
+// Tenant defines model for Tenant.
+type Tenant struct {
+	// BillingTimezone IANA time zone of day and period boundaries
+	BillingTimezone string             `json:"billing_timezone"`
+	BudgetTtlHours  int                `json:"budget_ttl_hours"`
+	ChargeMode      TenantChargeMode   `json:"charge_mode"`
+	CurrentPeriod   Period             `json:"current_period"`
+	Id              openapi_types.UUID `json:"id"`
+	Name            string             `json:"name"`
+	PeriodAnchorDay int                `json:"period_anchor_day"`
+}
+
+// TenantChargeMode defines model for Tenant.ChargeMode.
+type TenantChargeMode string
+
+// TenantUpdate defines model for TenantUpdate.
+type TenantUpdate struct {
+	BillingTimezone *string `json:"billing_timezone,omitempty"`
+	BudgetTtlHours  *int    `json:"budget_ttl_hours,omitempty"`
+	PeriodAnchorDay *int    `json:"period_anchor_day,omitempty"`
+}
+
+// UsageAnomaly defines model for UsageAnomaly.
+type UsageAnomaly struct {
+	Detail *map[string]interface{} `json:"detail,omitempty"`
+	HostId *openapi_types.UUID     `json:"host_id,omitempty"`
+	Id     openapi_types.UUID      `json:"id"`
+	Kind   UsageAnomalyKind        `json:"kind"`
+
+	// Meter The Agent's meter ID
+	Meter            *string   `json:"meter,omitempty"`
+	ReceivedAt       time.Time `json:"received_at"`
+	Sequence         *int64    `json:"sequence,omitempty"`
+	SourceInstanceId *string   `json:"source_instance_id,omitempty"`
+}
+
+// UsageAnomalyKind defines model for UsageAnomaly.Kind.
+type UsageAnomalyKind string
+
+// UsageDay defines model for UsageDay.
+type UsageDay struct {
+	CredentialId openapi_types.UUID `json:"credential_id"`
+
+	// Day In the tenant's billing time zone
+	Day openapi_types.Date `json:"day"`
+
+	// HostId The ingress Host that metered it
+	HostId          openapi_types.UUID `json:"host_id"`
+	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
+	Totals          UsageTotals        `json:"totals"`
+}
+
+// UsageTotals defines model for UsageTotals.
+type UsageTotals struct {
+	ChargedDownlinkBytes int64 `json:"charged_downlink_bytes"`
+
+	// ChargedUplinkBytes Quota bytes (design 7.7)
+	ChargedUplinkBytes int64 `json:"charged_uplink_bytes"`
+	DownlinkBytes      int64 `json:"downlink_bytes"`
+	UplinkBytes        int64 `json:"uplink_bytes"`
+}
+
 // ValidationIssue defines model for ValidationIssue.
 type ValidationIssue struct {
 	Code    string  `json:"code"`
@@ -601,6 +793,9 @@ type ValidationReport struct {
 	Warnings []ValidationIssue `json:"warnings"`
 }
 
+// CredentialID defines model for CredentialID.
+type CredentialID = openapi_types.UUID
+
 // ID defines model for ID.
 type ID = openapi_types.UUID
 
@@ -618,6 +813,22 @@ type ListAuditEventsParams struct {
 type ApplyDeploymentPlanParams struct {
 	// IdempotencyKey Required for apply, creating subscribers and creating devices (design 9.4)
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetHostInterfaceUsageParams defines parameters for GetHostInterfaceUsage.
+type GetHostInterfaceUsageParams struct {
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+	To   *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// ListQuotasParams defines parameters for ListQuotas.
+type ListQuotasParams struct {
+	SubscriberId *openapi_types.UUID `form:"subscriber_id,omitempty" json:"subscriber_id,omitempty"`
+}
+
+// UpdateQuotaParams defines parameters for UpdateQuota.
+type UpdateQuotaParams struct {
+	IfMatch string `json:"If-Match"`
 }
 
 // UpdateRouteDraftParams defines parameters for UpdateRouteDraft.
@@ -646,6 +857,17 @@ type ExportCredentialConfigParams struct {
 // ExportCredentialConfigParamsFormat defines parameters for ExportCredentialConfig.
 type ExportCredentialConfigParamsFormat string
 
+// GetSubscriberUsageParams defines parameters for GetSubscriberUsage.
+type GetSubscriberUsageParams struct {
+	// Period Period label such as 2026-10 (the month the period starts in); default the current period
+	Period *string `form:"period,omitempty" json:"period,omitempty"`
+}
+
+// ListUsageAnomaliesParams defines parameters for ListUsageAnomalies.
+type ListUsageAnomaliesParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateCliSessionJSONRequestBody defines body for CreateCliSession for application/json ContentType.
 type CreateCliSessionJSONRequestBody = LoginRequest
 
@@ -667,6 +889,12 @@ type CreateNodeJSONRequestBody = NodeCreate
 // OverrideNodeCapabilityJSONRequestBody defines body for OverrideNodeCapability for application/json ContentType.
 type OverrideNodeCapabilityJSONRequestBody = CapabilityOverride
 
+// CreateQuotaJSONRequestBody defines body for CreateQuota for application/json ContentType.
+type CreateQuotaJSONRequestBody = QuotaWrite
+
+// UpdateQuotaJSONRequestBody defines body for UpdateQuota for application/json ContentType.
+type UpdateQuotaJSONRequestBody = QuotaWrite
+
 // CreateRouteDraftJSONRequestBody defines body for CreateRouteDraft for application/json ContentType.
 type CreateRouteDraftJSONRequestBody = RouteDraftWrite
 
@@ -681,6 +909,9 @@ type PutAssignmentsJSONRequestBody = Assignments
 
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CredentialCreate
+
+// UpdateTenantJSONRequestBody defines body for UpdateTenant for application/json ContentType.
+type UpdateTenantJSONRequestBody = TenantUpdate
 
 // RequestEditorFn  is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -804,6 +1035,9 @@ type ClientInterface interface {
 
 	SetHostEngine(ctx context.Context, id ID, body SetHostEngineJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHostInterfaceUsage request
+	GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetInstallation request
 	GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -834,6 +1068,22 @@ type ClientInterface interface {
 
 	// ListOperationEvents request
 	ListOperationEvents(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListQuotas request
+	ListQuotas(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateQuotaWithBody request with any body
+	CreateQuotaWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateQuota(ctx context.Context, body CreateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetQuota request
+	GetQuota(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateQuotaWithBody request with any body
+	UpdateQuotaWithBody(ctx context.Context, id ID, params *UpdateQuotaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateQuota(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRouteDraftWithBody request with any body
 	CreateRouteDraftWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -887,8 +1137,34 @@ type ClientInterface interface {
 
 	CreateCredential(ctx context.Context, id ID, params *CreateCredentialParams, body CreateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteCredential request
+	DeleteCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ExportCredentialConfig request
 	ExportCredentialConfig(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeCredential request
+	RevokeCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSubscriberUsage request
+	GetSubscriberUsage(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResumeSubscriber request
+	ResumeSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SuspendSubscriber request
+	SuspendSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTenant request
+	GetTenant(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTenantWithBody request with any body
+	UpdateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUsageAnomalies request
+	ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 func (c *Client) ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1107,6 +1383,18 @@ func (c *Client) SetHostEngine(ctx context.Context, id ID, body SetHostEngineJSO
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHostInterfaceUsageRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetInstallationRequest(c.Server)
 	if err != nil {
@@ -1229,6 +1517,78 @@ func (c *Client) GetOperation(ctx context.Context, id ID, reqEditors ...RequestE
 
 func (c *Client) ListOperationEvents(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListOperationEventsRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListQuotas(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListQuotasRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateQuotaWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateQuotaRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateQuota(ctx context.Context, body CreateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateQuotaRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetQuota(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetQuotaRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateQuotaWithBody(ctx context.Context, id ID, params *UpdateQuotaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateQuotaRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateQuota(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateQuotaRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1467,8 +1827,116 @@ func (c *Client) CreateCredential(ctx context.Context, id ID, params *CreateCred
 	return c.Client.Do(req)
 }
 
+func (c *Client) DeleteCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteCredentialRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ExportCredentialConfig(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewExportCredentialConfigRequest(c.Server, id, credentialId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RevokeCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeCredentialRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetSubscriberUsage(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSubscriberUsageRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ResumeSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResumeSubscriberRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SuspendSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSuspendSubscriberRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetTenant(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTenantRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTenantRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTenantRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUsageAnomaliesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2013,6 +2481,78 @@ func NewSetHostEngineRequestWithBody(server string, id ID, contentType string, b
 	return req, nil
 }
 
+// NewGetHostInterfaceUsageRequest generates requests for GetHostInterfaceUsage
+func NewGetHostInterfaceUsageRequest(server string, id ID, params *GetHostInterfaceUsageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/interface-usage", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, *params.From); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, *params.To); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetInstallationRequest generates requests for GetInstallation
 func NewGetInstallationRequest(server string) (*http.Request, error) {
 	var err error
@@ -2326,6 +2866,189 @@ func NewListOperationEventsRequest(server string, id ID) (*http.Request, error) 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListQuotasRequest generates requests for ListQuotas
+func NewListQuotasRequest(server string, params *ListQuotasParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/quotas")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.SubscriberId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "subscriber_id", runtime.ParamLocationQuery, *params.SubscriberId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateQuotaRequest calls the generic CreateQuota builder with application/json body
+func NewCreateQuotaRequest(server string, body CreateQuotaJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateQuotaRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateQuotaRequestWithBody generates requests for CreateQuota with any type of body
+func NewCreateQuotaRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/quotas")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetQuotaRequest generates requests for GetQuota
+func NewGetQuotaRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/quotas/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateQuotaRequest calls the generic UpdateQuota builder with application/json body
+func NewUpdateQuotaRequest(server string, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateQuotaRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewUpdateQuotaRequestWithBody generates requests for UpdateQuota with any type of body
+func NewUpdateQuotaRequestWithBody(server string, id ID, params *UpdateQuotaParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/quotas/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
 	}
 
 	return req, nil
@@ -2887,6 +3610,47 @@ func NewCreateCredentialRequestWithBody(server string, id ID, params *CreateCred
 	return req, nil
 }
 
+// NewDeleteCredentialRequest generates requests for DeleteCredential
+func NewDeleteCredentialRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewExportCredentialConfigRequest generates requests for ExportCredentialConfig
 func NewExportCredentialConfigRequest(server string, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams) (*http.Request, error) {
 	var err error
@@ -2933,6 +3697,287 @@ func NewExportCredentialConfigRequest(server string, id ID, credentialId openapi
 					queryValues.Add(k, v2)
 				}
 			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeCredentialRequest generates requests for RevokeCredential
+func NewRevokeCredentialRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s:revoke", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetSubscriberUsageRequest generates requests for GetSubscriberUsage
+func NewGetSubscriberUsageRequest(server string, id ID, params *GetSubscriberUsageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/usage", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Period != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "period", runtime.ParamLocationQuery, *params.Period); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewResumeSubscriberRequest generates requests for ResumeSubscriber
+func NewResumeSubscriberRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s:resume", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSuspendSubscriberRequest generates requests for SuspendSubscriber
+func NewSuspendSubscriberRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s:suspend", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTenantRequest generates requests for GetTenant
+func NewGetTenantRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenant")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateTenantRequest calls the generic UpdateTenant builder with application/json body
+func NewUpdateTenantRequest(server string, body UpdateTenantJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateTenantRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateTenantRequestWithBody generates requests for UpdateTenant with any type of body
+func NewUpdateTenantRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenant")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListUsageAnomaliesRequest generates requests for ListUsageAnomalies
+func NewListUsageAnomaliesRequest(server string, params *ListUsageAnomaliesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/usage/anomalies")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
 		}
 
 		queryURL.RawQuery = queryValues.Encode()
@@ -3038,6 +4083,9 @@ type ClientWithResponsesInterface interface {
 
 	SetHostEngineWithResponse(ctx context.Context, id ID, body SetHostEngineJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostEngineResponse, error)
 
+	// GetHostInterfaceUsageWithResponse request
+	GetHostInterfaceUsageWithResponse(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*GetHostInterfaceUsageResponse, error)
+
 	// GetInstallationWithResponse request
 	GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error)
 
@@ -3068,6 +4116,22 @@ type ClientWithResponsesInterface interface {
 
 	// ListOperationEventsWithResponse request
 	ListOperationEventsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListOperationEventsResponse, error)
+
+	// ListQuotasWithResponse request
+	ListQuotasWithResponse(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*ListQuotasResponse, error)
+
+	// CreateQuotaWithBodyWithResponse request with any body
+	CreateQuotaWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateQuotaResponse, error)
+
+	CreateQuotaWithResponse(ctx context.Context, body CreateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateQuotaResponse, error)
+
+	// GetQuotaWithResponse request
+	GetQuotaWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetQuotaResponse, error)
+
+	// UpdateQuotaWithBodyWithResponse request with any body
+	UpdateQuotaWithBodyWithResponse(ctx context.Context, id ID, params *UpdateQuotaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateQuotaResponse, error)
+
+	UpdateQuotaWithResponse(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateQuotaResponse, error)
 
 	// CreateRouteDraftWithBodyWithResponse request with any body
 	CreateRouteDraftWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRouteDraftResponse, error)
@@ -3121,8 +4185,34 @@ type ClientWithResponsesInterface interface {
 
 	CreateCredentialWithResponse(ctx context.Context, id ID, params *CreateCredentialParams, body CreateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCredentialResponse, error)
 
+	// DeleteCredentialWithResponse request
+	DeleteCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*DeleteCredentialResponse, error)
+
 	// ExportCredentialConfigWithResponse request
 	ExportCredentialConfigWithResponse(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*ExportCredentialConfigResponse, error)
+
+	// RevokeCredentialWithResponse request
+	RevokeCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RevokeCredentialResponse, error)
+
+	// GetSubscriberUsageWithResponse request
+	GetSubscriberUsageWithResponse(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*GetSubscriberUsageResponse, error)
+
+	// ResumeSubscriberWithResponse request
+	ResumeSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResumeSubscriberResponse, error)
+
+	// SuspendSubscriberWithResponse request
+	SuspendSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*SuspendSubscriberResponse, error)
+
+	// GetTenantWithResponse request
+	GetTenantWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetTenantResponse, error)
+
+	// UpdateTenantWithBodyWithResponse request with any body
+	UpdateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
+
+	UpdateTenantWithResponse(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
+
+	// ListUsageAnomaliesWithResponse request
+	ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error)
 }
 
 type ListAuditEventsResponse struct {
@@ -3432,6 +4522,31 @@ func (r SetHostEngineResponse) StatusCode() int {
 	return 0
 }
 
+type GetHostInterfaceUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []InterfaceUsageDay `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHostInterfaceUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHostInterfaceUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetInstallationResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -3636,6 +4751,100 @@ func (r ListOperationEventsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListOperationEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListQuotasResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []Quota `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListQuotasResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListQuotasResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateQuotaResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *Quota
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetQuotaResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Quota
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateQuotaResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Quota
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateQuotaResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -3971,6 +5180,28 @@ func (r CreateCredentialResponse) StatusCode() int {
 	return 0
 }
 
+type DeleteCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ExportCredentialConfigResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -3988,6 +5219,169 @@ func (r ExportCredentialConfigResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ExportCredentialConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RevokeCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Credential
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetSubscriberUsageResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *SubscriberUsage
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSubscriberUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSubscriberUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ResumeSubscriberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Subscriber
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ResumeSubscriberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResumeSubscriberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SuspendSubscriberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Subscriber
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r SuspendSubscriberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SuspendSubscriberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetTenantResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Tenant
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTenantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTenantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateTenantResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Tenant
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateTenantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateTenantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListUsageAnomaliesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []UsageAnomaly `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUsageAnomaliesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUsageAnomaliesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4151,6 +5545,15 @@ func (c *ClientWithResponses) SetHostEngineWithResponse(ctx context.Context, id 
 	return ParseSetHostEngineResponse(rsp)
 }
 
+// GetHostInterfaceUsageWithResponse request returning *GetHostInterfaceUsageResponse
+func (c *ClientWithResponses) GetHostInterfaceUsageWithResponse(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*GetHostInterfaceUsageResponse, error) {
+	rsp, err := c.GetHostInterfaceUsage(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHostInterfaceUsageResponse(rsp)
+}
+
 // GetInstallationWithResponse request returning *GetInstallationResponse
 func (c *ClientWithResponses) GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error) {
 	rsp, err := c.GetInstallation(ctx, reqEditors...)
@@ -4246,6 +5649,58 @@ func (c *ClientWithResponses) ListOperationEventsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseListOperationEventsResponse(rsp)
+}
+
+// ListQuotasWithResponse request returning *ListQuotasResponse
+func (c *ClientWithResponses) ListQuotasWithResponse(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*ListQuotasResponse, error) {
+	rsp, err := c.ListQuotas(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListQuotasResponse(rsp)
+}
+
+// CreateQuotaWithBodyWithResponse request with arbitrary body returning *CreateQuotaResponse
+func (c *ClientWithResponses) CreateQuotaWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateQuotaResponse, error) {
+	rsp, err := c.CreateQuotaWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateQuotaResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateQuotaWithResponse(ctx context.Context, body CreateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateQuotaResponse, error) {
+	rsp, err := c.CreateQuota(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateQuotaResponse(rsp)
+}
+
+// GetQuotaWithResponse request returning *GetQuotaResponse
+func (c *ClientWithResponses) GetQuotaWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetQuotaResponse, error) {
+	rsp, err := c.GetQuota(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetQuotaResponse(rsp)
+}
+
+// UpdateQuotaWithBodyWithResponse request with arbitrary body returning *UpdateQuotaResponse
+func (c *ClientWithResponses) UpdateQuotaWithBodyWithResponse(ctx context.Context, id ID, params *UpdateQuotaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateQuotaResponse, error) {
+	rsp, err := c.UpdateQuotaWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateQuotaResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateQuotaWithResponse(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateQuotaResponse, error) {
+	rsp, err := c.UpdateQuota(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateQuotaResponse(rsp)
 }
 
 // CreateRouteDraftWithBodyWithResponse request with arbitrary body returning *CreateRouteDraftResponse
@@ -4414,6 +5869,15 @@ func (c *ClientWithResponses) CreateCredentialWithResponse(ctx context.Context, 
 	return ParseCreateCredentialResponse(rsp)
 }
 
+// DeleteCredentialWithResponse request returning *DeleteCredentialResponse
+func (c *ClientWithResponses) DeleteCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*DeleteCredentialResponse, error) {
+	rsp, err := c.DeleteCredential(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteCredentialResponse(rsp)
+}
+
 // ExportCredentialConfigWithResponse request returning *ExportCredentialConfigResponse
 func (c *ClientWithResponses) ExportCredentialConfigWithResponse(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*ExportCredentialConfigResponse, error) {
 	rsp, err := c.ExportCredentialConfig(ctx, id, credentialId, params, reqEditors...)
@@ -4421,6 +5885,77 @@ func (c *ClientWithResponses) ExportCredentialConfigWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseExportCredentialConfigResponse(rsp)
+}
+
+// RevokeCredentialWithResponse request returning *RevokeCredentialResponse
+func (c *ClientWithResponses) RevokeCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RevokeCredentialResponse, error) {
+	rsp, err := c.RevokeCredential(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeCredentialResponse(rsp)
+}
+
+// GetSubscriberUsageWithResponse request returning *GetSubscriberUsageResponse
+func (c *ClientWithResponses) GetSubscriberUsageWithResponse(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*GetSubscriberUsageResponse, error) {
+	rsp, err := c.GetSubscriberUsage(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSubscriberUsageResponse(rsp)
+}
+
+// ResumeSubscriberWithResponse request returning *ResumeSubscriberResponse
+func (c *ClientWithResponses) ResumeSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResumeSubscriberResponse, error) {
+	rsp, err := c.ResumeSubscriber(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResumeSubscriberResponse(rsp)
+}
+
+// SuspendSubscriberWithResponse request returning *SuspendSubscriberResponse
+func (c *ClientWithResponses) SuspendSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*SuspendSubscriberResponse, error) {
+	rsp, err := c.SuspendSubscriber(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSuspendSubscriberResponse(rsp)
+}
+
+// GetTenantWithResponse request returning *GetTenantResponse
+func (c *ClientWithResponses) GetTenantWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetTenantResponse, error) {
+	rsp, err := c.GetTenant(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTenantResponse(rsp)
+}
+
+// UpdateTenantWithBodyWithResponse request with arbitrary body returning *UpdateTenantResponse
+func (c *ClientWithResponses) UpdateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error) {
+	rsp, err := c.UpdateTenantWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTenantResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateTenantWithResponse(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error) {
+	rsp, err := c.UpdateTenant(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTenantResponse(rsp)
+}
+
+// ListUsageAnomaliesWithResponse request returning *ListUsageAnomaliesResponse
+func (c *ClientWithResponses) ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error) {
+	rsp, err := c.ListUsageAnomalies(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUsageAnomaliesResponse(rsp)
 }
 
 // ParseListAuditEventsResponse parses an HTTP response from a ListAuditEventsWithResponse call
@@ -4860,6 +6395,41 @@ func ParseSetHostEngineResponse(rsp *http.Response) (*SetHostEngineResponse, err
 	return response, nil
 }
 
+// ParseGetHostInterfaceUsageResponse parses an HTTP response from a GetHostInterfaceUsageWithResponse call
+func ParseGetHostInterfaceUsageResponse(rsp *http.Response) (*GetHostInterfaceUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHostInterfaceUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []InterfaceUsageDay `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetInstallationResponse parses an HTTP response from a GetInstallationWithResponse call
 func ParseGetInstallationResponse(rsp *http.Response) (*GetInstallationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5137,6 +6707,140 @@ func ParseListOperationEventsResponse(rsp *http.Response) (*ListOperationEventsR
 		var dest struct {
 			Items []OperationEvent `json:"items"`
 		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListQuotasResponse parses an HTTP response from a ListQuotasWithResponse call
+func ParseListQuotasResponse(rsp *http.Response) (*ListQuotasResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListQuotasResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []Quota `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateQuotaResponse parses an HTTP response from a CreateQuotaWithResponse call
+func ParseCreateQuotaResponse(rsp *http.Response) (*CreateQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Quota
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetQuotaResponse parses an HTTP response from a GetQuotaWithResponse call
+func ParseGetQuotaResponse(rsp *http.Response) (*GetQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Quota
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateQuotaResponse parses an HTTP response from a UpdateQuotaWithResponse call
+func ParseUpdateQuotaResponse(rsp *http.Response) (*UpdateQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Quota
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -5629,6 +7333,32 @@ func ParseCreateCredentialResponse(rsp *http.Response) (*CreateCredentialRespons
 	return response, nil
 }
 
+// ParseDeleteCredentialResponse parses an HTTP response from a DeleteCredentialWithResponse call
+func ParseDeleteCredentialResponse(rsp *http.Response) (*DeleteCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseExportCredentialConfigResponse parses an HTTP response from a ExportCredentialConfigWithResponse call
 func ParseExportCredentialConfigResponse(rsp *http.Response) (*ExportCredentialConfigResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5645,6 +7375,239 @@ func ParseExportCredentialConfigResponse(rsp *http.Response) (*ExportCredentialC
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ClientConfig
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeCredentialResponse parses an HTTP response from a RevokeCredentialWithResponse call
+func ParseRevokeCredentialResponse(rsp *http.Response) (*RevokeCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Credential
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSubscriberUsageResponse parses an HTTP response from a GetSubscriberUsageWithResponse call
+func ParseGetSubscriberUsageResponse(rsp *http.Response) (*GetSubscriberUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSubscriberUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SubscriberUsage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResumeSubscriberResponse parses an HTTP response from a ResumeSubscriberWithResponse call
+func ParseResumeSubscriberResponse(rsp *http.Response) (*ResumeSubscriberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResumeSubscriberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Subscriber
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSuspendSubscriberResponse parses an HTTP response from a SuspendSubscriberWithResponse call
+func ParseSuspendSubscriberResponse(rsp *http.Response) (*SuspendSubscriberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SuspendSubscriberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Subscriber
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTenantResponse parses an HTTP response from a GetTenantWithResponse call
+func ParseGetTenantResponse(rsp *http.Response) (*GetTenantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTenantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Tenant
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateTenantResponse parses an HTTP response from a UpdateTenantWithResponse call
+func ParseUpdateTenantResponse(rsp *http.Response) (*UpdateTenantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateTenantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Tenant
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUsageAnomaliesResponse parses an HTTP response from a ListUsageAnomaliesWithResponse call
+func ParseListUsageAnomaliesResponse(rsp *http.Response) (*ListUsageAnomaliesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUsageAnomaliesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []UsageAnomaly `json:"items"`
+		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

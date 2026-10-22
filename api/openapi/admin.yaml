@@ -587,6 +587,212 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/AuditEvent' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/tenant:
+    get:
+      operationId: getTenant
+      summary: Tenant settings, including billing time zone, period anchor and budget slice lifetime
+      responses:
+        '200':
+          description: Tenant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tenant' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateTenant
+      summary: Change billing settings. The time zone and anchor day can change only while no usage is recorded (MVP).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantUpdate' }
+      responses:
+        '200':
+          description: Tenant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tenant' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}:suspend:
+    post:
+      operationId: suspendSubscriber
+      summary: Suspend service; ingress Agents remove the devices and close their connections
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Subscriber
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}:resume:
+    post:
+      operationId: resumeSubscriber
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Subscriber
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}:revoke:
+    post:
+      operationId: revokeCredential
+      summary: Revoke a device; its record and usage are kept
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: Credential
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Credential' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}:
+    delete:
+      operationId: deleteCredential
+      summary: Delete a device; its slot is free at once and this period's usage stays
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/usage:
+    get:
+      operationId: getSubscriberUsage
+      summary: Usage of one subscriber in a period, by device, route and day
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: period
+          in: query
+          description: Period label such as 2026-10 (the month the period starts in); default the current period
+          schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriberUsage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/quotas:
+    get:
+      operationId: listQuotas
+      parameters:
+        - name: subscriber_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Quota policies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Quota' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createQuota
+      summary: Set a quota policy on a subscriber, or on one of its devices with credential_id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotaWrite' }
+      responses:
+        '201':
+          description: Quota
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quota' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/quotas/{id}:
+    get:
+      operationId: getQuota
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Quota
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quota' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateQuota
+      summary: Replace a quota policy's limits; If-Match carries the revision read
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotaWrite' }
+      responses:
+        '200':
+          description: Quota
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quota' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/interface-usage:
+    get:
+      operationId: getHostInterfaceUsage
+      summary: hop_interface readings by interface and day (cost and capacity; never billed)
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Interface usage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/InterfaceUsageDay' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/usage/anomalies:
+    get:
+      operationId: listUsageAnomalies
+      summary: Snapshots that could not be explained (counter regressions, unknown meters); never counted
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: Anomalies, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/UsageAnomaly' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth:
@@ -596,6 +802,11 @@ components:
   parameters:
     ID:
       name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CredentialID:
+      name: credential_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -954,6 +1165,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 64 }
+        expires_at: { type: string, format: date-time, description: The device stops working at this time; Agents enforce it offline too }
     Credential:
       type: object
       required: [id, name, status, created_at]
@@ -961,6 +1173,8 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         status: { type: string, enum: [active, suspended, expired, revoked] }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
     Assignment:
       type: object
@@ -1004,3 +1218,134 @@ components:
         payload:
           type: object
           additionalProperties: true
+    Tenant:
+      type: object
+      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        billing_timezone: { type: string, description: IANA time zone of day and period boundaries }
+        period_anchor_day: { type: integer, minimum: 1, maximum: 28 }
+        budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
+        charge_mode: { type: string, enum: [ingress, route_coefficient, node_weighted_sum] }
+        current_period: { $ref: '#/components/schemas/Period' }
+    TenantUpdate:
+      type: object
+      properties:
+        billing_timezone: { type: string }
+        period_anchor_day: { type: integer, minimum: 1, maximum: 28 }
+        budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
+    Period:
+      type: object
+      required: [period, start, end]
+      properties:
+        period: { type: string, description: Label; the month the period starts in }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+    QuotaWrite:
+      type: object
+      required: [subscriber_id]
+      properties:
+        subscriber_id: { type: string, format: uuid }
+        credential_id: { type: string, format: uuid, description: Set for a device-scope policy }
+        hard_limit_bytes: { type: integer, format: int64, minimum: 0, nullable: true, description: Quota bytes per period; enforced by the ingress Agents with local budget slices }
+        soft_limit_bytes: { type: integer, format: int64, minimum: 0, nullable: true }
+        max_devices: { type: integer, minimum: 0, nullable: true, description: Subscriber scope only }
+        max_ips_per_device: { type: integer, minimum: 0, default: 2, description: Distinct sources per device per Host (IPv6 by /64); 0 means no limit }
+        expires_at: { type: string, format: date-time, nullable: true, description: Service ends; the subscriber becomes expired }
+    Quota:
+      type: object
+      required: [id, scope, subscriber_id, period, max_ips_per_device, revision]
+      properties:
+        id: { type: string, format: uuid }
+        scope: { type: string, enum: [subscriber, credential] }
+        subscriber_id: { type: string, format: uuid }
+        credential_id: { type: string, format: uuid }
+        period: { type: string, enum: [monthly] }
+        hard_limit_bytes: { type: integer, format: int64, nullable: true }
+        soft_limit_bytes: { type: integer, format: int64, nullable: true }
+        max_devices: { type: integer, nullable: true }
+        max_ips_per_device: { type: integer }
+        expires_at: { type: string, format: date-time, nullable: true }
+        revision: { type: integer, format: int64 }
+    UsageTotals:
+      type: object
+      required: [uplink_bytes, downlink_bytes, charged_uplink_bytes, charged_downlink_bytes]
+      properties:
+        uplink_bytes: { type: integer, format: int64 }
+        downlink_bytes: { type: integer, format: int64 }
+        charged_uplink_bytes: { type: integer, format: int64, description: Quota bytes (design 7.7) }
+        charged_downlink_bytes: { type: integer, format: int64 }
+    UsageDay:
+      type: object
+      required: [day, credential_id, route_instance_id, host_id, totals]
+      properties:
+        day: { type: string, format: date, description: In the tenant's billing time zone }
+        credential_id: { type: string, format: uuid }
+        route_instance_id: { type: string, format: uuid }
+        host_id: { type: string, format: uuid, description: The ingress Host that metered it }
+        totals: { $ref: '#/components/schemas/UsageTotals' }
+    DeviceUsage:
+      type: object
+      required: [credential_id, totals]
+      properties:
+        credential_id: { type: string, format: uuid }
+        name: { type: string }
+        totals: { $ref: '#/components/schemas/UsageTotals' }
+    SubscriberUsage:
+      type: object
+      required: [subscriber_id, period, timezone, totals, devices, days]
+      properties:
+        subscriber_id: { type: string, format: uuid }
+        period: { $ref: '#/components/schemas/Period' }
+        timezone: { type: string }
+        totals: { $ref: '#/components/schemas/UsageTotals' }
+        hard_limit_bytes: { type: integer, format: int64, nullable: true }
+        remaining_bytes: { type: integer, format: int64, nullable: true, description: Hard limit minus confirmed quota bytes }
+        devices:
+          type: array
+          items: { $ref: '#/components/schemas/DeviceUsage' }
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/UsageDay' }
+        budgets:
+          type: array
+          description: Local budget slices held by ingress Agents now (design 7.4)
+          items: { $ref: '#/components/schemas/BudgetSlice' }
+    BudgetSlice:
+      type: object
+      required: [id, credential_id, host_id, period, ceiling_bytes, used_base_bytes, reported_used_bytes, valid_from, valid_until, issued_revision, host_settled]
+      properties:
+        id: { type: string, format: uuid }
+        credential_id: { type: string, format: uuid }
+        host_id: { type: string, format: uuid }
+        period: { type: string }
+        ceiling_bytes: { type: integer, format: int64, description: Quota bytes the device may reach at this Host in the period }
+        used_base_bytes: { type: integer, format: int64, description: The Host's count when the slice was issued }
+        reported_used_bytes: { type: integer, format: int64 }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time }
+        issued_revision: { type: integer, format: int64 }
+        host_settled: { type: boolean, description: The Agent is connected and its usage backlog is in; otherwise the slice is held in reserve until valid_until }
+    InterfaceUsageDay:
+      type: object
+      required: [interface, day, rx_bytes, tx_bytes]
+      properties:
+        interface: { type: string }
+        day: { type: string, format: date }
+        rx_bytes: { type: integer, format: int64 }
+        tx_bytes: { type: integer, format: int64 }
+    UsageAnomaly:
+      type: object
+      required: [id, kind, received_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [regression, duplicate_mismatch, unknown_meter] }
+        host_id: { type: string, format: uuid }
+        meter: { type: string, description: The Agent's meter ID }
+        source_instance_id: { type: string }
+        sequence: { type: integer, format: int64 }
+        detail:
+          type: object
+          additionalProperties: true
+        received_at: { type: string, format: date-time }
