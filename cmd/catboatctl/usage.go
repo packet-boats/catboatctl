@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register("tenant get", "show billing settings and the current period", cmdTenantGet)
-	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168]: change billing settings", cmdTenantSet)
+	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720]: change tenant settings", cmdTenantSet)
 
 	register("subscribers suspend", "SUBSCRIBER: suspend service; open connections close", cmdSubSuspend)
 	register("subscribers resume", "SUBSCRIBER: resume service", cmdSubResume)
@@ -92,6 +92,11 @@ func printTenant(t client.Tenant) {
 	fmt.Printf("tenant:            %s  %s\nbilling timezone:  %s\nperiod anchor day: %d\nbudget ttl:        %dh\ncharge mode:       %s\ncurrent period:    %s  (%s to %s)\n",
 		t.Name, t.Id, t.BillingTimezone, t.PeriodAnchorDay, t.BudgetTtlHours, t.ChargeMode, t.CurrentPeriod.Period,
 		t.CurrentPeriod.Start.Format(time.RFC3339), t.CurrentPeriod.End.Format(time.RFC3339))
+	off := "fail-open (new connections allowed however long the control plane is away)"
+	if t.OfflineFailClosedHours != nil {
+		off = fmt.Sprintf("fail-closed after %dh without the control plane (existing connections stay)", *t.OfflineFailClosedHours)
+	}
+	fmt.Printf("offline:           %s\n", off)
 }
 
 func cmdTenantGet(ctx context.Context, _ []string) error {
@@ -112,6 +117,7 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	tz := fs.String("billing-timezone", "", "IANA time zone of day and period boundaries")
 	anchor := fs.Int("anchor-day", 0, "day of the month a period starts (1-28)")
 	ttl := fs.Int("budget-ttl-hours", 0, "lifetime of local budget slices (24-168)")
+	offline := fs.Int("offline-fail-closed-hours", -1, "hours without the control plane before ingresses refuse new connections; 0 is fail-open")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -128,6 +134,9 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	}
 	if *ttl != 0 {
 		body.BudgetTtlHours = ttl
+	}
+	if *offline >= 0 {
+		body.OfflineFailClosedHours = offline
 	}
 	t, err := decode[client.Tenant](c.UpdateTenant(ctx, body))
 	if err != nil || output == "json" {

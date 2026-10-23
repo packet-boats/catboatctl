@@ -143,6 +143,12 @@ func (e *apiError) Error() string {
 	if e.Detail != nil && *e.Detail != "" {
 		fmt.Fprintf(&b, ": %s", *e.Detail)
 	}
+	if e.Entitlement != nil {
+		fmt.Fprintf(&b, "\n  %s: %d of %d (%s edition)", *e.Entitlement, deref(e.Current), deref(e.Limit), deref(e.Edition))
+	}
+	if e.ExistingId != nil {
+		fmt.Fprintf(&b, "\n  existing: %s", *e.ExistingId)
+	}
 	if e.Errors != nil {
 		for _, fe := range *e.Errors {
 			fmt.Fprintf(&b, "\n  %s: %s (%s)", fe.Path, fe.Message, fe.Code)

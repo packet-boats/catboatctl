@@ -429,6 +429,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RouteInstance' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}/topology:
+    get:
+      operationId: getRouteTopology
+      summary: The route's hops in path order, for highlighting it in the topology (design 22.5); never includes secrets
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Topology
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteTopology' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers:
     get:
       operationId: listSubscribers
@@ -472,6 +485,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteSubscriber
+      summary: Delete a subscriber (soft delete); its devices are revoked at once and its License slot is freed
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
         default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/credentials:
     get:
@@ -793,7 +814,158 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/UsageAnomaly' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/license:
+    get:
+      operationId: getLicense
+      summary: The License in force and its state (design 19.3); Community when none was imported
+      responses:
+        '200':
+          description: License state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/License' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/license:import:
+    post:
+      operationId: importLicense
+      summary: Import a signed License file. A rejected License leaves the current one and its state unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenseImport' }
+      responses:
+        '200':
+          description: Imported
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/License' }
+        '422': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/license/usage:
+    get:
+      operationId: getLicenseUsage
+      summary: Used and allowed count of each scale entitlement, installation-wide
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenseUsage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/alerts:
+    get:
+      operationId: listAlerts
+      summary: Alerts of the caller's tenant; platform admins also see installation alerts
+      parameters:
+        - name: state
+          in: query
+          schema: { type: string, enum: [open, resolved] }
+      responses:
+        '200':
+          description: Alerts, most recent first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Alert' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/members:
+    get:
+      operationId: listMembers
+      summary: Operators of the caller's tenant and their roles (design 3.1)
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Member' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createMember
+      summary: Add an operator. The response carries a generated password and TOTP secret, shown only once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberCreate' }
+      responses:
+        '201':
+          description: Member created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/members/{id}:
+    patch:
+      operationId: updateMember
+      summary: Change a member's role; it applies on the member's next request
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberUpdate' }
+      responses:
+        '200':
+          description: Member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteMember
+      summary: Disable a member and end their sessions
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Disabled }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/tenants:
+    get:
+      operationId: listTenants
+      summary: Tenants of the installation (platform admins)
+      responses:
+        '200':
+          description: Tenants
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TenantSummary' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createTenant
+      summary: Create a tenant and its first tenant_owner; limited by the License's tenants entitlement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantCreate' }
+      responses:
+        '201':
+          description: Tenant created; the owner's password and TOTP secret are shown only once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantSummary' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
+  securcomponents:
   securitySchemes:
     bearerAuth:
       type: http
@@ -836,6 +1008,11 @@ components:
         errors:
           type: array
           items: { $ref: '#/components/schemas/FieldError' }
+        entitlement: { type: string, description: 'license_limit_exceeded: the scale entitlement (design 19.5)' }
+        limit: { type: integer, format: int64 }
+        current: { type: integer, format: int64 }
+        edition: { type: string }
+        existing_id: { type: string, description: 'A duplicate create: the ID of the resource that already exists' }
     FieldError:
       type: object
       required: [path, code, message]
@@ -929,6 +1106,7 @@ components:
         desired_revision: { type: integer, format: int64 }
         observed_revision: { type: integer, format: int64 }
         engine: { $ref: '#/components/schemas/EngineState' }
+        policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it (design 12.4)' }
         facts:
           type: object
           additionalProperties: true
@@ -1039,7 +1217,9 @@ components:
         code: { type: string }
         path: { type: string, description: JSON Pointer into graph_ir }
         node_ref: { type: string }
+        node_id: { type: string, format: uuid, description: The Node or Host the issue is about }
         property: { type: string, description: Capability property that failed }
+        capability_path: { type: string, description: 'Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp' }
         message: { type: string }
     PlanStep:
       type: object
@@ -1065,6 +1245,25 @@ components:
           type: array
           items: { type: string }
         potential_interruption: { type: string }
+        route_revision_from: { type: integer, format: int64, description: The live revision; 0 for a new route }
+        route_revision_to: { type: integer, format: int64 }
+        egress_from: { type: string, description: Exit before the change, when it changes }
+        egress_to: { type: string }
+        restarts:
+          type: array
+          description: Hosts whose engine restarts, with the connections open on them now
+          items: { $ref: '#/components/schemas/RestartImpact' }
+        required_confirmations:
+          type: array
+          description: High-impact changes the apply request must confirm by name (design 22.4)
+          items: { type: string, enum: [unencrypted_segment, fixed_egress_change] }
+    RestartImpact:
+      type: object
+      required: [host_id, host_name]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        open_connections: { type: integer, description: Unknown when the Agent is offline }
     DeploymentPlan:
       type: object
       required: [id, draft_id, plan_digest, expected_revision, impact, steps, warnings, created_at, expires_at]
@@ -1093,6 +1292,10 @@ components:
         confirm_unencrypted:
           type: boolean
           description: Required when the plan has a plaintext segment to an external Node (design 4.6 rule 3)
+        confirm:
+          type: array
+          description: The plan's required_confirmations; unencrypted_segment may also be given as confirm_unencrypted
+          items: { type: string }
         note: { type: string }
     Operation:
       type: object
@@ -1228,6 +1431,7 @@ components:
         period_anchor_day: { type: integer, minimum: 1, maximum: 28 }
         budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
         charge_mode: { type: string, enum: [ingress, route_coefficient, node_weighted_sum] }
+        offline_fail_closed_hours: { type: integer, nullable: true, minimum: 1, maximum: 720, description: 'Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default; design 12.4)' }
         current_period: { $ref: '#/components/schemas/Period' }
     TenantUpdate:
       type: object
@@ -1235,6 +1439,7 @@ components:
         billing_timezone: { type: string }
         period_anchor_day: { type: integer, minimum: 1, maximum: 28 }
         budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
+        offline_fail_closed_hours: { type: integer, nullable: true, minimum: 0, maximum: 720, description: "Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged" }
     Period:
       type: object
       required: [period, start, end]
@@ -1349,3 +1554,136 @@ components:
           type: object
           additionalProperties: true
         received_at: { type: string, format: date-time }
+    RouteTopology:
+      type: object
+      required: [route_instance_id, name, revision, hops]
+      properties:
+        route_instance_id: { type: string, format: uuid }
+        name: { type: string }
+        revision: { type: integer, format: int64 }
+        egress_address: { type: string }
+        hops:
+          type: array
+          items: { $ref: '#/components/schemas/TopologyHop' }
+    TopologyHop:
+      type: object
+      required: [index, role, kind, id, name]
+      properties:
+        index: { type: integer }
+        role: { type: string, enum: [ingress, relay, egress] }
+        kind: { type: string, description: 'host, or the external Node type' }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string, description: 'host:port the previous hop dials (no credentials)' }
+        link_protocol: { type: string, description: Protocol from the previous hop }
+        encrypted: { type: boolean, description: The segment from the previous hop is encrypted }
+    License:
+      type: object
+      required: [state, edition, entitlements]
+      properties:
+        state: { type: string, enum: [community, active, grace, expired, revoked] }
+        edition: { type: string, description: The Edition in force; community after Expired or Revoked }
+        license_edition: { type: string, description: The Edition the License was issued for }
+        license_id: { type: string }
+        trial: { type: boolean }
+        billing_period: { type: string, nullable: true }
+        issued_at: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time }
+        paid_through: { type: string, format: date-time }
+        grace_deadline: { type: string, format: date-time }
+        validated_at: { type: string, format: date-time }
+        entitlements: { $ref: '#/components/schemas/Entitlements' }
+        host_allowance:
+          type: object
+          additionalProperties: true
+    Entitlements:
+      type: object
+      required: [management_api]
+      properties:
+        managed_hosts: { type: integer, format: int64, nullable: true, description: null is unlimited }
+        subscribers: { type: integer, format: int64, nullable: true }
+        devices: { type: integer, format: int64, nullable: true }
+        external_nodes: { type: integer, format: int64, nullable: true }
+        tenants: { type: integer, format: int64, nullable: true }
+        audit_retention_days: { type: integer, format: int64, nullable: true }
+        api_tokens: { type: integer, format: int64, nullable: true }
+        management_api: { type: string, enum: [none, basic, full] }
+        flags:
+          type: object
+          additionalProperties: { type: boolean }
+    LicenseImport:
+      type: object
+      required: [license]
+      properties:
+        license: { type: string, description: The License file as issued, unchanged }
+    LicenseUsage:
+      type: object
+      required: [state, edition, items]
+      properties:
+        state: { type: string }
+        edition: { type: string }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/EntitlementUsage' }
+    EntitlementUsage:
+      type: object
+      required: [entitlement, used]
+      properties:
+        entitlement: { type: string, enum: [managed_hosts, subscribers, devices, external_nodes, tenants] }
+        used: { type: integer, format: int64 }
+        limit: { type: integer, format: int64, nullable: true, description: null is unlimited }
+        over: { type: boolean, description: 'Over the limit after a downgrade or expiry: existing resources keep working, new ones are refused' }
+    Alert:
+      type: object
+      required: [id, type, subject_type, subject_id, state, opened_at, last_seen_at, occurrences]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        subject_type: { type: string }
+        subject_id: { type: string, format: uuid }
+        state: { type: string, enum: [open, resolved] }
+        opened_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        occurrences: { type: integer }
+        details:
+          type: object
+          additionalProperties: true
+    MemberCreate:
+      type: object
+      required: [login, role]
+      properties:
+        login: { type: string, minLength: 1, maxLength: 64 }
+        role: { type: string, enum: [platform_admin, tenant_owner, tenant_operator, tenant_auditor] }
+    MemberUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [platform_admin, tenant_owner, tenant_operator, tenant_auditor] }
+    Member:
+      type: object
+      required: [id, login, role, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        login: { type: string }
+        role: { type: string }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        password: { type: string, description: Only in the create response }
+        totp_secret: { type: string, description: Only in the create response }
+        totp_uri: { type: string, description: Only in the create response }
+    TenantCreate:
+      type: object
+      required: [name, owner_login]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        owner_login: { type: string, minLength: 1, maxLength: 64 }
+    TenantSummary:
+      type: object
+      required: [id, name, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        owner: { $ref: '#/components/schemas/Member' }

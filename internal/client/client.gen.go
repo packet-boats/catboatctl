@@ -22,6 +22,12 @@ const (
 	BearerAuthScopes = "bearerAuth.Scopes"
 )
 
+// Defines values for AlertState.
+const (
+	AlertStateOpen     AlertState = "open"
+	AlertStateResolved AlertState = "resolved"
+)
+
 // Defines values for AssignmentMode.
 const (
 	Fixed AssignmentMode = "fixed"
@@ -68,13 +74,60 @@ const (
 	EngineStateInstallStateNone       EngineStateInstallState = "none"
 )
 
+// Defines values for EntitlementUsageEntitlement.
+const (
+	Devices       EntitlementUsageEntitlement = "devices"
+	ExternalNodes EntitlementUsageEntitlement = "external_nodes"
+	ManagedHosts  EntitlementUsageEntitlement = "managed_hosts"
+	Subscribers   EntitlementUsageEntitlement = "subscribers"
+	Tenants       EntitlementUsageEntitlement = "tenants"
+)
+
+// Defines values for EntitlementsManagementApi.
+const (
+	EntitlementsManagementApiBasic EntitlementsManagementApi = "basic"
+	EntitlementsManagementApiFull  EntitlementsManagementApi = "full"
+	EntitlementsManagementApiNone  EntitlementsManagementApi = "none"
+)
+
 // Defines values for HostStatus.
 const (
-	Decommissioned HostStatus = "decommissioned"
-	Draining       HostStatus = "draining"
-	Enrolling      HostStatus = "enrolling"
-	Ready          HostStatus = "ready"
-	Unreachable    HostStatus = "unreachable"
+	HostStatusDecommissioned HostStatus = "decommissioned"
+	HostStatusDraining       HostStatus = "draining"
+	HostStatusEnrolling      HostStatus = "enrolling"
+	HostStatusReady          HostStatus = "ready"
+	HostStatusUnreachable    HostStatus = "unreachable"
+)
+
+// Defines values for ImpactSummaryRequiredConfirmations.
+const (
+	FixedEgressChange  ImpactSummaryRequiredConfirmations = "fixed_egress_change"
+	UnencryptedSegment ImpactSummaryRequiredConfirmations = "unencrypted_segment"
+)
+
+// Defines values for LicenseState.
+const (
+	LicenseStateActive    LicenseState = "active"
+	LicenseStateCommunity LicenseState = "community"
+	LicenseStateExpired   LicenseState = "expired"
+	LicenseStateGrace     LicenseState = "grace"
+	LicenseStateRevoked   LicenseState = "revoked"
+)
+
+// Defines values for MemberCreateRole.
+const (
+	MemberCreateRolePlatformAdmin  MemberCreateRole = "platform_admin"
+	MemberCreateRoleTenantAuditor  MemberCreateRole = "tenant_auditor"
+	MemberCreateRoleTenantOperator MemberCreateRole = "tenant_operator"
+	MemberCreateRoleTenantOwner    MemberCreateRole = "tenant_owner"
+)
+
+// Defines values for MemberUpdateRole.
+const (
+	MemberUpdateRolePlatformAdmin  MemberUpdateRole = "platform_admin"
+	MemberUpdateRoleTenantAuditor  MemberUpdateRole = "tenant_auditor"
+	MemberUpdateRoleTenantOperator MemberUpdateRole = "tenant_operator"
+	MemberUpdateRoleTenantOwner    MemberUpdateRole = "tenant_owner"
 )
 
 // Defines values for NodeStatus.
@@ -150,10 +203,10 @@ const (
 
 // Defines values for SubscriberStatus.
 const (
-	Active    SubscriberStatus = "active"
-	Deleted   SubscriberStatus = "deleted"
-	Expired   SubscriberStatus = "expired"
-	Suspended SubscriberStatus = "suspended"
+	SubscriberStatusActive    SubscriberStatus = "active"
+	SubscriberStatusDeleted   SubscriberStatus = "deleted"
+	SubscriberStatusExpired   SubscriberStatus = "expired"
+	SubscriberStatusSuspended SubscriberStatus = "suspended"
 )
 
 // Defines values for TenantChargeMode.
@@ -161,6 +214,13 @@ const (
 	TenantChargeModeIngress          TenantChargeMode = "ingress"
 	TenantChargeModeNodeWeightedSum  TenantChargeMode = "node_weighted_sum"
 	TenantChargeModeRouteCoefficient TenantChargeMode = "route_coefficient"
+)
+
+// Defines values for TopologyHopRole.
+const (
+	Egress  TopologyHopRole = "egress"
+	Ingress TopologyHopRole = "ingress"
+	Relay   TopologyHopRole = "relay"
 )
 
 // Defines values for UsageAnomalyKind.
@@ -182,14 +242,40 @@ const (
 	Security      ValidationIssueStep = "security"
 )
 
+// Defines values for ListAlertsParamsState.
+const (
+	ListAlertsParamsStateOpen     ListAlertsParamsState = "open"
+	ListAlertsParamsStateResolved ListAlertsParamsState = "resolved"
+)
+
 // Defines values for ExportCredentialConfigParamsFormat.
 const (
 	Singbox ExportCredentialConfigParamsFormat = "singbox"
 	Uri     ExportCredentialConfigParamsFormat = "uri"
 )
 
+// Alert defines model for Alert.
+type Alert struct {
+	Details     *map[string]interface{} `json:"details,omitempty"`
+	Id          openapi_types.UUID      `json:"id"`
+	LastSeenAt  time.Time               `json:"last_seen_at"`
+	Occurrences int                     `json:"occurrences"`
+	OpenedAt    time.Time               `json:"opened_at"`
+	ResolvedAt  *time.Time              `json:"resolved_at,omitempty"`
+	State       AlertState              `json:"state"`
+	SubjectId   openapi_types.UUID      `json:"subject_id"`
+	SubjectType string                  `json:"subject_type"`
+	Type        string                  `json:"type"`
+}
+
+// AlertState defines model for Alert.State.
+type AlertState string
+
 // ApplyRequest defines model for ApplyRequest.
 type ApplyRequest struct {
+	// Confirm The plan's required_confirmations; unencrypted_segment may also be given as confirm_unencrypted
+	Confirm *[]string `json:"confirm,omitempty"`
+
 	// ConfirmUnencrypted Required when the plan has a plaintext segment to an external Node (design 4.6 rule 3)
 	ConfirmUnencrypted *bool   `json:"confirm_unencrypted,omitempty"`
 	ExpectedRevision   int64   `json:"expected_revision"`
@@ -396,6 +482,39 @@ type EnrollmentTokenCreate struct {
 	TtlSeconds *int   `json:"ttl_seconds,omitempty"`
 }
 
+// EntitlementUsage defines model for EntitlementUsage.
+type EntitlementUsage struct {
+	Entitlement EntitlementUsageEntitlement `json:"entitlement"`
+
+	// Limit null is unlimited
+	Limit *int64 `json:"limit"`
+
+	// Over Over the limit after a downgrade or expiry: existing resources keep working, new ones are refused
+	Over *bool `json:"over,omitempty"`
+	Used int64 `json:"used"`
+}
+
+// EntitlementUsageEntitlement defines model for EntitlementUsage.Entitlement.
+type EntitlementUsageEntitlement string
+
+// Entitlements defines model for Entitlements.
+type Entitlements struct {
+	ApiTokens          *int64           `json:"api_tokens"`
+	AuditRetentionDays *int64           `json:"audit_retention_days"`
+	Devices            *int64           `json:"devices"`
+	ExternalNodes      *int64           `json:"external_nodes"`
+	Flags              *map[string]bool `json:"flags,omitempty"`
+
+	// ManagedHosts null is unlimited
+	ManagedHosts  *int64                    `json:"managed_hosts"`
+	ManagementApi EntitlementsManagementApi `json:"management_api"`
+	Subscribers   *int64                    `json:"subscribers"`
+	Tenants       *int64                    `json:"tenants"`
+}
+
+// EntitlementsManagementApi defines model for Entitlements.ManagementApi.
+type EntitlementsManagementApi string
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code    string `json:"code"`
@@ -418,6 +537,9 @@ type Host struct {
 	LastSeenAt       *time.Time              `json:"last_seen_at,omitempty"`
 	Name             string                  `json:"name"`
 	ObservedRevision int64                   `json:"observed_revision"`
+
+	// PolicyStale The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it (design 12.4)
+	PolicyStale *bool `json:"policy_stale,omitempty"`
 
 	// SourceAddress Local address the Host dials from
 	SourceAddress *string    `json:"source_address,omitempty"`
@@ -445,14 +567,31 @@ type HostUpdate struct {
 
 // ImpactSummary defines model for ImpactSummary.
 type ImpactSummary struct {
-	Devices               int      `json:"devices"`
-	FixedEgressChanges    bool     `json:"fixed_egress_changes"`
-	Hosts                 int      `json:"hosts"`
-	PotentialInterruption string   `json:"potential_interruption"`
-	Routes                int      `json:"routes"`
-	Subscribers           int      `json:"subscribers"`
-	UnencryptedSegments   []string `json:"unencrypted_segments"`
+	Devices int `json:"devices"`
+
+	// EgressFrom Exit before the change
+	EgressFrom            *string `json:"egress_from,omitempty"`
+	EgressTo              *string `json:"egress_to,omitempty"`
+	FixedEgressChanges    bool    `json:"fixed_egress_changes"`
+	Hosts                 int     `json:"hosts"`
+	PotentialInterruption string  `json:"potential_interruption"`
+
+	// RequiredConfirmations High-impact changes the apply request must confirm by name (design 22.4)
+	RequiredConfirmations *[]ImpactSummaryRequiredConfirmations `json:"required_confirmations,omitempty"`
+
+	// Restarts Hosts whose engine restarts, with the connections open on them now
+	Restarts *[]RestartImpact `json:"restarts,omitempty"`
+
+	// RouteRevisionFrom The live revision; 0 for a new route
+	RouteRevisionFrom   *int64   `json:"route_revision_from,omitempty"`
+	RouteRevisionTo     *int64   `json:"route_revision_to,omitempty"`
+	Routes              int      `json:"routes"`
+	Subscribers         int      `json:"subscribers"`
+	UnencryptedSegments []string `json:"unencrypted_segments"`
 }
+
+// ImpactSummaryRequiredConfirmations defines model for ImpactSummary.RequiredConfirmations.
+type ImpactSummaryRequiredConfirmations string
 
 // Installation defines model for Installation.
 type Installation struct {
@@ -472,6 +611,43 @@ type InterfaceUsageDay struct {
 	TxBytes   int64              `json:"tx_bytes"`
 }
 
+// License defines model for License.
+type License struct {
+	BillingPeriod *string `json:"billing_period"`
+
+	// Edition The Edition in force; community after Expired or Revoked
+	Edition       string                  `json:"edition"`
+	Entitlements  Entitlements            `json:"entitlements"`
+	GraceDeadline *time.Time              `json:"grace_deadline,omitempty"`
+	HostAllowance *map[string]interface{} `json:"host_allowance,omitempty"`
+	IssuedAt      *time.Time              `json:"issued_at,omitempty"`
+
+	// LicenseEdition The Edition the License was issued for
+	LicenseEdition *string      `json:"license_edition,omitempty"`
+	LicenseId      *string      `json:"license_id,omitempty"`
+	PaidThrough    *time.Time   `json:"paid_through,omitempty"`
+	State          LicenseState `json:"state"`
+	Trial          *bool        `json:"trial,omitempty"`
+	ValidUntil     *time.Time   `json:"valid_until,omitempty"`
+	ValidatedAt    *time.Time   `json:"validated_at,omitempty"`
+}
+
+// LicenseState defines model for License.State.
+type LicenseState string
+
+// LicenseImport defines model for LicenseImport.
+type LicenseImport struct {
+	// License The License file as issued
+	License string `json:"license"`
+}
+
+// LicenseUsage defines model for LicenseUsage.
+type LicenseUsage struct {
+	Edition string             `json:"edition"`
+	Items   []EntitlementUsage `json:"items"`
+	State   string             `json:"state"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Label    *string `json:"label,omitempty"`
@@ -479,6 +655,41 @@ type LoginRequest struct {
 	Password string  `json:"password"`
 	TotpCode string  `json:"totp_code"`
 }
+
+// Member defines model for Member.
+type Member struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Login     string             `json:"login"`
+
+	// Password Only in the create response
+	Password *string `json:"password,omitempty"`
+	Role     string  `json:"role"`
+	Status   string  `json:"status"`
+
+	// TotpSecret Only in the create response
+	TotpSecret *string `json:"totp_secret,omitempty"`
+
+	// TotpUri Only in the create response
+	TotpUri *string `json:"totp_uri,omitempty"`
+}
+
+// MemberCreate defines model for MemberCreate.
+type MemberCreate struct {
+	Login string           `json:"login"`
+	Role  MemberCreateRole `json:"role"`
+}
+
+// MemberCreateRole defines model for MemberCreate.Role.
+type MemberCreateRole string
+
+// MemberUpdate defines model for MemberUpdate.
+type MemberUpdate struct {
+	Role MemberUpdateRole `json:"role"`
+}
+
+// MemberUpdateRole defines model for MemberUpdate.Role.
+type MemberUpdateRole string
 
 // Node defines model for Node.
 type Node struct {
@@ -569,13 +780,22 @@ type PlanStepRole string
 
 // Problem defines model for Problem.
 type Problem struct {
-	Code      string        `json:"code"`
-	Detail    *string       `json:"detail,omitempty"`
-	Errors    *[]FieldError `json:"errors,omitempty"`
-	RequestId *string       `json:"request_id,omitempty"`
-	Status    int           `json:"status"`
-	Title     string        `json:"title"`
-	Type      string        `json:"type"`
+	Code    string  `json:"code"`
+	Current *int64  `json:"current,omitempty"`
+	Detail  *string `json:"detail,omitempty"`
+	Edition *string `json:"edition,omitempty"`
+
+	// Entitlement license_limit_exceeded: the scale entitlement (design 19.5)
+	Entitlement *string       `json:"entitlement,omitempty"`
+	Errors      *[]FieldError `json:"errors,omitempty"`
+
+	// ExistingId A duplicate create: the ID of the resource that already exists
+	ExistingId *string `json:"existing_id,omitempty"`
+	Limit      *int64  `json:"limit,omitempty"`
+	RequestId  *string `json:"request_id,omitempty"`
+	Status     int     `json:"status"`
+	Title      string  `json:"title"`
+	Type       string  `json:"type"`
 }
 
 // Quota defines model for Quota.
@@ -617,6 +837,15 @@ type QuotaWrite struct {
 	MaxIpsPerDevice *int               `json:"max_ips_per_device,omitempty"`
 	SoftLimitBytes  *int64             `json:"soft_limit_bytes"`
 	SubscriberId    openapi_types.UUID `json:"subscriber_id"`
+}
+
+// RestartImpact defines model for RestartImpact.
+type RestartImpact struct {
+	HostId   openapi_types.UUID `json:"host_id"`
+	HostName string             `json:"host_name"`
+
+	// OpenConnections Unknown when the Agent is offline
+	OpenConnections *int `json:"open_connections,omitempty"`
 }
 
 // RouteDraft defines model for RouteDraft.
@@ -673,6 +902,15 @@ type RouteTemplateApiVersion string
 // RouteTemplateKind defines model for RouteTemplate.Kind.
 type RouteTemplateKind string
 
+// RouteTopology defines model for RouteTopology.
+type RouteTopology struct {
+	EgressAddress   *string            `json:"egress_address,omitempty"`
+	Hops            []TopologyHop      `json:"hops"`
+	Name            string             `json:"name"`
+	Revision        int64              `json:"revision"`
+	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
+}
+
 // Subscriber defines model for Subscriber.
 type Subscriber struct {
 	CreatedAt  time.Time          `json:"created_at"`
@@ -716,18 +954,61 @@ type Tenant struct {
 	CurrentPeriod   Period             `json:"current_period"`
 	Id              openapi_types.UUID `json:"id"`
 	Name            string             `json:"name"`
-	PeriodAnchorDay int                `json:"period_anchor_day"`
+
+	// OfflineFailClosedHours Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default; design 12.4)
+	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
+	PeriodAnchorDay        int  `json:"period_anchor_day"`
 }
 
 // TenantChargeMode defines model for Tenant.ChargeMode.
 type TenantChargeMode string
 
+// TenantCreate defines model for TenantCreate.
+type TenantCreate struct {
+	Name       string `json:"name"`
+	OwnerLogin string `json:"owner_login"`
+}
+
+// TenantSummary defines model for TenantSummary.
+type TenantSummary struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	Owner     *Member            `json:"owner,omitempty"`
+	Status    string             `json:"status"`
+}
+
 // TenantUpdate defines model for TenantUpdate.
 type TenantUpdate struct {
 	BillingTimezone *string `json:"billing_timezone,omitempty"`
 	BudgetTtlHours  *int    `json:"budget_ttl_hours,omitempty"`
-	PeriodAnchorDay *int    `json:"period_anchor_day,omitempty"`
+
+	// OfflineFailClosedHours Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged
+	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
+	PeriodAnchorDay        *int `json:"period_anchor_day,omitempty"`
 }
+
+// TopologyHop defines model for TopologyHop.
+type TopologyHop struct {
+	// Address host:port the previous hop dials (no credentials)
+	Address *string `json:"address,omitempty"`
+
+	// Encrypted The segment from the previous hop is encrypted
+	Encrypted *bool              `json:"encrypted,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+	Index     int                `json:"index"`
+
+	// Kind host, or the external Node type
+	Kind string `json:"kind"`
+
+	// LinkProtocol Protocol from the previous hop
+	LinkProtocol *string         `json:"link_protocol,omitempty"`
+	Name         string          `json:"name"`
+	Role         TopologyHopRole `json:"role"`
+}
+
+// TopologyHopRole defines model for TopologyHop.Role.
+type TopologyHopRole string
 
 // UsageAnomaly defines model for UsageAnomaly.
 type UsageAnomaly struct {
@@ -771,9 +1052,14 @@ type UsageTotals struct {
 
 // ValidationIssue defines model for ValidationIssue.
 type ValidationIssue struct {
-	Code    string  `json:"code"`
-	Message string  `json:"message"`
-	NodeRef *string `json:"node_ref,omitempty"`
+	// CapabilityPath Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp
+	CapabilityPath *string `json:"capability_path,omitempty"`
+	Code           string  `json:"code"`
+	Message        string  `json:"message"`
+
+	// NodeId The Node or Host the issue is about
+	NodeId  *openapi_types.UUID `json:"node_id,omitempty"`
+	NodeRef *string             `json:"node_ref,omitempty"`
 
 	// Path JSON Pointer into graph_ir
 	Path *string `json:"path,omitempty"`
@@ -801,6 +1087,14 @@ type ID = openapi_types.UUID
 
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
+
+// ListAlertsParams defines parameters for ListAlerts.
+type ListAlertsParams struct {
+	State *ListAlertsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// ListAlertsParamsState defines parameters for ListAlerts.
+type ListAlertsParamsState string
 
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
@@ -883,6 +1177,15 @@ type UpdateHostJSONRequestBody = HostUpdate
 // SetHostEngineJSONRequestBody defines body for SetHostEngine for application/json ContentType.
 type SetHostEngineJSONRequestBody = EngineRequest
 
+// ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
+type ImportLicenseJSONRequestBody = LicenseImport
+
+// CreateMemberJSONRequestBody defines body for CreateMember for application/json ContentType.
+type CreateMemberJSONRequestBody = MemberCreate
+
+// UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
+type UpdateMemberJSONRequestBody = MemberUpdate
+
 // CreateNodeJSONRequestBody defines body for CreateNode for application/json ContentType.
 type CreateNodeJSONRequestBody = NodeCreate
 
@@ -912,6 +1215,9 @@ type CreateCredentialJSONRequestBody = CredentialCreate
 
 // UpdateTenantJSONRequestBody defines body for UpdateTenant for application/json ContentType.
 type UpdateTenantJSONRequestBody = TenantUpdate
+
+// CreateTenantJSONRequestBody defines body for CreateTenant for application/json ContentType.
+type CreateTenantJSONRequestBody = TenantCreate
 
 // RequestEditorFn  is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -986,6 +1292,9 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// ListAlerts request
+	ListAlerts(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAuditEvents request
 	ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1040,6 +1349,33 @@ type ClientInterface interface {
 
 	// GetInstallation request
 	GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLicense request
+	GetLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLicenseUsage request
+	GetLicenseUsage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportLicenseWithBody request with any body
+	ImportLicenseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ImportLicense(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMembers request
+	ListMembers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMemberWithBody request with any body
+	CreateMemberWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateMember(ctx context.Context, body CreateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteMember request
+	DeleteMember(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMemberWithBody request with any body
+	UpdateMemberWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListNodes request
 	ListNodes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1110,6 +1446,9 @@ type ClientInterface interface {
 	// GetRouteInstance request
 	GetRouteInstance(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRouteTopology request
+	GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListSubscribers request
 	ListSubscribers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1117,6 +1456,9 @@ type ClientInterface interface {
 	CreateSubscriberWithBody(ctx context.Context, params *CreateSubscriberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateSubscriber(ctx context.Context, params *CreateSubscriberParams, body CreateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSubscriber request
+	DeleteSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscriber request
 	GetSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1163,8 +1505,28 @@ type ClientInterface interface {
 
 	UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListTenants request
+	ListTenants(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTenantWithBody request with any body
+	CreateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateTenant(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListUsageAnomalies request
 	ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) ListAlerts(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAlertsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1397,6 +1759,126 @@ func (c *Client) GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHo
 
 func (c *Client) GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetInstallationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLicenseRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetLicenseUsage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLicenseUsageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportLicenseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportLicenseRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportLicense(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportLicenseRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListMembers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMembersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateMemberWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMemberRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateMember(ctx context.Context, body CreateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMemberRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteMember(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteMemberRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateMemberWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMemberRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMemberRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1707,6 +2189,18 @@ func (c *Client) GetRouteInstance(ctx context.Context, id ID, reqEditors ...Requ
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRouteTopologyRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListSubscribers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListSubscribersRequest(c.Server)
 	if err != nil {
@@ -1733,6 +2227,18 @@ func (c *Client) CreateSubscriberWithBody(ctx context.Context, params *CreateSub
 
 func (c *Client) CreateSubscriber(ctx context.Context, params *CreateSubscriberParams, body CreateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateSubscriberRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSubscriberRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1935,6 +2441,42 @@ func (c *Client) UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestB
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListTenants(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTenantsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTenantRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateTenant(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTenantRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListUsageAnomaliesRequest(c.Server, params)
 	if err != nil {
@@ -1945,6 +2487,55 @@ func (c *Client) ListUsageAnomalies(ctx context.Context, params *ListUsageAnomal
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListAlertsRequest generates requests for ListAlerts
+func NewListAlertsRequest(server string, params *ListAlertsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alerts")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "state", runtime.ParamLocationQuery, *params.State); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListAuditEventsRequest generates requests for ListAuditEvents
@@ -2576,6 +3167,248 @@ func NewGetInstallationRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetLicenseRequest generates requests for GetLicense
+func NewGetLicenseRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/license")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetLicenseUsageRequest generates requests for GetLicenseUsage
+func NewGetLicenseUsageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/license/usage")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportLicenseRequest calls the generic ImportLicense builder with application/json body
+func NewImportLicenseRequest(server string, body ImportLicenseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportLicenseRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewImportLicenseRequestWithBody generates requests for ImportLicense with any type of body
+func NewImportLicenseRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/license:import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListMembersRequest generates requests for ListMembers
+func NewListMembersRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/members")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateMemberRequest calls the generic CreateMember builder with application/json body
+func NewCreateMemberRequest(server string, body CreateMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateMemberRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateMemberRequestWithBody generates requests for CreateMember with any type of body
+func NewCreateMemberRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/members")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteMemberRequest generates requests for DeleteMember
+func NewDeleteMemberRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/members/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateMemberRequest calls the generic UpdateMember builder with application/json body
+func NewUpdateMemberRequest(server string, id ID, body UpdateMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateMemberRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateMemberRequestWithBody generates requests for UpdateMember with any type of body
+func NewUpdateMemberRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/members/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3317,6 +4150,40 @@ func NewGetRouteInstanceRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetRouteTopologyRequest generates requests for GetRouteTopology
+func NewGetRouteTopologyRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s/topology", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListSubscribersRequest generates requests for ListSubscribers
 func NewListSubscribersRequest(server string) (*http.Request, error) {
 	var err error
@@ -3394,6 +4261,40 @@ func NewCreateSubscriberRequestWithBody(server string, params *CreateSubscriberP
 			req.Header.Set("Idempotency-Key", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewDeleteSubscriberRequest generates requests for DeleteSubscriber
+func NewDeleteSubscriberRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -3942,6 +4843,73 @@ func NewUpdateTenantRequestWithBody(server string, contentType string, body io.R
 	return req, nil
 }
 
+// NewListTenantsRequest generates requests for ListTenants
+func NewListTenantsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenants")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateTenantRequest calls the generic CreateTenant builder with application/json body
+func NewCreateTenantRequest(server string, body CreateTenantJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTenantRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateTenantRequestWithBody generates requests for CreateTenant with any type of body
+func NewCreateTenantRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenants")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListUsageAnomaliesRequest generates requests for ListUsageAnomalies
 func NewListUsageAnomaliesRequest(server string, params *ListUsageAnomaliesParams) (*http.Request, error) {
 	var err error
@@ -4034,6 +5002,9 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// ListAlertsWithResponse request
+	ListAlertsWithResponse(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*ListAlertsResponse, error)
+
 	// ListAuditEventsWithResponse request
 	ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error)
 
@@ -4088,6 +5059,33 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstallationWithResponse request
 	GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error)
+
+	// GetLicenseWithResponse request
+	GetLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseResponse, error)
+
+	// GetLicenseUsageWithResponse request
+	GetLicenseUsageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseUsageResponse, error)
+
+	// ImportLicenseWithBodyWithResponse request with any body
+	ImportLicenseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error)
+
+	ImportLicenseWithResponse(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error)
+
+	// ListMembersWithResponse request
+	ListMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMembersResponse, error)
+
+	// CreateMemberWithBodyWithResponse request with any body
+	CreateMemberWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMemberResponse, error)
+
+	CreateMemberWithResponse(ctx context.Context, body CreateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMemberResponse, error)
+
+	// DeleteMemberWithResponse request
+	DeleteMemberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteMemberResponse, error)
+
+	// UpdateMemberWithBodyWithResponse request with any body
+	UpdateMemberWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
+
+	UpdateMemberWithResponse(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
 
 	// ListNodesWithResponse request
 	ListNodesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListNodesResponse, error)
@@ -4158,6 +5156,9 @@ type ClientWithResponsesInterface interface {
 	// GetRouteInstanceWithResponse request
 	GetRouteInstanceWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteInstanceResponse, error)
 
+	// GetRouteTopologyWithResponse request
+	GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error)
+
 	// ListSubscribersWithResponse request
 	ListSubscribersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error)
 
@@ -4165,6 +5166,9 @@ type ClientWithResponsesInterface interface {
 	CreateSubscriberWithBodyWithResponse(ctx context.Context, params *CreateSubscriberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSubscriberResponse, error)
 
 	CreateSubscriberWithResponse(ctx context.Context, params *CreateSubscriberParams, body CreateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSubscriberResponse, error)
+
+	// DeleteSubscriberWithResponse request
+	DeleteSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteSubscriberResponse, error)
 
 	// GetSubscriberWithResponse request
 	GetSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetSubscriberResponse, error)
@@ -4211,8 +5215,41 @@ type ClientWithResponsesInterface interface {
 
 	UpdateTenantWithResponse(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
 
+	// ListTenantsWithResponse request
+	ListTenantsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListTenantsResponse, error)
+
+	// CreateTenantWithBodyWithResponse request with any body
+	CreateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTenantResponse, error)
+
+	CreateTenantWithResponse(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTenantResponse, error)
+
 	// ListUsageAnomaliesWithResponse request
 	ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error)
+}
+
+type ListAlertsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []Alert `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAlertsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAlertsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type ListAuditEventsResponse struct {
@@ -4564,6 +5601,169 @@ func (r GetInstallationResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetInstallationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetLicenseResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *License
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLicenseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLicenseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetLicenseUsageResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LicenseUsage
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLicenseUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLicenseUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ImportLicenseResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *License
+	ApplicationproblemJSON422     *Problem
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportLicenseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportLicenseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListMembersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []Member `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMembersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMembersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateMemberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *Member
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteMemberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateMemberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Member
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateMemberResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5015,6 +6215,29 @@ func (r GetRouteInstanceResponse) StatusCode() int {
 	return 0
 }
 
+type GetRouteTopologyResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RouteTopology
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRouteTopologyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRouteTopologyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListSubscribersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5057,6 +6280,28 @@ func (r CreateSubscriberResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r CreateSubscriberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteSubscriberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSubscriberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSubscriberResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5363,6 +6608,54 @@ func (r UpdateTenantResponse) StatusCode() int {
 	return 0
 }
 
+type ListTenantsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []TenantSummary `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTenantsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTenantsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateTenantResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *TenantSummary
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateTenantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateTenantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListUsageAnomaliesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5386,6 +6679,15 @@ func (r ListUsageAnomaliesResponse) StatusCode() int {
 		return r.HTTPResponse.StatusCode
 	}
 	return 0
+}
+
+// ListAlertsWithResponse request returning *ListAlertsResponse
+func (c *ClientWithResponses) ListAlertsWithResponse(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*ListAlertsResponse, error) {
+	rsp, err := c.ListAlerts(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAlertsResponse(rsp)
 }
 
 // ListAuditEventsWithResponse request returning *ListAuditEventsResponse
@@ -5561,6 +6863,93 @@ func (c *ClientWithResponses) GetInstallationWithResponse(ctx context.Context, r
 		return nil, err
 	}
 	return ParseGetInstallationResponse(rsp)
+}
+
+// GetLicenseWithResponse request returning *GetLicenseResponse
+func (c *ClientWithResponses) GetLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseResponse, error) {
+	rsp, err := c.GetLicense(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLicenseResponse(rsp)
+}
+
+// GetLicenseUsageWithResponse request returning *GetLicenseUsageResponse
+func (c *ClientWithResponses) GetLicenseUsageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseUsageResponse, error) {
+	rsp, err := c.GetLicenseUsage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLicenseUsageResponse(rsp)
+}
+
+// ImportLicenseWithBodyWithResponse request with arbitrary body returning *ImportLicenseResponse
+func (c *ClientWithResponses) ImportLicenseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error) {
+	rsp, err := c.ImportLicenseWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportLicenseResponse(rsp)
+}
+
+func (c *ClientWithResponses) ImportLicenseWithResponse(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error) {
+	rsp, err := c.ImportLicense(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportLicenseResponse(rsp)
+}
+
+// ListMembersWithResponse request returning *ListMembersResponse
+func (c *ClientWithResponses) ListMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMembersResponse, error) {
+	rsp, err := c.ListMembers(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMembersResponse(rsp)
+}
+
+// CreateMemberWithBodyWithResponse request with arbitrary body returning *CreateMemberResponse
+func (c *ClientWithResponses) CreateMemberWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMemberResponse, error) {
+	rsp, err := c.CreateMemberWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMemberResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateMemberWithResponse(ctx context.Context, body CreateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMemberResponse, error) {
+	rsp, err := c.CreateMember(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMemberResponse(rsp)
+}
+
+// DeleteMemberWithResponse request returning *DeleteMemberResponse
+func (c *ClientWithResponses) DeleteMemberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteMemberResponse, error) {
+	rsp, err := c.DeleteMember(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteMemberResponse(rsp)
+}
+
+// UpdateMemberWithBodyWithResponse request with arbitrary body returning *UpdateMemberResponse
+func (c *ClientWithResponses) UpdateMemberWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error) {
+	rsp, err := c.UpdateMemberWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMemberResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error) {
+	rsp, err := c.UpdateMember(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMemberResponse(rsp)
 }
 
 // ListNodesWithResponse request returning *ListNodesResponse
@@ -5782,6 +7171,15 @@ func (c *ClientWithResponses) GetRouteInstanceWithResponse(ctx context.Context, 
 	return ParseGetRouteInstanceResponse(rsp)
 }
 
+// GetRouteTopologyWithResponse request returning *GetRouteTopologyResponse
+func (c *ClientWithResponses) GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error) {
+	rsp, err := c.GetRouteTopology(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRouteTopologyResponse(rsp)
+}
+
 // ListSubscribersWithResponse request returning *ListSubscribersResponse
 func (c *ClientWithResponses) ListSubscribersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error) {
 	rsp, err := c.ListSubscribers(ctx, reqEditors...)
@@ -5806,6 +7204,15 @@ func (c *ClientWithResponses) CreateSubscriberWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseCreateSubscriberResponse(rsp)
+}
+
+// DeleteSubscriberWithResponse request returning *DeleteSubscriberResponse
+func (c *ClientWithResponses) DeleteSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteSubscriberResponse, error) {
+	rsp, err := c.DeleteSubscriber(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSubscriberResponse(rsp)
 }
 
 // GetSubscriberWithResponse request returning *GetSubscriberResponse
@@ -5949,6 +7356,32 @@ func (c *ClientWithResponses) UpdateTenantWithResponse(ctx context.Context, body
 	return ParseUpdateTenantResponse(rsp)
 }
 
+// ListTenantsWithResponse request returning *ListTenantsResponse
+func (c *ClientWithResponses) ListTenantsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListTenantsResponse, error) {
+	rsp, err := c.ListTenants(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTenantsResponse(rsp)
+}
+
+// CreateTenantWithBodyWithResponse request with arbitrary body returning *CreateTenantResponse
+func (c *ClientWithResponses) CreateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTenantResponse, error) {
+	rsp, err := c.CreateTenantWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTenantResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateTenantWithResponse(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTenantResponse, error) {
+	rsp, err := c.CreateTenant(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTenantResponse(rsp)
+}
+
 // ListUsageAnomaliesWithResponse request returning *ListUsageAnomaliesResponse
 func (c *ClientWithResponses) ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error) {
 	rsp, err := c.ListUsageAnomalies(ctx, params, reqEditors...)
@@ -5956,6 +7389,41 @@ func (c *ClientWithResponses) ListUsageAnomaliesWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseListUsageAnomaliesResponse(rsp)
+}
+
+// ParseListAlertsResponse parses an HTTP response from a ListAlertsWithResponse call
+func ParseListAlertsResponse(rsp *http.Response) (*ListAlertsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAlertsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []Alert `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListAuditEventsResponse parses an HTTP response from a ListAuditEventsWithResponse call
@@ -6446,6 +7914,239 @@ func ParseGetInstallationResponse(rsp *http.Response) (*GetInstallationResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Installation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLicenseResponse parses an HTTP response from a GetLicenseWithResponse call
+func ParseGetLicenseResponse(rsp *http.Response) (*GetLicenseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLicenseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest License
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLicenseUsageResponse parses an HTTP response from a GetLicenseUsageWithResponse call
+func ParseGetLicenseUsageResponse(rsp *http.Response) (*GetLicenseUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLicenseUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LicenseUsage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseImportLicenseResponse parses an HTTP response from a ImportLicenseWithResponse call
+func ParseImportLicenseResponse(rsp *http.Response) (*ImportLicenseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportLicenseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest License
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMembersResponse parses an HTTP response from a ListMembersWithResponse call
+func ParseListMembersResponse(rsp *http.Response) (*ListMembersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMembersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []Member `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateMemberResponse parses an HTTP response from a CreateMemberWithResponse call
+func ParseCreateMemberResponse(rsp *http.Response) (*CreateMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Member
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteMemberResponse parses an HTTP response from a DeleteMemberWithResponse call
+func ParseDeleteMemberResponse(rsp *http.Response) (*DeleteMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateMemberResponse parses an HTTP response from a UpdateMemberWithResponse call
+func ParseUpdateMemberResponse(rsp *http.Response) (*UpdateMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Member
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -7098,6 +8799,39 @@ func ParseGetRouteInstanceResponse(rsp *http.Response) (*GetRouteInstanceRespons
 	return response, nil
 }
 
+// ParseGetRouteTopologyResponse parses an HTTP response from a GetRouteTopologyWithResponse call
+func ParseGetRouteTopologyResponse(rsp *http.Response) (*GetRouteTopologyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRouteTopologyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RouteTopology
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListSubscribersResponse parses an HTTP response from a ListSubscribersWithResponse call
 func ParseListSubscribersResponse(rsp *http.Response) (*ListSubscribersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7154,6 +8888,32 @@ func ParseCreateSubscriberResponse(rsp *http.Response) (*CreateSubscriberRespons
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSubscriberResponse parses an HTTP response from a DeleteSubscriberWithResponse call
+func ParseDeleteSubscriberResponse(rsp *http.Response) (*DeleteSubscriberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSubscriberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -7577,6 +9337,74 @@ func ParseUpdateTenantResponse(rsp *http.Response) (*UpdateTenantResponse, error
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTenantsResponse parses an HTTP response from a ListTenantsWithResponse call
+func ParseListTenantsResponse(rsp *http.Response) (*ListTenantsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTenantsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []TenantSummary `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateTenantResponse parses an HTTP response from a CreateTenantWithResponse call
+func ParseCreateTenantResponse(rsp *http.Response) (*CreateTenantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateTenantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TenantSummary
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

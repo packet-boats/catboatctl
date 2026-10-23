@@ -81,7 +81,7 @@ func init() {
 
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
-	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--note]: plan, apply and watch", cmdRouteApply)
+	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--note]: plan, apply and watch", cmdRouteApply)
 	register("routes list", "list routes", cmdRouteList)
 	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
 
@@ -323,15 +323,19 @@ func cmdHostToken(ctx context.Context, args []string) error {
 
 func printHosts(hs []client.Host) {
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN")
+	fmt.Fprintln(tw, "NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN\t")
 	for _, h := range hs {
 		e := h.Engine
 		seen := "-"
 		if h.LastSeenAt != nil {
 			seen = time.Since(*h.LastSeenAt).Truncate(time.Second).String() + " ago"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
-			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen)
+		stale := ""
+		if deref(h.PolicyStale) {
+			stale = "policy may be stale"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
+			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, stale)
 	}
 	tw.Flush()
 }
@@ -698,19 +702,26 @@ func where(i client.ValidationIssue) string {
 	if i.Property != nil {
 		parts = append(parts, "property "+*i.Property)
 	}
+	if i.CapabilityPath != nil {
+		parts = append(parts, *i.CapabilityPath)
+	}
 	if len(parts) == 0 {
 		return ""
 	}
 	return " (" + strings.Join(parts, ", ") + ")"
 }
 
-func validate(ctx context.Context, c *client.Client, d client.RouteDraft) (bool, error) {
+// validate prints the report; with -o json and planNext, only a failed one,
+// so that routes plan prints a single document (the plan has the warnings).
+func validate(ctx context.Context, c *client.Client, d client.RouteDraft, planNext bool) (bool, error) {
 	r, err := decode[client.ValidationReport](c.ValidateRouteDraft(ctx, d.Id))
 	if err != nil {
 		return false, err
 	}
 	if output == "json" {
-		printJSON(r)
+		if !planNext || !r.Ok {
+			printJSON(r)
+		}
 	} else {
 		status := "ok"
 		if !r.Ok {
@@ -736,7 +747,7 @@ func cmdRouteValidate(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	ok, err := validate(ctx, c, d)
+	ok, err := validate(ctx, c, d, false)
 	if err == nil && !ok {
 		return exitError(1)
 	}
@@ -752,8 +763,32 @@ func printPlan(p client.DeploymentPlan) {
 	}
 	tw.Flush()
 	im := p.Impact
+	if im.RouteRevisionTo != nil {
+		fmt.Printf("revision %d -> %d\n", deref(im.RouteRevisionFrom), *im.RouteRevisionTo)
+	}
+	if im.EgressTo != nil {
+		if im.FixedEgressChanges {
+			fmt.Printf("exit: %s -> %s (destinations see a new address)\n", orDash(deref(im.EgressFrom)), *im.EgressTo)
+		} else {
+			fmt.Printf("exit: %s\n", *im.EgressTo)
+		}
+	}
 	fmt.Printf("impact: %d Hosts, %d routes, %d subscribers, %d devices; fixed egress changes: %v\n  %s\n",
 		im.Hosts, im.Routes, im.Subscribers, im.Devices, im.FixedEgressChanges, im.PotentialInterruption)
+	for _, r := range deref(im.Restarts) {
+		if r.OpenConnections == nil {
+			fmt.Printf("  restarts on %s: open connections unknown (the Agent is offline)\n", r.HostName)
+		} else {
+			fmt.Printf("  restarts on %s: %d open connection(s)\n", r.HostName, *r.OpenConnections)
+		}
+	}
+	if rc := deref(im.RequiredConfirmations); len(rc) > 0 {
+		var s []string
+		for _, c := range rc {
+			s = append(s, string(c))
+		}
+		fmt.Printf("  needs confirmation: %s\n", strings.Join(s, ", "))
+	}
 	for _, u := range im.UnencryptedSegments {
 		fmt.Printf("  unencrypted: %s\n", u)
 	}
@@ -767,7 +802,7 @@ func plan(ctx context.Context, c *client.Client, file string) (client.Deployment
 	if err != nil {
 		return client.DeploymentPlan{}, err
 	}
-	ok, err := validate(ctx, c, d)
+	ok, err := validate(ctx, c, d, true)
 	if err != nil {
 		return client.DeploymentPlan{}, err
 	}
@@ -805,6 +840,7 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 	file := fs.String("f", "", "route file (IR JSON)")
 	yes := fs.Bool("yes", false, "apply without asking")
 	confirm := fs.Bool("confirm-unencrypted", false, "accept a plaintext segment to an external Node")
+	egress := fs.Bool("confirm-egress-change", false, "accept that the exit, and the address destinations see, changes")
 	note := fs.String("note", "", "note stored with the revision")
 	timeout := fs.Duration("timeout", 15*time.Minute, "how long to follow the operation")
 	if _, err := parse(fs, args); err != nil {
@@ -818,6 +854,21 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	var confirms []string
+	for _, rc := range deref(p.Impact.RequiredConfirmations) {
+		switch rc {
+		case client.UnencryptedSegment:
+			if !*confirm {
+				return errors.New("the plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
+			}
+		case client.FixedEgressChange:
+			if !*egress {
+				return fmt.Errorf("the exit changes from %s to %s; pass --confirm-egress-change to accept it",
+					orDash(deref(p.Impact.EgressFrom)), orDash(deref(p.Impact.EgressTo)))
+			}
+		}
+		confirms = append(confirms, string(rc))
+	}
 	if len(p.Impact.UnencryptedSegments) > 0 && !*confirm {
 		return errors.New("the plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
 	}
@@ -829,6 +880,9 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 	}
 	key := uuid.NewString()
 	body := client.ApplyRequest{PlanDigest: p.PlanDigest, ExpectedRevision: p.ExpectedRevision, ConfirmUnencrypted: confirm}
+	if len(confirms) > 0 {
+		body.Confirm = &confirms
+	}
 	if *note != "" {
 		body.Note = note
 	}
