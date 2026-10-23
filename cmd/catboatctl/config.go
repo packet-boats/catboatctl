@@ -131,7 +131,7 @@ func newClient(c *Config) (*client.Client, error) {
 	return client.NewClient(c.Server, opts...)
 }
 
-// apiError is a problem+json response (design 9.4).
+// apiError is a problem+json response.
 type apiError struct {
 	Status int
 	client.Problem

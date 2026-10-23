@@ -276,7 +276,7 @@ type ApplyRequest struct {
 	// Confirm The plan's required_confirmations; unencrypted_segment may also be given as confirm_unencrypted
 	Confirm *[]string `json:"confirm,omitempty"`
 
-	// ConfirmUnencrypted Required when the plan has a plaintext segment to an external Node (design 4.6 rule 3)
+	// ConfirmUnencrypted Required when the plan has a plaintext segment to an external Node
 	ConfirmUnencrypted *bool   `json:"confirm_unencrypted,omitempty"`
 	ExpectedRevision   int64   `json:"expected_revision"`
 	Note               *string `json:"note,omitempty"`
@@ -538,7 +538,7 @@ type Host struct {
 	Name             string                  `json:"name"`
 	ObservedRevision int64                   `json:"observed_revision"`
 
-	// PolicyStale The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it (design 12.4)
+	// PolicyStale The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it
 	PolicyStale *bool `json:"policy_stale,omitempty"`
 
 	// SourceAddress Local address the Host dials from
@@ -576,7 +576,7 @@ type ImpactSummary struct {
 	Hosts                 int     `json:"hosts"`
 	PotentialInterruption string  `json:"potential_interruption"`
 
-	// RequiredConfirmations High-impact changes the apply request must confirm by name (design 22.4)
+	// RequiredConfirmations High-impact changes the apply request must confirm by name
 	RequiredConfirmations *[]ImpactSummaryRequiredConfirmations `json:"required_confirmations,omitempty"`
 
 	// Restarts Hosts whose engine restarts, with the connections open on them now
@@ -785,7 +785,7 @@ type Problem struct {
 	Detail  *string `json:"detail,omitempty"`
 	Edition *string `json:"edition,omitempty"`
 
-	// Entitlement license_limit_exceeded: the scale entitlement (design 19.5)
+	// Entitlement license_limit_exceeded: the scale entitlement
 	Entitlement *string       `json:"entitlement,omitempty"`
 	Errors      *[]FieldError `json:"errors,omitempty"`
 
@@ -852,7 +852,7 @@ type RestartImpact struct {
 type RouteDraft struct {
 	BaseRevision *int64 `json:"base_revision,omitempty"`
 
-	// GraphIr Platform IR (design 4.1), not engine configuration
+	// GraphIr Platform IR, not engine configuration
 	GraphIr         RouteTemplate       `json:"graph_ir"`
 	Id              openapi_types.UUID  `json:"id"`
 	RouteInstanceId *openapi_types.UUID `json:"route_instance_id,omitempty"`
@@ -862,7 +862,7 @@ type RouteDraft struct {
 
 // RouteDraftWrite defines model for RouteDraftWrite.
 type RouteDraftWrite struct {
-	// GraphIr Platform IR (design 4.1), not engine configuration
+	// GraphIr Platform IR, not engine configuration
 	GraphIr RouteTemplate `json:"graph_ir"`
 }
 
@@ -870,7 +870,7 @@ type RouteDraftWrite struct {
 type RouteInstance struct {
 	EgressAddress *string `json:"egress_address,omitempty"`
 
-	// GraphIr Platform IR (design 4.1), not engine configuration
+	// GraphIr Platform IR, not engine configuration
 	GraphIr        *RouteTemplate              `json:"graph_ir,omitempty"`
 	HealthState    RouteInstanceHealthState    `json:"health_state"`
 	Hosts          *[]HostState                `json:"hosts,omitempty"`
@@ -886,7 +886,7 @@ type RouteInstanceHealthState string
 // RouteInstanceLifecycleState defines model for RouteInstance.LifecycleState.
 type RouteInstanceLifecycleState string
 
-// RouteTemplate Platform IR (design 4.1), not engine configuration
+// RouteTemplate Platform IR, not engine configuration
 type RouteTemplate struct {
 	ApiVersion RouteTemplateApiVersion `json:"apiVersion"`
 	Kind       RouteTemplateKind       `json:"kind"`
@@ -931,7 +931,7 @@ type SubscriberCreate struct {
 
 // SubscriberUsage defines model for SubscriberUsage.
 type SubscriberUsage struct {
-	// Budgets Local budget slices held by ingress Agents now (design 7.4)
+	// Budgets Local budget slices held by ingress Agents now
 	Budgets        *[]BudgetSlice `json:"budgets,omitempty"`
 	Days           []UsageDay     `json:"days"`
 	Devices        []DeviceUsage  `json:"devices"`
@@ -955,7 +955,7 @@ type Tenant struct {
 	Id              openapi_types.UUID `json:"id"`
 	Name            string             `json:"name"`
 
-	// OfflineFailClosedHours Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default; design 12.4)
+	// OfflineFailClosedHours Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        int  `json:"period_anchor_day"`
 }
@@ -1044,7 +1044,7 @@ type UsageDay struct {
 type UsageTotals struct {
 	ChargedDownlinkBytes int64 `json:"charged_downlink_bytes"`
 
-	// ChargedUplinkBytes Quota bytes (design 7.7)
+	// ChargedUplinkBytes Quota bytes
 	ChargedUplinkBytes int64 `json:"charged_uplink_bytes"`
 	DownlinkBytes      int64 `json:"downlink_bytes"`
 	UplinkBytes        int64 `json:"uplink_bytes"`
@@ -1105,7 +1105,7 @@ type ListAuditEventsParams struct {
 
 // ApplyDeploymentPlanParams defines parameters for ApplyDeploymentPlan.
 type ApplyDeploymentPlanParams struct {
-	// IdempotencyKey Required for apply, creating subscribers and creating devices (design 9.4)
+	// IdempotencyKey Required for apply, creating subscribers and creating devices
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
@@ -1133,13 +1133,13 @@ type UpdateRouteDraftParams struct {
 
 // CreateSubscriberParams defines parameters for CreateSubscriber.
 type CreateSubscriberParams struct {
-	// IdempotencyKey Required for apply, creating subscribers and creating devices (design 9.4)
+	// IdempotencyKey Required for apply, creating subscribers and creating devices
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
 // CreateCredentialParams defines parameters for CreateCredential.
 type CreateCredentialParams struct {
-	// IdempotencyKey Required for apply, creating subscribers and creating devices (design 9.4)
+	// IdempotencyKey Required for apply, creating subscribers and creating devices
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 

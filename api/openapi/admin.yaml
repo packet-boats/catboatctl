@@ -1,13 +1,13 @@
 # Copyright 2026 Packet Boats
 # SPDX-License-Identifier: Apache-2.0
 #
-# Catboat Admin API (design 9.2). This file is the public contract; the
-# control plane and catboatctl are both generated from it. It holds the MVP
-# subset and grows by addition only under /v1.
+# Catboat Admin API. This file is the public contract; the control plane
+# and catboatctl are both generated from it. It grows by addition only under
+# /v1.
 openapi: 3.0.3
 info:
   title: Catboat Admin API
-  version: 0.1.0-mvp
+  version: 0.1.0
   license:
     name: Apache-2.0
 servers:
@@ -312,7 +312,7 @@ paths:
   /v1/route-drafts/{id}:validate:
     post:
       operationId: validateRouteDraft
-      summary: Static checks (design 4.2 steps 1-8); returns a ValidationReport
+      summary: Static checks; returns a ValidationReport
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -432,7 +432,7 @@ paths:
   /v1/route-instances/{id}/topology:
     get:
       operationId: getRouteTopology
-      summary: The route's hops in path order, for highlighting it in the topology (design 22.5); never includes secrets
+      summary: The route's hops in path order, for highlighting it in the topology; never includes secrets
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -533,7 +533,7 @@ paths:
   /v1/subscribers/{id}/credentials/{credential_id}/config:
     get:
       operationId: exportCredentialConfig
-      summary: Client configuration for one device (MVP export path; the portal comes in 1.0)
+      summary: Client configuration for one device
       parameters:
         - $ref: '#/components/parameters/ID'
         - name: credential_id
@@ -621,7 +621,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     patch:
       operationId: updateTenant
-      summary: Change billing settings. The time zone and anchor day can change only while no usage is recorded (MVP).
+      summary: Change billing settings. The time zone and anchor day can change only while no usage is recorded.
       requestBody:
         required: true
         content:
@@ -817,7 +817,7 @@ paths:
   /v1/license:
     get:
       operationId: getLicense
-      summary: The License in force and its state (design 19.3); Community when none was imported
+      summary: The License in force and its state; Community when none was imported
       responses:
         '200':
           description: License state
@@ -877,7 +877,7 @@ paths:
   /v1/members:
     get:
       operationId: listMembers
-      summary: Operators of the caller's tenant and their roles (design 3.1)
+      summary: Operators of the caller's tenant and their roles
       responses:
         '200':
           description: Members
@@ -986,7 +986,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: Required for apply, creating subscribers and creating devices (design 9.4)
+      description: Required for apply, creating subscribers and creating devices
       schema: { type: string, maxLength: 128 }
   responses:
     Problem:
@@ -1008,7 +1008,7 @@ components:
         errors:
           type: array
           items: { $ref: '#/components/schemas/FieldError' }
-        entitlement: { type: string, description: 'license_limit_exceeded: the scale entitlement (design 19.5)' }
+        entitlement: { type: string, description: 'license_limit_exceeded: the scale entitlement' }
         limit: { type: integer, format: int64 }
         current: { type: integer, format: int64 }
         edition: { type: string }
@@ -1106,7 +1106,7 @@ components:
         desired_revision: { type: integer, format: int64 }
         observed_revision: { type: integer, format: int64 }
         engine: { $ref: '#/components/schemas/EngineState' }
-        policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it (design 12.4)' }
+        policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it' }
         facts:
           type: object
           additionalProperties: true
@@ -1185,7 +1185,7 @@ components:
         updated_at: { type: string, format: date-time }
     RouteTemplate:
       type: object
-      description: Platform IR (design 4.1), not engine configuration
+      description: Platform IR, not engine configuration
       required: [apiVersion, kind, metadata, spec]
       properties:
         apiVersion: { type: string, enum: [catboat.packet.boats/v1alpha1] }
@@ -1255,7 +1255,7 @@ components:
           items: { $ref: '#/components/schemas/RestartImpact' }
         required_confirmations:
           type: array
-          description: High-impact changes the apply request must confirm by name (design 22.4)
+          description: High-impact changes the apply request must confirm by name
           items: { type: string, enum: [unencrypted_segment, fixed_egress_change] }
     RestartImpact:
       type: object
@@ -1291,7 +1291,7 @@ components:
         expected_revision: { type: integer, format: int64 }
         confirm_unencrypted:
           type: boolean
-          description: Required when the plan has a plaintext segment to an external Node (design 4.6 rule 3)
+          description: Required when the plan has a plaintext segment to an external Node
         confirm:
           type: array
           description: The plan's required_confirmations; unencrypted_segment may also be given as confirm_unencrypted
@@ -1431,7 +1431,7 @@ components:
         period_anchor_day: { type: integer, minimum: 1, maximum: 28 }
         budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
         charge_mode: { type: string, enum: [ingress, route_coefficient, node_weighted_sum] }
-        offline_fail_closed_hours: { type: integer, nullable: true, minimum: 1, maximum: 720, description: 'Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default; design 12.4)' }
+        offline_fail_closed_hours: { type: integer, nullable: true, minimum: 1, maximum: 720, description: 'Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)' }
         current_period: { $ref: '#/components/schemas/Period' }
     TenantUpdate:
       type: object
@@ -1479,7 +1479,7 @@ components:
       properties:
         uplink_bytes: { type: integer, format: int64 }
         downlink_bytes: { type: integer, format: int64 }
-        charged_uplink_bytes: { type: integer, format: int64, description: Quota bytes (design 7.7) }
+        charged_uplink_bytes: { type: integer, format: int64, description: Quota bytes }
         charged_downlink_bytes: { type: integer, format: int64 }
     UsageDay:
       type: object
@@ -1515,7 +1515,7 @@ components:
           items: { $ref: '#/components/schemas/UsageDay' }
         budgets:
           type: array
-          description: Local budget slices held by ingress Agents now (design 7.4)
+          description: Local budget slices held by ingress Agents now
           items: { $ref: '#/components/schemas/BudgetSlice' }
     BudgetSlice:
       type: object
