@@ -571,14 +571,14 @@ type HostState struct {
 
 // HostSupport Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
 type HostSupport struct {
-	// Level supported: a system with systemd. best_effort: Alpine Linux with OpenRC, not tested for every release. unsupported: any other system without systemd.
+	// Level supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
 	Level HostSupportLevel `json:"level"`
 
 	// Reason Why the level is not supported, written for people
 	Reason *string `json:"reason,omitempty"`
 }
 
-// HostSupportLevel supported: a system with systemd. best_effort: Alpine Linux with OpenRC, not tested for every release. unsupported: any other system without systemd.
+// HostSupportLevel supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
 type HostSupportLevel string
 
 // HostUpdate defines model for HostUpdate.
