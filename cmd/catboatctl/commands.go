@@ -81,7 +81,7 @@ func init() {
 
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
-	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--note]: plan, apply and watch", cmdRouteApply)
+	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note]: plan, apply and watch", cmdRouteApply)
 	register("routes list", "list routes", cmdRouteList)
 	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
 
@@ -815,6 +815,9 @@ func printPlan(p client.DeploymentPlan) {
 	for _, u := range im.UnencryptedSegments {
 		fmt.Printf("  unencrypted: %s\n", u)
 	}
+	if names := deref(im.RealitySharedNames); len(names) > 0 {
+		fmt.Printf("  the entry's site also serves: %s\n", strings.Join(names, ", "))
+	}
 	for _, w := range p.Warnings {
 		fmt.Printf("  warning [%s] %s: %s\n", w.Step, w.Code, w.Message)
 	}
@@ -864,6 +867,7 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 	yes := fs.Bool("yes", false, "apply without asking")
 	confirm := fs.Bool("confirm-unencrypted", false, "accept a plaintext segment to an external Node")
 	egress := fs.Bool("confirm-egress-change", false, "accept that the exit, and the address destinations see, changes")
+	shared := fs.Bool("confirm-shared-address", false, "accept a VLESS + REALITY site whose addresses also serve other sites")
 	note := fs.String("note", "", "note stored with the revision")
 	timeout := fs.Duration("timeout", 15*time.Minute, "how long to follow the operation")
 	if _, err := parse(fs, args); err != nil {
@@ -888,6 +892,11 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 			if !*egress {
 				return fmt.Errorf("the exit changes from %s to %s; pass --confirm-egress-change to accept it",
 					orDash(deref(p.Impact.EgressFrom)), orDash(deref(p.Impact.EgressTo)))
+			}
+		case client.RealitySharedAddress:
+			if !*shared {
+				return fmt.Errorf("the entry's site also serves %s, so anyone can reach those sites through the entry; pass --confirm-shared-address to accept it",
+					strings.Join(deref(p.Impact.RealitySharedNames), ", "))
 			}
 		}
 		confirms = append(confirms, string(rc))

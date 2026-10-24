@@ -111,6 +111,10 @@ func pinnedTLS(serverName, fingerprint string) *tls.Config {
 	}
 }
 
+// requestTimeout bounds each Admin API request; a command that waits on
+// Hosts raises it before it calls api.
+var requestTimeout = 60 * time.Second
+
 func newClient(c *Config) (*client.Client, error) {
 	name := c.ServerName
 	if name == "" {
@@ -120,7 +124,7 @@ func newClient(c *Config) (*client.Client, error) {
 		}
 		name = u.Hostname()
 	}
-	hc := &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: pinnedTLS(name, c.CASHA256)}}
+	hc := &http.Client{Timeout: requestTimeout, Transport: &http.Transport{TLSClientConfig: pinnedTLS(name, c.CASHA256)}}
 	opts := []client.ClientOption{client.WithHTTPClient(hc), client.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 		r.Header.Set("User-Agent", "catboatctl/"+version)
 		if c.Token != "" {
