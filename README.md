@@ -10,7 +10,7 @@ contributions need a DCO sign-off (see `packet-boats/.github`).
 
 ```sh
 catboatctl login --server https://cp.example.com:8443 --ca-sha256 <fingerprint> --login admin
-catboatctl hosts token --name vps-a            # prints the Agent install command
+catboatctl hosts token --name vps-a            # prints the one-line install command for the Host
 catboatctl nodes import --name socks-c --endpoint 203.0.113.9:1080 --dialed-from vps-b --username u --password-file pw --wait
 catboatctl routes apply -f west-us.json         # validate, plan, confirm, apply, follow
 catboatctl subscribers create --name alice

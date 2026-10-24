@@ -66,7 +66,7 @@ func init() {
 	register("logout", "end this session", cmdLogout)
 	register("installation", "show the installation", cmdInstallation)
 
-	register("hosts token", "--name NAME: create a one-time enrollment token and install command", cmdHostToken)
+	register("hosts token", "--name NAME [--ttl SECONDS]: create a one-time enrollment token and the one-line install command", cmdHostToken)
 	register("hosts list", "list Hosts", cmdHostList)
 	register("hosts get", "HOST: show a Host", cmdHostGet)
 	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
@@ -316,8 +316,14 @@ func cmdHostToken(ctx context.Context, args []string) error {
 	if err != nil || output == "json" {
 		return orJSON(t, err)
 	}
-	fmt.Printf("token for %s (expires %s, works once):\n  %s\n\ninstall command:\n  %s\n", t.HostName,
-		t.ExpiresAt.Local().Format(time.RFC3339), deref(t.Token), deref(t.InstallCommand))
+	fmt.Printf("token for %s (expires %s, works once):\n  %s\n\n", t.HostName, t.ExpiresAt.Local().Format(time.RFC3339), deref(t.Token))
+	if t.InstallCommand != nil {
+		fmt.Printf("install command, to run as root on the new Host (it needs curl; on Alpine, apk add curl first):\n  %s\n\n", *t.InstallCommand)
+		fmt.Printf("or, to install the Agent by hand as its README says, enroll it with:\n  %s\n", deref(t.EnrollCommand))
+		return nil
+	}
+	fmt.Printf("this control plane has no Agent binaries to serve. Install the Agent by hand as its README says, then run as root:\n  %s\n",
+		deref(t.EnrollCommand))
 	return nil
 }
 

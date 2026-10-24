@@ -471,13 +471,16 @@ type EngineStateInstallState string
 
 // EnrollmentToken defines model for EnrollmentToken.
 type EnrollmentToken struct {
-	CaSha256  *string            `json:"ca_sha256,omitempty"`
-	CreatedAt time.Time          `json:"created_at"`
-	ExpiresAt time.Time          `json:"expires_at"`
-	HostName  string             `json:"host_name"`
-	Id        openapi_types.UUID `json:"id"`
+	CaSha256  *string   `json:"ca_sha256,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 
-	// InstallCommand Only in the create response
+	// EnrollCommand Only in the create response: enrolls an Agent installed by hand, as root on the new Host; start the Agent's service afterwards.
+	EnrollCommand *string            `json:"enroll_command,omitempty"`
+	ExpiresAt     time.Time          `json:"expires_at"`
+	HostName      string             `json:"host_name"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// InstallCommand Only in the create response, and only when the control plane has Agent binaries to serve: the one-line install, to run as root on the new Host. It needs curl. It fetches the control plane's CA certificate and checks it against a SHA-256 in the command before it fetches the install script or sends the token, then installs the Agent and its service, enrolls the Host and starts the Agent.
 	InstallCommand *string `json:"install_command,omitempty"`
 
 	// Token Only in the create response

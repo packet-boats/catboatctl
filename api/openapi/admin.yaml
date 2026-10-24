@@ -1054,7 +1054,7 @@ components:
       required: [host_name]
       properties:
         host_name: { type: string, minLength: 1, maxLength: 63 }
-        ttl_seconds: { type: integer, minimum: 300, maximum: 604800, default: 86400 }
+        ttl_seconds: { type: integer, minimum: 60, maximum: 86400, default: 3600 }
     EnrollmentToken:
       type: object
       required: [id, host_name, expires_at, created_at]
@@ -1062,7 +1062,19 @@ components:
         id: { type: string, format: uuid }
         host_name: { type: string }
         token: { type: string, description: Only in the create response }
-        install_command: { type: string, description: Only in the create response }
+        install_command:
+          type: string
+          description: >-
+            Only in the create response, and only when the control plane has Agent binaries to
+            serve: the one-line install, to run as root on the new Host. It needs curl. It
+            fetches the control plane's CA certificate and checks it against a SHA-256 in the
+            command before it fetches the install script or sends the token, then installs the
+            Agent and its service, enrolls the Host and starts the Agent.
+        enroll_command:
+          type: string
+          description: >-
+            Only in the create response: enrolls an Agent installed by hand, as root on the new
+            Host; start the Agent's service afterwards.
         ca_sha256: { type: string }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
