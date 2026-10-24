@@ -330,14 +330,28 @@ func printHosts(hs []client.Host) {
 		if h.LastSeenAt != nil {
 			seen = time.Since(*h.LastSeenAt).Truncate(time.Second).String() + " ago"
 		}
-		stale := ""
+		var notes []string
 		if deref(h.PolicyStale) {
-			stale = "policy may be stale"
+			notes = append(notes, "policy may be stale")
+		}
+		if s := supportNote(h.Support); s != "" {
+			notes = append(notes, s)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
-			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, stale)
+			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, strings.Join(notes, "; "))
 	}
 	tw.Flush()
+}
+
+// supportNote names a Host's system when Catboat does not fully support it.
+func supportNote(s *client.HostSupport) string {
+	switch {
+	case s == nil || s.Level == client.Supported:
+		return ""
+	case s.Level == client.BestEffort:
+		return "best effort"
+	}
+	return "system not supported"
 }
 
 func cmdHostList(ctx context.Context, _ []string) error {
@@ -366,6 +380,9 @@ func cmdHostGet(ctx context.Context, args []string) error {
 		return orJSON(h, err)
 	}
 	printHosts([]client.Host{h})
+	if s := h.Support; s != nil && s.Level != client.Supported {
+		fmt.Printf("\n%s: %s\n", supportNote(s), deref(s.Reason))
+	}
 	e := h.Engine
 	if deref(e.InstallState) == client.EngineStateInstallStateFailed {
 		fmt.Printf("\nengine install failed: %s: %s\n", deref(e.InstallErrorCode), deref(e.InstallErrorDetail))
