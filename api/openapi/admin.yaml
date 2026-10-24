@@ -1074,7 +1074,7 @@ components:
       type: object
       required: [engine, version]
       properties:
-        engine: { type: string, enum: [singbox] }
+        engine: { type: string, enum: [chantey] }
         version: { type: string }
     EngineState:
       type: object

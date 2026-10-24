@@ -63,7 +63,7 @@ const (
 
 // Defines values for EngineRequestEngine.
 const (
-	EngineRequestEngineSingbox EngineRequestEngine = "singbox"
+	Chantey EngineRequestEngine = "chantey"
 )
 
 // Defines values for EngineStateInstallState.
@@ -250,8 +250,8 @@ const (
 
 // Defines values for ExportCredentialConfigParamsFormat.
 const (
-	Singbox ExportCredentialConfigParamsFormat = "singbox"
-	Uri     ExportCredentialConfigParamsFormat = "uri"
+	ExportCredentialConfigParamsFormatSingbox ExportCredentialConfigParamsFormat = "singbox"
+	ExportCredentialConfigParamsFormatUri     ExportCredentialConfigParamsFormat = "uri"
 )
 
 // Alert defines model for Alert.

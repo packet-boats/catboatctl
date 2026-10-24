@@ -195,7 +195,7 @@ func cmdInstallation(ctx context.Context, _ []string) error {
 	if err != nil || output == "json" {
 		return orJSON(in, err)
 	}
-	fmt.Printf("installation:    %s\nversion:         %s\nagent endpoint:  %s\nca_sha256:       %s\ndefault engine:  sing-box %s\n",
+	fmt.Printf("installation:    %s\nversion:         %s\nagent endpoint:  %s\nca_sha256:       %s\ndefault engine:  chantey %s\n",
 		in.Id, in.Version, in.AgentEndpoint, in.CaSha256, in.DefaultEngineVersion)
 	return nil
 }
@@ -412,10 +412,10 @@ func cmdHostEngine(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if h, err = decode[client.Host](c.SetHostEngine(ctx, h.Id, client.EngineRequest{Engine: client.EngineRequestEngineSingbox, Version: *ver})); err != nil {
+	if h, err = decode[client.Host](c.SetHostEngine(ctx, h.Id, client.EngineRequest{Engine: client.Chantey, Version: *ver})); err != nil {
 		return err
 	}
-	fmt.Printf("%s: installing sing-box %s\n", h.Name, *ver)
+	fmt.Printf("%s: installing chantey %s\n", h.Name, *ver)
 	if !*wait {
 		return nil
 	}
@@ -426,7 +426,7 @@ func cmdHostEngine(ctx context.Context, args []string) error {
 		}
 		switch deref(h.Engine.InstallState) {
 		case client.EngineStateInstallStateInstalled:
-			fmt.Printf("%s: sing-box %s installed (sha256 %s)\n", h.Name, deref(h.Engine.InstallVersion), deref(h.Engine.BinarySha256))
+			fmt.Printf("%s: chantey %s installed (sha256 %s)\n", h.Name, deref(h.Engine.InstallVersion), deref(h.Engine.BinarySha256))
 			return nil
 		case client.EngineStateInstallStateFailed:
 			fmt.Printf("%s: install failed: %s: %s\n", h.Name, deref(h.Engine.InstallErrorCode), deref(h.Engine.InstallErrorDetail))
