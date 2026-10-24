@@ -893,7 +893,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createMember
-      summary: Add an operator. The response carries a generated password and TOTP secret, shown only once.
+      summary: Add an operator; limited by the License's operator_accounts entitlement. The response carries a generated password and TOTP secret, shown only once.
       requestBody:
         required: true
         content:
@@ -1619,6 +1619,7 @@ components:
         devices: { type: integer, format: int64, nullable: true }
         external_nodes: { type: integer, format: int64, nullable: true }
         tenants: { type: integer, format: int64, nullable: true }
+        operator_accounts: { type: integer, format: int64, nullable: true, description: 'Staff accounts of every role, checked when one is added' }
         audit_retention_days: { type: integer, format: int64, nullable: true }
         api_tokens: { type: integer, format: int64, nullable: true }
         management_api: { type: string, enum: [none, basic, full] }
@@ -1643,7 +1644,7 @@ components:
       type: object
       required: [entitlement, used]
       properties:
-        entitlement: { type: string, enum: [managed_hosts, subscribers, devices, external_nodes, tenants] }
+        entitlement: { type: string, enum: [managed_hosts, subscribers, devices, external_nodes, tenants, operator_accounts] }
         used: { type: integer, format: int64 }
         limit: { type: integer, format: int64, nullable: true, description: null is unlimited }
         over: { type: boolean, description: 'Over the limit after a downgrade or expiry: existing resources keep working, new ones are refused' }

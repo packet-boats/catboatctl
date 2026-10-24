@@ -76,11 +76,12 @@ const (
 
 // Defines values for EntitlementUsageEntitlement.
 const (
-	Devices       EntitlementUsageEntitlement = "devices"
-	ExternalNodes EntitlementUsageEntitlement = "external_nodes"
-	ManagedHosts  EntitlementUsageEntitlement = "managed_hosts"
-	Subscribers   EntitlementUsageEntitlement = "subscribers"
-	Tenants       EntitlementUsageEntitlement = "tenants"
+	Devices          EntitlementUsageEntitlement = "devices"
+	ExternalNodes    EntitlementUsageEntitlement = "external_nodes"
+	ManagedHosts     EntitlementUsageEntitlement = "managed_hosts"
+	OperatorAccounts EntitlementUsageEntitlement = "operator_accounts"
+	Subscribers      EntitlementUsageEntitlement = "subscribers"
+	Tenants          EntitlementUsageEntitlement = "tenants"
 )
 
 // Defines values for EntitlementsManagementApi.
@@ -515,8 +516,11 @@ type Entitlements struct {
 	// ManagedHosts null is unlimited
 	ManagedHosts  *int64                    `json:"managed_hosts"`
 	ManagementApi EntitlementsManagementApi `json:"management_api"`
-	Subscribers   *int64                    `json:"subscribers"`
-	Tenants       *int64                    `json:"tenants"`
+
+	// OperatorAccounts Staff accounts of every role, checked when one is added
+	OperatorAccounts *int64 `json:"operator_accounts"`
+	Subscribers      *int64 `json:"subscribers"`
+	Tenants          *int64 `json:"tenants"`
 }
 
 // EntitlementsManagementApi defines model for Entitlements.ManagementApi.

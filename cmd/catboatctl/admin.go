@@ -67,8 +67,9 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 		}
 	}
 	e := l.Entitlements
-	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\ntenants:         %s\nmanagement api:  %s\n",
-		limit(e.ManagedHosts), limit(e.Subscribers), limit(e.Devices), limit(e.ExternalNodes), limit(e.Tenants), e.ManagementApi)
+	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\ntenants:         %s\noperators:       %s\nmanagement api:  %s\n",
+		limit(e.ManagedHosts), limit(e.Subscribers), limit(e.Devices), limit(e.ExternalNodes), limit(e.Tenants), limit(e.OperatorAccounts),
+		e.ManagementApi)
 	if e.Flags != nil && len(*e.Flags) > 0 {
 		var on []string
 		for k, v := range *e.Flags {
