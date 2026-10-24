@@ -261,6 +261,95 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Node' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/reality-targets:
+    get:
+      operationId: listRealityTargets
+      summary: The tenant's pool of candidate sites for VLESS + REALITY entries to pose as
+      parameters:
+        - name: region_tag
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Candidate sites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RealityTarget' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createRealityTarget
+      summary: Add a site to the pool; 409 exists when it is already there
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RealityTargetCreate' }
+      responses:
+        '201':
+          description: Site added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RealityTarget' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/reality-targets/{id}:
+    get:
+      operationId: getRealityTarget
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Candidate site
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RealityTarget' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteRealityTarget
+      summary: Remove a site from the pool; routes that use it keep it
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/reality-targets:
+    get:
+      operationId: listRealityChecks
+      summary: The latest check of each site from this entry Host, fit sites first, fastest first
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Checks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RealityCheckList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/reality-targets:probe:
+    post:
+      operationId: probeRealityTargets
+      summary: >-
+        Check sites from this entry Host, as its VLESS + REALITY entries would use them, and rank the fit
+        ones by handshake latency. Without a body, the whole pool. 409 agent_unavailable while the Host's
+        Agent is offline; 409 agent_upgrade_required when it cannot check sites.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RealityProbeRequest' }
+      responses:
+        '200':
+          description: Checks, fit sites first, fastest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RealityCheckList' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/route-drafts:
     post:
       operationId: createRouteDraft
@@ -1282,7 +1371,13 @@ components:
         required_confirmations:
           type: array
           description: High-impact changes the apply request must confirm by name
-          items: { type: string, enum: [unencrypted_segment, fixed_egress_change] }
+          items: { type: string, enum: [unencrypted_segment, fixed_egress_change, reality_shared_address] }
+        reality_shared_names:
+          type: array
+          description: >-
+            Other sites a VLESS + REALITY entry's site shares its addresses with, when the route sets
+            allowSharedAddress; the apply request must confirm reality_shared_address
+          items: { type: string }
     RestartImpact:
       type: object
       required: [host_id, host_name]
@@ -1660,6 +1755,84 @@ components:
         used: { type: integer, format: int64 }
         limit: { type: integer, format: int64, nullable: true, description: null is unlimited }
         over: { type: boolean, description: 'Over the limit after a downgrade or expiry: existing resources keep working, new ones are refused' }
+    RealityTargetCreate:
+      type: object
+      required: [server_name]
+      properties:
+        server_name: { type: string, minLength: 1, maxLength: 253, description: 'A DNS name, such as www.example.com' }
+        server_port: { type: integer, minimum: 1, maximum: 65535, default: 443 }
+        address:
+          type: string
+          maxLength: 253
+          description: Where the entry sends handshakes, when not to server_name itself, such as an IP address
+        region_tag: { type: string, maxLength: 64, description: 'The operator''s own grouping, such as a region' }
+        note: { type: string, maxLength: 500 }
+    RealityTarget:
+      type: object
+      required: [id, server_name, server_port, target, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        server_name: { type: string }
+        server_port: { type: integer }
+        address: { type: string }
+        target: { type: string, description: 'host:port the site is checked at and an entry posing as it hands handshakes to' }
+        region_tag: { type: string }
+        note: { type: string }
+        created_at: { type: string, format: date-time }
+    RealityProbeRequest:
+      type: object
+      properties:
+        region_tag: { type: string, description: 'Only the pool''s sites with this tag' }
+        sites:
+          type: array
+          maxItems: 50
+          description: Sites to check instead of the pool
+          items:
+            type: object
+            required: [server_name]
+            properties:
+              server_name: { type: string, minLength: 1, maxLength: 253 }
+              server_port: { type: integer, minimum: 1, maximum: 65535, default: 443 }
+              address: { type: string, maxLength: 253, description: 'Where handshakes go, when not to server_name itself' }
+    RealityCheckList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RealityCheck' }
+    RealityCheck:
+      type: object
+      description: >-
+        One site checked from one entry Host. A site is fit when every property holds: tcp_connect, tls13,
+        x25519, h2, certificate (chains to a root the Host trusts and covers server_name), shared_address
+        (no other site gets a valid certificate from its addresses) and handshake.
+      required: [server_name, target, fit, failures, shared_names, addresses, results, checked_at]
+      properties:
+        candidate_id: { type: string, format: uuid, description: 'The pool entry, when the site is in the pool' }
+        server_name: { type: string }
+        target: { type: string, description: 'host:port the entry hands handshakes to' }
+        fit: { type: boolean }
+        rank: { type: integer, description: '1 for the fastest fit site; absent for sites that are not fit' }
+        failures:
+          type: array
+          items: { type: string, enum: [tcp_connect, tls13, x25519, h2, certificate, shared_address, handshake] }
+        shared_names:
+          type: array
+          items: { type: string }
+        addresses:
+          type: array
+          items: { type: string }
+        handshake_ms: { type: integer }
+        results:
+          type: object
+          additionalProperties:
+            type: object
+            required: [ok]
+            properties:
+              ok: { type: boolean }
+              detail: { type: string }
+        checked_at: { type: string, format: date-time }
     Alert:
       type: object
       required: [id, type, subject_type, subject_id, state, opened_at, last_seen_at, occurrences]

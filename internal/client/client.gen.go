@@ -109,8 +109,9 @@ const (
 
 // Defines values for ImpactSummaryRequiredConfirmations.
 const (
-	FixedEgressChange  ImpactSummaryRequiredConfirmations = "fixed_egress_change"
-	UnencryptedSegment ImpactSummaryRequiredConfirmations = "unencrypted_segment"
+	FixedEgressChange    ImpactSummaryRequiredConfirmations = "fixed_egress_change"
+	RealitySharedAddress ImpactSummaryRequiredConfirmations = "reality_shared_address"
+	UnencryptedSegment   ImpactSummaryRequiredConfirmations = "unencrypted_segment"
 )
 
 // Defines values for LicenseState.
@@ -181,6 +182,17 @@ const (
 const (
 	QuotaScopeCredential QuotaScope = "credential"
 	QuotaScopeSubscriber QuotaScope = "subscriber"
+)
+
+// Defines values for RealityCheckFailures.
+const (
+	Certificate   RealityCheckFailures = "certificate"
+	H2            RealityCheckFailures = "h2"
+	Handshake     RealityCheckFailures = "handshake"
+	SharedAddress RealityCheckFailures = "shared_address"
+	TcpConnect    RealityCheckFailures = "tcp_connect"
+	Tls13         RealityCheckFailures = "tls13"
+	X25519        RealityCheckFailures = "x25519"
 )
 
 // Defines values for RouteInstanceHealthState.
@@ -605,6 +617,9 @@ type ImpactSummary struct {
 	Hosts                 int     `json:"hosts"`
 	PotentialInterruption string  `json:"potential_interruption"`
 
+	// RealitySharedNames Other sites a VLESS + REALITY entry's site shares its addresses with, when the route sets allowSharedAddress; the apply request must confirm reality_shared_address
+	RealitySharedNames *[]string `json:"reality_shared_names,omitempty"`
+
 	// RequiredConfirmations High-impact changes the apply request must confirm by name
 	RequiredConfirmations *[]ImpactSummaryRequiredConfirmations `json:"required_confirmations,omitempty"`
 
@@ -866,6 +881,80 @@ type QuotaWrite struct {
 	MaxIpsPerDevice *int               `json:"max_ips_per_device,omitempty"`
 	SoftLimitBytes  *int64             `json:"soft_limit_bytes"`
 	SubscriberId    openapi_types.UUID `json:"subscriber_id"`
+}
+
+// RealityCheck One site checked from one entry Host. A site is fit when every property holds: tcp_connect, tls13, x25519, h2, certificate (chains to a root the Host trusts and covers server_name), shared_address (no other site gets a valid certificate from its addresses) and handshake.
+type RealityCheck struct {
+	Addresses []string `json:"addresses"`
+
+	// CandidateId The pool entry, when the site is in the pool
+	CandidateId *openapi_types.UUID    `json:"candidate_id,omitempty"`
+	CheckedAt   time.Time              `json:"checked_at"`
+	Failures    []RealityCheckFailures `json:"failures"`
+	Fit         bool                   `json:"fit"`
+	HandshakeMs *int                   `json:"handshake_ms,omitempty"`
+
+	// Rank 1 for the fastest fit site; absent for sites that are not fit
+	Rank    *int `json:"rank,omitempty"`
+	Results map[string]struct {
+		Detail *string `json:"detail,omitempty"`
+		Ok     bool    `json:"ok"`
+	} `json:"results"`
+	ServerName  string   `json:"server_name"`
+	SharedNames []string `json:"shared_names"`
+
+	// Target host:port the entry hands handshakes to
+	Target string `json:"target"`
+}
+
+// RealityCheckFailures defines model for RealityCheck.Failures.
+type RealityCheckFailures string
+
+// RealityCheckList defines model for RealityCheckList.
+type RealityCheckList struct {
+	Items []RealityCheck `json:"items"`
+}
+
+// RealityProbeRequest defines model for RealityProbeRequest.
+type RealityProbeRequest struct {
+	// RegionTag Only the pool's sites with this tag
+	RegionTag *string `json:"region_tag,omitempty"`
+
+	// Sites Sites to check instead of the pool
+	Sites *[]struct {
+		// Address Where handshakes go, when not to server_name itself
+		Address    *string `json:"address,omitempty"`
+		ServerName string  `json:"server_name"`
+		ServerPort *int    `json:"server_port,omitempty"`
+	} `json:"sites,omitempty"`
+}
+
+// RealityTarget defines model for RealityTarget.
+type RealityTarget struct {
+	Address    *string            `json:"address,omitempty"`
+	CreatedAt  time.Time          `json:"created_at"`
+	Id         openapi_types.UUID `json:"id"`
+	Note       *string            `json:"note,omitempty"`
+	RegionTag  *string            `json:"region_tag,omitempty"`
+	ServerName string             `json:"server_name"`
+	ServerPort int                `json:"server_port"`
+
+	// Target host:port the site is checked at and an entry posing as it hands handshakes to
+	Target string `json:"target"`
+}
+
+// RealityTargetCreate defines model for RealityTargetCreate.
+type RealityTargetCreate struct {
+	// Address Where the entry sends handshakes, when not to server_name itself, such as an IP address
+	Address *string `json:"address,omitempty"`
+	Note    *string `json:"note,omitempty"`
+
+	// RegionTag The operator's own grouping, such as a region
+	RegionTag *string `json:"region_tag,omitempty"`
+
+	// ServerName A DNS name, such as www.example.com
+	ServerName string `json:"server_name"`
+	ServerPort *int   `json:"server_port,omitempty"`
 }
 
 // RestartImpact defines model for RestartImpact.
@@ -1154,6 +1243,11 @@ type UpdateQuotaParams struct {
 	IfMatch string `json:"If-Match"`
 }
 
+// ListRealityTargetsParams defines parameters for ListRealityTargets.
+type ListRealityTargetsParams struct {
+	RegionTag *string `form:"region_tag,omitempty" json:"region_tag,omitempty"`
+}
+
 // UpdateRouteDraftParams defines parameters for UpdateRouteDraft.
 type UpdateRouteDraftParams struct {
 	// IfMatch The draft version being edited
@@ -1206,6 +1300,9 @@ type UpdateHostJSONRequestBody = HostUpdate
 // SetHostEngineJSONRequestBody defines body for SetHostEngine for application/json ContentType.
 type SetHostEngineJSONRequestBody = EngineRequest
 
+// ProbeRealityTargetsJSONRequestBody defines body for ProbeRealityTargets for application/json ContentType.
+type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
+
 // ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
 type ImportLicenseJSONRequestBody = LicenseImport
 
@@ -1226,6 +1323,9 @@ type CreateQuotaJSONRequestBody = QuotaWrite
 
 // UpdateQuotaJSONRequestBody defines body for UpdateQuota for application/json ContentType.
 type UpdateQuotaJSONRequestBody = QuotaWrite
+
+// CreateRealityTargetJSONRequestBody defines body for CreateRealityTarget for application/json ContentType.
+type CreateRealityTargetJSONRequestBody = RealityTargetCreate
 
 // CreateRouteDraftJSONRequestBody defines body for CreateRouteDraft for application/json ContentType.
 type CreateRouteDraftJSONRequestBody = RouteDraftWrite
@@ -1376,6 +1476,14 @@ type ClientInterface interface {
 	// GetHostInterfaceUsage request
 	GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRealityChecks request
+	ListRealityChecks(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProbeRealityTargetsWithBody request with any body
+	ProbeRealityTargetsWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ProbeRealityTargets(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetInstallation request
 	GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1449,6 +1557,20 @@ type ClientInterface interface {
 	UpdateQuotaWithBody(ctx context.Context, id ID, params *UpdateQuotaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateQuota(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRealityTargets request
+	ListRealityTargets(ctx context.Context, params *ListRealityTargetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRealityTargetWithBody request with any body
+	CreateRealityTargetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateRealityTarget(ctx context.Context, body CreateRealityTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRealityTarget request
+	DeleteRealityTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRealityTarget request
+	GetRealityTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRouteDraftWithBody request with any body
 	CreateRouteDraftWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1786,6 +1908,42 @@ func (c *Client) GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHo
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListRealityChecks(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRealityChecksRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ProbeRealityTargetsWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProbeRealityTargetsRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ProbeRealityTargets(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProbeRealityTargetsRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetInstallationRequest(c.Server)
 	if err != nil {
@@ -2100,6 +2258,66 @@ func (c *Client) UpdateQuotaWithBody(ctx context.Context, id ID, params *UpdateQ
 
 func (c *Client) UpdateQuota(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateQuotaRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListRealityTargets(ctx context.Context, params *ListRealityTargetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRealityTargetsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateRealityTargetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRealityTargetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateRealityTarget(ctx context.Context, body CreateRealityTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRealityTargetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteRealityTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRealityTargetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetRealityTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRealityTargetRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3173,6 +3391,87 @@ func NewGetHostInterfaceUsageRequest(server string, id ID, params *GetHostInterf
 	return req, nil
 }
 
+// NewListRealityChecksRequest generates requests for ListRealityChecks
+func NewListRealityChecksRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/reality-targets", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewProbeRealityTargetsRequest calls the generic ProbeRealityTargets builder with application/json body
+func NewProbeRealityTargetsRequest(server string, id ID, body ProbeRealityTargetsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewProbeRealityTargetsRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewProbeRealityTargetsRequestWithBody generates requests for ProbeRealityTargets with any type of body
+func NewProbeRealityTargetsRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/reality-targets:probe", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetInstallationRequest generates requests for GetInstallation
 func NewGetInstallationRequest(server string) (*http.Request, error) {
 	var err error
@@ -3911,6 +4210,163 @@ func NewUpdateQuotaRequestWithBody(server string, id ID, params *UpdateQuotaPara
 
 		req.Header.Set("If-Match", headerParam0)
 
+	}
+
+	return req, nil
+}
+
+// NewListRealityTargetsRequest generates requests for ListRealityTargets
+func NewListRealityTargetsRequest(server string, params *ListRealityTargetsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/reality-targets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.RegionTag != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "region_tag", runtime.ParamLocationQuery, *params.RegionTag); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRealityTargetRequest calls the generic CreateRealityTarget builder with application/json body
+func NewCreateRealityTargetRequest(server string, body CreateRealityTargetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRealityTargetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateRealityTargetRequestWithBody generates requests for CreateRealityTarget with any type of body
+func NewCreateRealityTargetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/reality-targets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRealityTargetRequest generates requests for DeleteRealityTarget
+func NewDeleteRealityTargetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/reality-targets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRealityTargetRequest generates requests for GetRealityTarget
+func NewGetRealityTargetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/reality-targets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -5086,6 +5542,14 @@ type ClientWithResponsesInterface interface {
 	// GetHostInterfaceUsageWithResponse request
 	GetHostInterfaceUsageWithResponse(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*GetHostInterfaceUsageResponse, error)
 
+	// ListRealityChecksWithResponse request
+	ListRealityChecksWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListRealityChecksResponse, error)
+
+	// ProbeRealityTargetsWithBodyWithResponse request with any body
+	ProbeRealityTargetsWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error)
+
+	ProbeRealityTargetsWithResponse(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error)
+
 	// GetInstallationWithResponse request
 	GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error)
 
@@ -5159,6 +5623,20 @@ type ClientWithResponsesInterface interface {
 	UpdateQuotaWithBodyWithResponse(ctx context.Context, id ID, params *UpdateQuotaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateQuotaResponse, error)
 
 	UpdateQuotaWithResponse(ctx context.Context, id ID, params *UpdateQuotaParams, body UpdateQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateQuotaResponse, error)
+
+	// ListRealityTargetsWithResponse request
+	ListRealityTargetsWithResponse(ctx context.Context, params *ListRealityTargetsParams, reqEditors ...RequestEditorFn) (*ListRealityTargetsResponse, error)
+
+	// CreateRealityTargetWithBodyWithResponse request with any body
+	CreateRealityTargetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRealityTargetResponse, error)
+
+	CreateRealityTargetWithResponse(ctx context.Context, body CreateRealityTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRealityTargetResponse, error)
+
+	// DeleteRealityTargetWithResponse request
+	DeleteRealityTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteRealityTargetResponse, error)
+
+	// GetRealityTargetWithResponse request
+	GetRealityTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRealityTargetResponse, error)
 
 	// CreateRouteDraftWithBodyWithResponse request with any body
 	CreateRouteDraftWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRouteDraftResponse, error)
@@ -5607,6 +6085,52 @@ func (r GetHostInterfaceUsageResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetHostInterfaceUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListRealityChecksResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RealityCheckList
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRealityChecksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRealityChecksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ProbeRealityTargetsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RealityCheckList
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ProbeRealityTargetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProbeRealityTargetsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -6074,6 +6598,99 @@ func (r UpdateQuotaResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r UpdateQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListRealityTargetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []RealityTarget `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRealityTargetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRealityTargetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateRealityTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *RealityTarget
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRealityTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRealityTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteRealityTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRealityTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRealityTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetRealityTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RealityTarget
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRealityTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRealityTargetResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -6885,6 +7502,32 @@ func (c *ClientWithResponses) GetHostInterfaceUsageWithResponse(ctx context.Cont
 	return ParseGetHostInterfaceUsageResponse(rsp)
 }
 
+// ListRealityChecksWithResponse request returning *ListRealityChecksResponse
+func (c *ClientWithResponses) ListRealityChecksWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListRealityChecksResponse, error) {
+	rsp, err := c.ListRealityChecks(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRealityChecksResponse(rsp)
+}
+
+// ProbeRealityTargetsWithBodyWithResponse request with arbitrary body returning *ProbeRealityTargetsResponse
+func (c *ClientWithResponses) ProbeRealityTargetsWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error) {
+	rsp, err := c.ProbeRealityTargetsWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProbeRealityTargetsResponse(rsp)
+}
+
+func (c *ClientWithResponses) ProbeRealityTargetsWithResponse(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error) {
+	rsp, err := c.ProbeRealityTargets(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProbeRealityTargetsResponse(rsp)
+}
+
 // GetInstallationWithResponse request returning *GetInstallationResponse
 func (c *ClientWithResponses) GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error) {
 	rsp, err := c.GetInstallation(ctx, reqEditors...)
@@ -7119,6 +7762,50 @@ func (c *ClientWithResponses) UpdateQuotaWithResponse(ctx context.Context, id ID
 		return nil, err
 	}
 	return ParseUpdateQuotaResponse(rsp)
+}
+
+// ListRealityTargetsWithResponse request returning *ListRealityTargetsResponse
+func (c *ClientWithResponses) ListRealityTargetsWithResponse(ctx context.Context, params *ListRealityTargetsParams, reqEditors ...RequestEditorFn) (*ListRealityTargetsResponse, error) {
+	rsp, err := c.ListRealityTargets(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRealityTargetsResponse(rsp)
+}
+
+// CreateRealityTargetWithBodyWithResponse request with arbitrary body returning *CreateRealityTargetResponse
+func (c *ClientWithResponses) CreateRealityTargetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRealityTargetResponse, error) {
+	rsp, err := c.CreateRealityTargetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRealityTargetResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateRealityTargetWithResponse(ctx context.Context, body CreateRealityTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRealityTargetResponse, error) {
+	rsp, err := c.CreateRealityTarget(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRealityTargetResponse(rsp)
+}
+
+// DeleteRealityTargetWithResponse request returning *DeleteRealityTargetResponse
+func (c *ClientWithResponses) DeleteRealityTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteRealityTargetResponse, error) {
+	rsp, err := c.DeleteRealityTarget(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRealityTargetResponse(rsp)
+}
+
+// GetRealityTargetWithResponse request returning *GetRealityTargetResponse
+func (c *ClientWithResponses) GetRealityTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRealityTargetResponse, error) {
+	rsp, err := c.GetRealityTarget(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRealityTargetResponse(rsp)
 }
 
 // CreateRouteDraftWithBodyWithResponse request with arbitrary body returning *CreateRouteDraftResponse
@@ -7927,6 +8614,72 @@ func ParseGetHostInterfaceUsageResponse(rsp *http.Response) (*GetHostInterfaceUs
 	return response, nil
 }
 
+// ParseListRealityChecksResponse parses an HTTP response from a ListRealityChecksWithResponse call
+func ParseListRealityChecksResponse(rsp *http.Response) (*ListRealityChecksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRealityChecksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RealityCheckList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseProbeRealityTargetsResponse parses an HTTP response from a ProbeRealityTargetsWithResponse call
+func ParseProbeRealityTargetsResponse(rsp *http.Response) (*ProbeRealityTargetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProbeRealityTargetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RealityCheckList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetInstallationResponse parses an HTTP response from a GetInstallationWithResponse call
 func ParseGetInstallationResponse(rsp *http.Response) (*GetInstallationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -8571,6 +9324,133 @@ func ParseUpdateQuotaResponse(rsp *http.Response) (*UpdateQuotaResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Quota
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRealityTargetsResponse parses an HTTP response from a ListRealityTargetsWithResponse call
+func ParseListRealityTargetsResponse(rsp *http.Response) (*ListRealityTargetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRealityTargetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []RealityTarget `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRealityTargetResponse parses an HTTP response from a CreateRealityTargetWithResponse call
+func ParseCreateRealityTargetResponse(rsp *http.Response) (*CreateRealityTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRealityTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RealityTarget
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRealityTargetResponse parses an HTTP response from a DeleteRealityTargetWithResponse call
+func ParseDeleteRealityTargetResponse(rsp *http.Response) (*DeleteRealityTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRealityTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRealityTargetResponse parses an HTTP response from a GetRealityTargetWithResponse call
+func ParseGetRealityTargetResponse(rsp *http.Response) (*GetRealityTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRealityTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RealityTarget
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
