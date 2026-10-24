@@ -23,3 +23,9 @@ catboatctl config export --subscriber alice --device laptop --format singbox
 output. The login is saved in `~/.config/catboat/config.json` (or
 `$CATBOAT_CONFIG`); the control plane CA is pinned by fingerprint, with no
 trust on first use.
+
+`catboatctl login --web` signs in without typing a password or one-time code
+here. It prints a page of Catboat Console and an eight-letter code. Open the
+page in a browser where you are signed in to the console, check that it shows
+the same code, and approve it. catboatctl then gets a token for whoever
+approved. Only approve a code you started yourself.

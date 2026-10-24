@@ -59,6 +59,94 @@ paths:
       responses:
         '204': { description: Revoked }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/device-logins:
+    post:
+      operationId: startDeviceLogin
+      summary: Start a sign-in that an operator approves in Catboat Console (catboatctl login --web)
+      description: >-
+        Returns a device code for the client to keep and a short user code for the operator to
+        check in the console. The client then calls redeemDeviceLogin every `interval` seconds
+        until the operator approves or denies it, or it expires.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceLoginStart' }
+      responses:
+        '201':
+          description: Started. The device code is shown only once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceLogin' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/device-logins:redeem:
+    post:
+      operationId: redeemDeviceLogin
+      summary: Exchange an approved device code for a personal short-lived token
+      description: >-
+        Until the operator decides, the answer is 400 with code `authorization_pending`. Calling
+        sooner than `interval` seconds after the last call gives `slow_down`; wait 5 seconds longer
+        from then on. A denied sign-in gives `access_denied`, and an expired, used or unknown device
+        code gives `expired_token`. A device code gives at most one token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceLoginRedeem' }
+      responses:
+        '201':
+          description: Token issued for the operator who approved. The token is shown only once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CliSession' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/device-logins/{user_code}:
+    get:
+      operationId: getDeviceLogin
+      summary: A device sign-in by its user code, for the operator to check before approving
+      parameters:
+        - $ref: '#/components/parameters/UserCode'
+      responses:
+        '200':
+          description: Device sign-in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceLoginRequest' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/device-logins/{user_code}:approve:
+    post:
+      operationId: approveDeviceLogin
+      summary: Approve a device sign-in; the client gets a token for the caller
+      description: >-
+        Only from a Catboat Console session, which was opened with password and TOTP: a token
+        from catboatctl can't approve (403 `console_session_required`). A sign-in that is no longer
+        pending gives 409 `device_login_not_pending`.
+      parameters:
+        - $ref: '#/components/parameters/UserCode'
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceLoginRequest' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/device-logins/{user_code}:deny:
+    post:
+      operationId: denyDeviceLogin
+      summary: Deny a device sign-in; the client gets access_denied
+      parameters:
+        - $ref: '#/components/parameters/UserCode'
+      responses:
+        '200':
+          description: Denied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceLoginRequest' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/installation:
     get:
       operationId: getInstallation
@@ -1071,6 +1159,12 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    UserCode:
+      name: user_code
+      in: path
+      required: true
+      description: Case and the hyphen don't matter
+      schema: { type: string, maxLength: 16, example: BDKM-QRTW }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1125,10 +1219,46 @@ components:
         token: { type: string, description: Only in the login response }
         token_prefix: { type: string }
         label: { type: string }
+        login: { type: string, description: 'Only in the login and redeem responses: the operator the token is for' }
         expires_at: { type: string, format: date-time }
         refresh_until: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time }
+    DeviceLoginStart:
+      type: object
+      properties:
+        label: { type: string, maxLength: 64 }
+    DeviceLogin:
+      type: object
+      required: [device_code, user_code, verification_path, expires_at, interval]
+      properties:
+        device_code: { type: string, description: 'Secret, for redeemDeviceLogin only (cbd_ prefix)' }
+        user_code:
+          type: string
+          description: Shown to the operator, who checks it in the console. Eight letters in two groups, without easily confused letters.
+          example: BDKM-QRTW
+        verification_path:
+          type: string
+          description: The console page that approves it, relative to the Admin API URL; `?code=` with the user code fills it in
+          example: /device
+        expires_at: { type: string, format: date-time }
+        interval: { type: integer, description: Seconds to wait between redeem calls, example: 5 }
+    DeviceLoginRedeem:
+      type: object
+      required: [device_code]
+      properties:
+        device_code: { type: string }
+    DeviceLoginRequest:
+      type: object
+      required: [user_code, state, created_at, expires_at]
+      properties:
+        user_code: { type: string }
+        state: { type: string, enum: [pending, approved, denied, used, expired] }
+        label: { type: string, description: The label the client sent, such as catboatctl@laptop }
+        source_address: { type: string, description: The address that started the sign-in, as the control plane saw it }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time }
     Installation:
       type: object
       required: [id, version, ca_sha256, agent_endpoint, default_engine_version]

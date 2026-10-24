@@ -62,7 +62,7 @@ func secretArg(file, env, prompt string) (string, error) {
 }
 
 func init() {
-	register("login", "log in with password and one-time code; pins the control plane CA", cmdLogin)
+	register("login", "log in with password and one-time code, or --web to approve in Catboat Console; pins the control plane CA", cmdLogin)
 	register("logout", "end this session", cmdLogout)
 	register("installation", "show the installation", cmdInstallation)
 
@@ -111,8 +111,12 @@ func cmdLogin(ctx context.Context, args []string) error {
 	pwFile := fs.String("password-file", "", "read the password from a file (else $CATBOAT_PASSWORD or stdin)")
 	totp := fs.String("totp", "", "one-time code (else $CATBOAT_TOTP or stdin)")
 	label := fs.String("label", "", "session label")
+	web := fs.Bool("web", false, "approve the login in Catboat Console instead of typing a password and code here")
 	if _, err := parse(fs, args); err != nil {
 		return err
+	}
+	if *web && (*pwFile != "" || *totp != "") {
+		return errors.New("--web takes no --password-file or --totp: you sign in in the browser")
 	}
 	old, _ := loadConfig()
 	cfg := &Config{Server: *server, ServerName: *name, CASHA256: *ca, Login: *login}
@@ -130,33 +134,44 @@ func cmdLogin(ctx context.Context, args []string) error {
 	if cfg.Server == "" || cfg.CASHA256 == "" {
 		return errors.New("login needs --server and --ca-sha256 the first time")
 	}
-	var err error
-	if cfg.Login == "" {
-		if cfg.Login, err = readLine("login: "); err != nil {
-			return err
-		}
-	}
-	pw, err := secretArg(*pwFile, "CATBOAT_PASSWORD", "password: ")
-	if err != nil {
-		return err
-	}
-	code := *totp
-	if code == "" {
-		if code, err = secretArg("", "CATBOAT_TOTP", "one-time code: "); err != nil {
-			return err
-		}
-	}
-	c, err := newClient(cfg)
-	if err != nil {
-		return err
-	}
 	if *label == "" {
 		h, _ := os.Hostname()
 		*label = "catboatctl@" + h
 	}
-	s, err := decode[client.CliSession](c.CreateCliSession(ctx, client.LoginRequest{Login: cfg.Login, Password: pw, TotpCode: code, Label: label}))
-	if err != nil {
-		return err
+	var s client.CliSession
+	if *web {
+		c, err := newClient(cfg)
+		if err != nil {
+			return err
+		}
+		if s, err = webLogin(ctx, c, cfg.Server, *label); err != nil {
+			return err
+		}
+		cfg.Login = deref(s.Login)
+	} else {
+		var err error
+		if cfg.Login == "" {
+			if cfg.Login, err = readLine("login: "); err != nil {
+				return err
+			}
+		}
+		pw, err := secretArg(*pwFile, "CATBOAT_PASSWORD", "password: ")
+		if err != nil {
+			return err
+		}
+		code := *totp
+		if code == "" {
+			if code, err = secretArg("", "CATBOAT_TOTP", "one-time code: "); err != nil {
+				return err
+			}
+		}
+		c, err := newClient(cfg)
+		if err != nil {
+			return err
+		}
+		if s, err = decode[client.CliSession](c.CreateCliSession(ctx, client.LoginRequest{Login: cfg.Login, Password: pw, TotpCode: code, Label: label})); err != nil {
+			return err
+		}
 	}
 	cfg.Token = deref(s.Token)
 	if err := saveConfig(cfg); err != nil {
@@ -164,6 +179,43 @@ func cmdLogin(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("logged in as %s; session %s expires %s\n", cfg.Login, s.TokenPrefix, s.ExpiresAt.Local().Format(time.RFC3339))
 	return nil
+}
+
+// webLogin starts a login that an operator approves in Catboat Console,
+// prints where to approve it, and waits for the decision.
+func webLogin(ctx context.Context, c *client.Client, server, label string) (client.CliSession, error) {
+	var none client.CliSession
+	d, err := decode[client.DeviceLogin](c.StartDeviceLogin(ctx, client.DeviceLoginStart{Label: &label}))
+	if err != nil {
+		return none, err
+	}
+	fmt.Fprintf(os.Stderr, "Open %s%s?code=%s in a browser signed in to Catboat Console,\n", strings.TrimRight(server, "/"), d.VerificationPath, d.UserCode)
+	fmt.Fprintf(os.Stderr, "check that it shows the code %s, and approve it.\n", d.UserCode)
+	fmt.Fprintf(os.Stderr, "Waiting until %s (Ctrl-C to stop)...\n", d.ExpiresAt.Local().Format(time.TimeOnly))
+	interval := time.Duration(max(d.Interval, 1)) * time.Second
+	for {
+		select {
+		case <-ctx.Done():
+			return none, ctx.Err()
+		case <-time.After(interval):
+		}
+		s, err := decode[client.CliSession](c.RedeemDeviceLogin(ctx, client.DeviceLoginRedeem{DeviceCode: d.DeviceCode}))
+		var ae *apiError
+		if err == nil || !errors.As(err, &ae) {
+			return s, err
+		}
+		switch ae.Code {
+		case "authorization_pending":
+		case "slow_down":
+			interval += 5 * time.Second
+		case "access_denied":
+			return none, errors.New("the login was denied in Catboat Console")
+		case "expired_token":
+			return none, errors.New("the code expired before anyone approved it; run catboatctl login --web again")
+		default:
+			return none, err
+		}
+	}
 }
 
 func cmdLogout(ctx context.Context, _ []string) error {

@@ -61,6 +61,15 @@ const (
 	CredentialStatusSuspended CredentialStatus = "suspended"
 )
 
+// Defines values for DeviceLoginRequestState.
+const (
+	DeviceLoginRequestStateApproved DeviceLoginRequestState = "approved"
+	DeviceLoginRequestStateDenied   DeviceLoginRequestState = "denied"
+	DeviceLoginRequestStateExpired  DeviceLoginRequestState = "expired"
+	DeviceLoginRequestStatePending  DeviceLoginRequestState = "pending"
+	DeviceLoginRequestStateUsed     DeviceLoginRequestState = "used"
+)
+
 // Defines values for EngineRequestEngine.
 const (
 	Chantey EngineRequestEngine = "chantey"
@@ -223,10 +232,10 @@ const (
 
 // Defines values for SubscriberStatus.
 const (
-	SubscriberStatusActive    SubscriberStatus = "active"
-	SubscriberStatusDeleted   SubscriberStatus = "deleted"
-	SubscriberStatusExpired   SubscriberStatus = "expired"
-	SubscriberStatusSuspended SubscriberStatus = "suspended"
+	Active    SubscriberStatus = "active"
+	Deleted   SubscriberStatus = "deleted"
+	Expired   SubscriberStatus = "expired"
+	Suspended SubscriberStatus = "suspended"
 )
 
 // Defines values for TenantChargeMode.
@@ -384,12 +393,15 @@ type CapabilityOverrideState string
 
 // CliSession defines model for CliSession.
 type CliSession struct {
-	CreatedAt    time.Time          `json:"created_at"`
-	ExpiresAt    time.Time          `json:"expires_at"`
-	Id           openapi_types.UUID `json:"id"`
-	Label        *string            `json:"label,omitempty"`
-	LastUsedAt   *time.Time         `json:"last_used_at,omitempty"`
-	RefreshUntil time.Time          `json:"refresh_until"`
+	CreatedAt  time.Time          `json:"created_at"`
+	ExpiresAt  time.Time          `json:"expires_at"`
+	Id         openapi_types.UUID `json:"id"`
+	Label      *string            `json:"label,omitempty"`
+	LastUsedAt *time.Time         `json:"last_used_at,omitempty"`
+
+	// Login Only in the login and redeem responses: the operator the token is for
+	Login        *string   `json:"login,omitempty"`
+	RefreshUntil time.Time `json:"refresh_until"`
 
 	// Token Only in the login response
 	Token       *string `json:"token,omitempty"`
@@ -439,6 +451,50 @@ type DeploymentPlan struct {
 	RouteInstanceId  *openapi_types.UUID `json:"route_instance_id,omitempty"`
 	Steps            []PlanStep          `json:"steps"`
 	Warnings         []ValidationIssue   `json:"warnings"`
+}
+
+// DeviceLogin defines model for DeviceLogin.
+type DeviceLogin struct {
+	// DeviceCode Secret, for redeemDeviceLogin only (cbd_ prefix)
+	DeviceCode string    `json:"device_code"`
+	ExpiresAt  time.Time `json:"expires_at"`
+
+	// Interval Seconds to wait between redeem calls
+	Interval int `json:"interval"`
+
+	// UserCode Shown to the operator, who checks it in the console. Eight letters in two groups, without easily confused letters.
+	UserCode string `json:"user_code"`
+
+	// VerificationPath The console page that approves it, relative to the Admin API URL; `?code=` with the user code fills it in
+	VerificationPath string `json:"verification_path"`
+}
+
+// DeviceLoginRedeem defines model for DeviceLoginRedeem.
+type DeviceLoginRedeem struct {
+	DeviceCode string `json:"device_code"`
+}
+
+// DeviceLoginRequest defines model for DeviceLoginRequest.
+type DeviceLoginRequest struct {
+	CreatedAt time.Time  `json:"created_at"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	ExpiresAt time.Time  `json:"expires_at"`
+
+	// Label The label the client sent
+	Label *string `json:"label,omitempty"`
+
+	// SourceAddress The address that started the sign-in
+	SourceAddress *string                 `json:"source_address,omitempty"`
+	State         DeviceLoginRequestState `json:"state"`
+	UserCode      string                  `json:"user_code"`
+}
+
+// DeviceLoginRequestState defines model for DeviceLoginRequest.State.
+type DeviceLoginRequestState string
+
+// DeviceLoginStart defines model for DeviceLoginStart.
+type DeviceLoginStart struct {
+	Label *string `json:"label,omitempty"`
 }
 
 // DeviceUsage defines model for DeviceUsage.
@@ -1206,6 +1262,9 @@ type ID = openapi_types.UUID
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// UserCode defines model for UserCode.
+type UserCode = string
+
 // ListAlertsParams defines parameters for ListAlerts.
 type ListAlertsParams struct {
 	State *ListAlertsParamsState `form:"state,omitempty" json:"state,omitempty"`
@@ -1290,6 +1349,12 @@ type CreateCliSessionJSONRequestBody = LoginRequest
 
 // ApplyDeploymentPlanJSONRequestBody defines body for ApplyDeploymentPlan for application/json ContentType.
 type ApplyDeploymentPlanJSONRequestBody = ApplyRequest
+
+// StartDeviceLoginJSONRequestBody defines body for StartDeviceLogin for application/json ContentType.
+type StartDeviceLoginJSONRequestBody = DeviceLoginStart
+
+// RedeemDeviceLoginJSONRequestBody defines body for RedeemDeviceLogin for application/json ContentType.
+type RedeemDeviceLoginJSONRequestBody = DeviceLoginRedeem
 
 // CreateEnrollmentTokenJSONRequestBody defines body for CreateEnrollmentToken for application/json ContentType.
 type CreateEnrollmentTokenJSONRequestBody = EnrollmentTokenCreate
@@ -1445,6 +1510,25 @@ type ClientInterface interface {
 	ApplyDeploymentPlanWithBody(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ApplyDeploymentPlan(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, body ApplyDeploymentPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDeviceLoginWithBody request with any body
+	StartDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	StartDeviceLogin(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDeviceLogin request
+	GetDeviceLogin(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveDeviceLogin request
+	ApproveDeviceLogin(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenyDeviceLogin request
+	DenyDeviceLogin(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RedeemDeviceLoginWithBody request with any body
+	RedeemDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RedeemDeviceLogin(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHosts request
 	ListHosts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1766,6 +1850,90 @@ func (c *Client) ApplyDeploymentPlanWithBody(ctx context.Context, id ID, params 
 
 func (c *Client) ApplyDeploymentPlan(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, body ApplyDeploymentPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewApplyDeploymentPlanRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) StartDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDeviceLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) StartDeviceLogin(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDeviceLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetDeviceLogin(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeviceLoginRequest(c.Server, userCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApproveDeviceLogin(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveDeviceLoginRequest(c.Server, userCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DenyDeviceLogin(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenyDeviceLoginRequest(c.Server, userCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RedeemDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRedeemDeviceLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RedeemDeviceLogin(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRedeemDeviceLoginRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3059,6 +3227,188 @@ func NewApplyDeploymentPlanRequestWithBody(server string, id ID, params *ApplyDe
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewStartDeviceLoginRequest calls the generic StartDeviceLogin builder with application/json body
+func NewStartDeviceLoginRequest(server string, body StartDeviceLoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartDeviceLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewStartDeviceLoginRequestWithBody generates requests for StartDeviceLogin with any type of body
+func NewStartDeviceLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/device-logins")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetDeviceLoginRequest generates requests for GetDeviceLogin
+func NewGetDeviceLoginRequest(server string, userCode UserCode) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "user_code", runtime.ParamLocationPath, userCode)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/device-logins/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApproveDeviceLoginRequest generates requests for ApproveDeviceLogin
+func NewApproveDeviceLoginRequest(server string, userCode UserCode) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "user_code", runtime.ParamLocationPath, userCode)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/device-logins/%s:approve", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDenyDeviceLoginRequest generates requests for DenyDeviceLogin
+func NewDenyDeviceLoginRequest(server string, userCode UserCode) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "user_code", runtime.ParamLocationPath, userCode)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/device-logins/%s:deny", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRedeemDeviceLoginRequest calls the generic RedeemDeviceLogin builder with application/json body
+func NewRedeemDeviceLoginRequest(server string, body RedeemDeviceLoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRedeemDeviceLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRedeemDeviceLoginRequestWithBody generates requests for RedeemDeviceLogin with any type of body
+func NewRedeemDeviceLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/device-logins:redeem")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -5512,6 +5862,25 @@ type ClientWithResponsesInterface interface {
 
 	ApplyDeploymentPlanWithResponse(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, body ApplyDeploymentPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyDeploymentPlanResponse, error)
 
+	// StartDeviceLoginWithBodyWithResponse request with any body
+	StartDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error)
+
+	StartDeviceLoginWithResponse(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error)
+
+	// GetDeviceLoginWithResponse request
+	GetDeviceLoginWithResponse(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*GetDeviceLoginResponse, error)
+
+	// ApproveDeviceLoginWithResponse request
+	ApproveDeviceLoginWithResponse(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*ApproveDeviceLoginResponse, error)
+
+	// DenyDeviceLoginWithResponse request
+	DenyDeviceLoginWithResponse(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*DenyDeviceLoginResponse, error)
+
+	// RedeemDeviceLoginWithBodyWithResponse request with any body
+	RedeemDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error)
+
+	RedeemDeviceLoginWithResponse(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error)
+
 	// ListHostsWithResponse request
 	ListHostsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHostsResponse, error)
 
@@ -5896,6 +6265,123 @@ func (r ApplyDeploymentPlanResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ApplyDeploymentPlanResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type StartDeviceLoginResponse struct {
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *DeviceLogin
+	ApplicationproblemJSON422 *Problem
+	ApplicationproblemJSON429 *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r StartDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetDeviceLoginResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceLoginRequest
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ApproveDeviceLoginResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceLoginRequest
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DenyDeviceLoginResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceLoginRequest
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DenyDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DenyDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RedeemDeviceLoginResponse struct {
+	Body                      []byte
+	HTTPResponse              *http.Response
+	JSON201                   *CliSession
+	ApplicationproblemJSON400 *Problem
+	ApplicationproblemJSON422 *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RedeemDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RedeemDeviceLoginResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -7406,6 +7892,67 @@ func (c *ClientWithResponses) ApplyDeploymentPlanWithResponse(ctx context.Contex
 	return ParseApplyDeploymentPlanResponse(rsp)
 }
 
+// StartDeviceLoginWithBodyWithResponse request with arbitrary body returning *StartDeviceLoginResponse
+func (c *ClientWithResponses) StartDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error) {
+	rsp, err := c.StartDeviceLoginWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDeviceLoginResponse(rsp)
+}
+
+func (c *ClientWithResponses) StartDeviceLoginWithResponse(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error) {
+	rsp, err := c.StartDeviceLogin(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDeviceLoginResponse(rsp)
+}
+
+// GetDeviceLoginWithResponse request returning *GetDeviceLoginResponse
+func (c *ClientWithResponses) GetDeviceLoginWithResponse(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*GetDeviceLoginResponse, error) {
+	rsp, err := c.GetDeviceLogin(ctx, userCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDeviceLoginResponse(rsp)
+}
+
+// ApproveDeviceLoginWithResponse request returning *ApproveDeviceLoginResponse
+func (c *ClientWithResponses) ApproveDeviceLoginWithResponse(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*ApproveDeviceLoginResponse, error) {
+	rsp, err := c.ApproveDeviceLogin(ctx, userCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveDeviceLoginResponse(rsp)
+}
+
+// DenyDeviceLoginWithResponse request returning *DenyDeviceLoginResponse
+func (c *ClientWithResponses) DenyDeviceLoginWithResponse(ctx context.Context, userCode UserCode, reqEditors ...RequestEditorFn) (*DenyDeviceLoginResponse, error) {
+	rsp, err := c.DenyDeviceLogin(ctx, userCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenyDeviceLoginResponse(rsp)
+}
+
+// RedeemDeviceLoginWithBodyWithResponse request with arbitrary body returning *RedeemDeviceLoginResponse
+func (c *ClientWithResponses) RedeemDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error) {
+	rsp, err := c.RedeemDeviceLoginWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRedeemDeviceLoginResponse(rsp)
+}
+
+func (c *ClientWithResponses) RedeemDeviceLoginWithResponse(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error) {
+	rsp, err := c.RedeemDeviceLogin(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRedeemDeviceLoginResponse(rsp)
+}
+
 // ListHostsWithResponse request returning *ListHostsResponse
 func (c *ClientWithResponses) ListHostsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHostsResponse, error) {
 	rsp, err := c.ListHosts(ctx, reqEditors...)
@@ -8345,6 +8892,185 @@ func ParseApplyDeploymentPlanResponse(rsp *http.Response) (*ApplyDeploymentPlanR
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartDeviceLoginResponse parses an HTTP response from a StartDeviceLoginWithResponse call
+func ParseStartDeviceLoginResponse(rsp *http.Response) (*StartDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeviceLogin
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDeviceLoginResponse parses an HTTP response from a GetDeviceLoginWithResponse call
+func ParseGetDeviceLoginResponse(rsp *http.Response) (*GetDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceLoginRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveDeviceLoginResponse parses an HTTP response from a ApproveDeviceLoginWithResponse call
+func ParseApproveDeviceLoginResponse(rsp *http.Response) (*ApproveDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceLoginRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDenyDeviceLoginResponse parses an HTTP response from a DenyDeviceLoginWithResponse call
+func ParseDenyDeviceLoginResponse(rsp *http.Response) (*DenyDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DenyDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceLoginRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRedeemDeviceLoginResponse parses an HTTP response from a RedeemDeviceLoginWithResponse call
+func ParseRedeemDeviceLoginResponse(rsp *http.Response) (*RedeemDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RedeemDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CliSession
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	}
 
