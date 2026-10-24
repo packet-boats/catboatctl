@@ -99,6 +99,13 @@ const (
 	HostStatusUnreachable    HostStatus = "unreachable"
 )
 
+// Defines values for HostSupportLevel.
+const (
+	BestEffort  HostSupportLevel = "best_effort"
+	Supported   HostSupportLevel = "supported"
+	Unsupported HostSupportLevel = "unsupported"
+)
+
 // Defines values for ImpactSummaryRequiredConfirmations.
 const (
 	FixedEgressChange  ImpactSummaryRequiredConfirmations = "fixed_egress_change"
@@ -544,6 +551,9 @@ type Host struct {
 	// SourceAddress Local address the Host dials from
 	SourceAddress *string    `json:"source_address,omitempty"`
 	Status        HostStatus `json:"status"`
+
+	// Support Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
+	Support *HostSupport `json:"support,omitempty"`
 }
 
 // HostStatus defines model for Host.Status.
@@ -558,6 +568,18 @@ type HostState struct {
 	ObservedRevision int64              `json:"observed_revision"`
 	Role             string             `json:"role"`
 }
+
+// HostSupport Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
+type HostSupport struct {
+	// Level supported: a system with systemd. best_effort: Alpine Linux with OpenRC, not tested for every release. unsupported: any other system without systemd.
+	Level HostSupportLevel `json:"level"`
+
+	// Reason Why the level is not supported, written for people
+	Reason *string `json:"reason,omitempty"`
+}
+
+// HostSupportLevel supported: a system with systemd. best_effort: Alpine Linux with OpenRC, not tested for every release. unsupported: any other system without systemd.
+type HostSupportLevel string
 
 // HostUpdate defines model for HostUpdate.
 type HostUpdate struct {

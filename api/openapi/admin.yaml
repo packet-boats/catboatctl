@@ -1107,9 +1107,23 @@ components:
         observed_revision: { type: integer, format: int64 }
         engine: { $ref: '#/components/schemas/EngineState' }
         policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it' }
+        support: { $ref: '#/components/schemas/HostSupport' }
         facts:
           type: object
           additionalProperties: true
+    HostSupport:
+      type: object
+      description: >-
+        Whether Catboat supports the Host's system, from the distribution and
+        init system its Agent reports. Absent until an Agent that reports them
+        has connected.
+      required: [level]
+      properties:
+        level:
+          type: string
+          enum: [supported, best_effort, unsupported]
+          description: 'supported: a system with systemd. best_effort: Alpine Linux with OpenRC, not tested for every release. unsupported: any other system without systemd.'
+        reason: { type: string, description: 'Why the level is not supported, written for people' }
     NodeCreate:
       type: object
       required: [name, type, endpoint, dialed_from_host_id]
