@@ -109,6 +109,12 @@ const (
 	HostStatusUnreachable    HostStatus = "unreachable"
 )
 
+// Defines values for HostStatsWindow.
+const (
+	HostStatsWindowN24h HostStatsWindow = "24h"
+	HostStatsWindowN7d  HostStatsWindow = "7d"
+)
+
 // Defines values for HostSupportLevel.
 const (
 	BestEffort  HostSupportLevel = "best_effort"
@@ -285,6 +291,20 @@ const (
 	UnknownMeter      UsageAnomalyKind = "unknown_meter"
 )
 
+// Defines values for UsageSummaryGranularity.
+const (
+	Day  UsageSummaryGranularity = "day"
+	Hour UsageSummaryGranularity = "hour"
+)
+
+// Defines values for UsageSummaryWindow.
+const (
+	UsageSummaryWindowN24h   UsageSummaryWindow = "24h"
+	UsageSummaryWindowN30d   UsageSummaryWindow = "30d"
+	UsageSummaryWindowN7d    UsageSummaryWindow = "7d"
+	UsageSummaryWindowPeriod UsageSummaryWindow = "period"
+)
+
 // Defines values for ValidationIssueStep.
 const (
 	Capacity      ValidationIssueStep = "capacity"
@@ -309,10 +329,24 @@ const (
 	UdpOutbound OverrideHostCapabilityParamsProperty = "udp_outbound"
 )
 
+// Defines values for GetHostStatsParamsWindow.
+const (
+	GetHostStatsParamsWindowN24h GetHostStatsParamsWindow = "24h"
+	GetHostStatsParamsWindowN7d  GetHostStatsParamsWindow = "7d"
+)
+
 // Defines values for ExportCredentialConfigParamsFormat.
 const (
 	ExportCredentialConfigParamsFormatSingbox ExportCredentialConfigParamsFormat = "singbox"
 	ExportCredentialConfigParamsFormatUri     ExportCredentialConfigParamsFormat = "uri"
+)
+
+// Defines values for GetUsageParamsWindow.
+const (
+	GetUsageParamsWindowN24h   GetUsageParamsWindow = "24h"
+	GetUsageParamsWindowN30d   GetUsageParamsWindow = "30d"
+	GetUsageParamsWindowN7d    GetUsageParamsWindow = "7d"
+	GetUsageParamsWindowPeriod GetUsageParamsWindow = "period"
 )
 
 // Alert defines model for Alert.
@@ -667,9 +701,12 @@ type EngineState struct {
 	InstallState       *EngineStateInstallState `json:"install_state,omitempty"`
 	InstallVersion     *string                  `json:"install_version,omitempty"`
 	LkgRevision        *int64                   `json:"lkg_revision,omitempty"`
-	Running            *bool                    `json:"running,omitempty"`
-	StartedAtUnixMs    *int64                   `json:"started_at_unix_ms,omitempty"`
-	Version            *string                  `json:"version,omitempty"`
+
+	// OpenConnections Connections the engine had open at the last heartbeat; absent while it is not running
+	OpenConnections *int    `json:"open_connections,omitempty"`
+	Running         *bool   `json:"running,omitempty"`
+	StartedAtUnixMs *int64  `json:"started_at_unix_ms,omitempty"`
+	Version         *string `json:"version,omitempty"`
 }
 
 // EngineStateInstallState defines model for EngineState.InstallState.
@@ -781,7 +818,10 @@ type Host struct {
 
 	// Support Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
 	Support *HostSupport `json:"support,omitempty"`
-	Tags    *[]Tag       `json:"tags,omitempty"`
+
+	// System The Agent's latest reading of the whole Host, from /proc and statfs. Absent until an Agent that reports it (host_system) has sent a heartbeat. A figure the Agent could not read is absent, never 0. When the Host is unreachable this is its last reading, from at.
+	System *HostSystem `json:"system,omitempty"`
+	Tags   *[]Tag      `json:"tags,omitempty"`
 }
 
 // HostStatus defines model for Host.Status.
@@ -798,6 +838,34 @@ type HostState struct {
 	Role             string             `json:"role"`
 }
 
+// HostStats defines model for HostStats.
+type HostStats struct {
+	// From Start of the first slot
+	From time.Time `json:"from"`
+
+	// InterfacesNow Speed on each metered interface between its last two readings (taken every 10 seconds while the Agent is connected). Empty when the Agent has not sent two readings in the last two minutes.
+	InterfacesNow []InterfaceRate `json:"interfaces_now"`
+
+	// System The Agent's latest reading of the whole Host, from /proc and statfs. Absent until an Agent that reports it (host_system) has sent a heartbeat. A figure the Agent could not read is absent, never 0. When the Host is unreachable this is its last reading, from at.
+	System *HostSystem `json:"system,omitempty"`
+
+	// SystemSeries One point per slot with readings, oldest first; a slot with none is left out, never shown as 0
+	SystemSeries []HostSystemPoint `json:"system_series"`
+
+	// SystemStepSeconds 300 for 24h, 3600 for 7d
+	SystemStepSeconds int `json:"system_step_seconds"`
+
+	// To End of the last slot
+	To time.Time `json:"to"`
+
+	// TrafficSeries Bytes on the metered interfaces by UTC hour, summed over interfaces, oldest first; hours with no reading are left out
+	TrafficSeries []InterfaceTrafficPoint `json:"traffic_series"`
+	Window        HostStatsWindow         `json:"window"`
+}
+
+// HostStatsWindow defines model for HostStats.Window.
+type HostStatsWindow string
+
 // HostSupport Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
 type HostSupport struct {
 	// Level supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
@@ -809,6 +877,62 @@ type HostSupport struct {
 
 // HostSupportLevel supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
 type HostSupportLevel string
+
+// HostSystem The Agent's latest reading of the whole Host, from /proc and statfs. Absent until an Agent that reports it (host_system) has sent a heartbeat. A figure the Agent could not read is absent, never 0. When the Host is unreachable this is its last reading, from at.
+type HostSystem struct {
+	// At When the heartbeat that carried it arrived
+	At time.Time `json:"at"`
+
+	// CpuBusyPercent All CPUs busy since the previous heartbeat, 0-100, stolen time included
+	CpuBusyPercent *float32 `json:"cpu_busy_percent,omitempty"`
+	CpuCores       *int     `json:"cpu_cores,omitempty"`
+
+	// CpuStealPercent Time the hypervisor gave to other guests
+	CpuStealPercent *float32 `json:"cpu_steal_percent,omitempty"`
+
+	// DiskAvailableBytes Free to users other than root
+	DiskAvailableBytes *int64 `json:"disk_available_bytes,omitempty"`
+
+	// DiskPath The Agent's state directory; the disk figures are its file system
+	DiskPath       *string `json:"disk_path,omitempty"`
+	DiskTotalBytes *int64  `json:"disk_total_bytes,omitempty"`
+
+	// EngineRssBytes The engine's resident memory
+	EngineRssBytes *int64 `json:"engine_rss_bytes,omitempty"`
+
+	// Load1 One-minute load average
+	Load1                *float32 `json:"load1,omitempty"`
+	MemoryAvailableBytes *int64   `json:"memory_available_bytes,omitempty"`
+	MemoryTotalBytes     *int64   `json:"memory_total_bytes,omitempty"`
+	SwapFreeBytes        *int64   `json:"swap_free_bytes,omitempty"`
+	SwapTotalBytes       *int64   `json:"swap_total_bytes,omitempty"`
+	UptimeSeconds        *int64   `json:"uptime_seconds,omitempty"`
+}
+
+// HostSystemPoint defines model for HostSystemPoint.
+type HostSystemPoint struct {
+	// CpuBusyMaxPercent Highest single reading in the slot
+	CpuBusyMaxPercent *float32 `json:"cpu_busy_max_percent,omitempty"`
+
+	// CpuBusyPercent Mean over the slot
+	CpuBusyPercent *float32 `json:"cpu_busy_percent,omitempty"`
+
+	// CpuStealPercent Mean over the slot
+	CpuStealPercent *float32 `json:"cpu_steal_percent,omitempty"`
+	DiskTotalBytes  *int64   `json:"disk_total_bytes,omitempty"`
+
+	// DiskUsedBytes Total minus available at the slot's last reading
+	DiskUsedBytes    *int64   `json:"disk_used_bytes,omitempty"`
+	Load1Max         *float32 `json:"load1_max,omitempty"`
+	MemoryTotalBytes *int64   `json:"memory_total_bytes,omitempty"`
+
+	// MemoryUsedBytes Highest total minus available in the slot
+	MemoryUsedBytes *int64 `json:"memory_used_bytes,omitempty"`
+
+	// Samples Heartbeats in the slot
+	Samples int       `json:"samples"`
+	Start   time.Time `json:"start"`
+}
 
 // HostUpdate defines model for HostUpdate.
 type HostUpdate struct {
@@ -969,6 +1093,29 @@ type Installation struct {
 	Version              string             `json:"version"`
 }
 
+// InterfaceRate defines model for InterfaceRate.
+type InterfaceRate struct {
+	// At When the later reading was taken
+	At        time.Time `json:"at"`
+	Interface string    `json:"interface"`
+
+	// RxBps Bits per second received
+	RxBps int64 `json:"rx_bps"`
+
+	// Seconds Time between the two readings
+	Seconds float32 `json:"seconds"`
+
+	// TxBps Bits per second sent
+	TxBps int64 `json:"tx_bps"`
+}
+
+// InterfaceTrafficPoint defines model for InterfaceTrafficPoint.
+type InterfaceTrafficPoint struct {
+	RxBytes int64     `json:"rx_bytes"`
+	Start   time.Time `json:"start"`
+	TxBytes int64     `json:"tx_bytes"`
+}
+
 // InterfaceUsageDay defines model for InterfaceUsageDay.
 type InterfaceUsageDay struct {
 	Day       openapi_types.Date `json:"day"`
@@ -1050,6 +1197,27 @@ type LatencyResponder struct {
 	HostId    openapi_types.UUID `json:"host_id"`
 	Listening bool               `json:"listening"`
 	Port      *int               `json:"port,omitempty"`
+}
+
+// LatencySample One measurement from a Host, as in the matrix but not summarised
+type LatencySample struct {
+	// Error What it could not do
+	Error      *string            `json:"error,omitempty"`
+	FromHostId openapi_types.UUID `json:"from_host_id"`
+
+	// HandshakeMs Nodes: the SOCKS5 greeting and authentication
+	HandshakeMs *float32 `json:"handshake_ms"`
+
+	// Loss Share of UDP checks that did not come back, 0 to 1; Hosts only
+	Loss       *float32  `json:"loss"`
+	MeasuredAt time.Time `json:"measured_at"`
+
+	// Ok The measurement reached it
+	Ok bool `json:"ok"`
+
+	// RttP50Ms Median of this measurement's handshakes
+	RttP50Ms *float32 `json:"rtt_p50_ms"`
+	RttP95Ms *float32 `json:"rtt_p95_ms"`
 }
 
 // License defines model for License.
@@ -1394,6 +1562,14 @@ type RealityTargetCreate struct {
 	ServerPort *int   `json:"server_port,omitempty"`
 }
 
+// RecentUsage Traffic in the last 24 hours, metered at the route's entry, from the hourly rollup
+type RecentUsage struct {
+	// Devices Devices with traffic on the route in the 24 hours
+	Devices       int   `json:"devices"`
+	DownlinkBytes int64 `json:"downlink_bytes"`
+	UplinkBytes   int64 `json:"uplink_bytes"`
+}
+
 // RestartImpact defines model for RestartImpact.
 type RestartImpact struct {
 	HostDisplayName *string            `json:"host_display_name,omitempty"`
@@ -1448,6 +1624,9 @@ type RouteInstance struct {
 	// SubscriberCount Subscribers with a device that can use the route now
 	SubscriberCount *int   `json:"subscriber_count,omitempty"`
 	Tags            *[]Tag `json:"tags,omitempty"`
+
+	// Usage24h Traffic in the last 24 hours, metered at the route's entry, from the hourly rollup
+	Usage24h *RecentUsage `json:"usage_24h,omitempty"`
 }
 
 // RouteInstanceHealthState defines model for RouteInstance.HealthState.
@@ -1499,6 +1678,7 @@ type Subscriber struct {
 	ExternalId  *string            `json:"external_id,omitempty"`
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
+	PeriodUsage *UsageTotals       `json:"period_usage,omitempty"`
 	Status      SubscriberStatus   `json:"status"`
 	Tags        *[]Tag             `json:"tags,omitempty"`
 }
@@ -1671,6 +1851,77 @@ type UsageDay struct {
 	Totals          UsageTotals        `json:"totals"`
 }
 
+// UsageHost defines model for UsageHost.
+type UsageHost struct {
+	DisplayName *string            `json:"display_name,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	LastSeenAt  *time.Time         `json:"last_seen_at,omitempty"`
+	Name        string             `json:"name"`
+	Status      *string            `json:"status,omitempty"`
+}
+
+// UsagePoint defines model for UsagePoint.
+type UsagePoint struct {
+	// Devices Devices with traffic in the bucket
+	Devices       int       `json:"devices"`
+	DownlinkBytes int64     `json:"downlink_bytes"`
+	Start         time.Time `json:"start"`
+	UplinkBytes   int64     `json:"uplink_bytes"`
+}
+
+// UsageRank defines model for UsageRank.
+type UsageRank struct {
+	// Devices Devices with traffic in the window
+	Devices       int                `json:"devices"`
+	DisplayName   *string            `json:"display_name,omitempty"`
+	DownlinkBytes int64              `json:"downlink_bytes"`
+	Id            openapi_types.UUID `json:"id"`
+	Name          string             `json:"name"`
+	UplinkBytes   int64              `json:"uplink_bytes"`
+}
+
+// UsageSummary defines model for UsageSummary.
+type UsageSummary struct {
+	// AsOf Usage in scope is in up to here: the earliest time an entry Host in scope was last heard from, or now when all are reporting
+	AsOf *time.Time `json:"as_of,omitempty"`
+
+	// Complete False while an entry Host in scope is not reporting: its Agent is offline or has not been heard from for over a minute. What it carries meanwhile arrives when it reconnects.
+	Complete bool `json:"complete"`
+
+	// From Start of the first bucket
+	From time.Time `json:"from"`
+
+	// Granularity hour: UTC hours. day: days in the tenant's billing time zone.
+	Granularity UsageSummaryGranularity `json:"granularity"`
+
+	// MissingHosts The entry Hosts in scope that are not reporting
+	MissingHosts []UsageHost `json:"missing_hosts"`
+	Period       *Period     `json:"period,omitempty"`
+
+	// Series Every bucket of the window, oldest first, with zeros where no traffic was metered
+	Series []UsagePoint `json:"series"`
+
+	// Timezone The tenant's billing time zone
+	Timezone string `json:"timezone"`
+
+	// To End of the last bucket
+	To time.Time `json:"to"`
+
+	// TopRoutes With top, the routes with the most traffic, most first; retired routes included
+	TopRoutes *[]UsageRank `json:"top_routes,omitempty"`
+
+	// TopSubscribers With top, the subscribers with the most traffic, most first; with subscriber_id, none
+	TopSubscribers *[]UsageRank       `json:"top_subscribers,omitempty"`
+	Totals         UsageWindowTotals  `json:"totals"`
+	Window         UsageSummaryWindow `json:"window"`
+}
+
+// UsageSummaryGranularity hour: UTC hours. day: days in the tenant's billing time zone.
+type UsageSummaryGranularity string
+
+// UsageSummaryWindow defines model for UsageSummary.Window.
+type UsageSummaryWindow string
+
 // UsageTotals defines model for UsageTotals.
 type UsageTotals struct {
 	ChargedDownlinkBytes int64 `json:"charged_downlink_bytes"`
@@ -1679,6 +1930,22 @@ type UsageTotals struct {
 	ChargedUplinkBytes int64 `json:"charged_uplink_bytes"`
 	DownlinkBytes      int64 `json:"downlink_bytes"`
 	UplinkBytes        int64 `json:"uplink_bytes"`
+}
+
+// UsageWindowTotals defines model for UsageWindowTotals.
+type UsageWindowTotals struct {
+	ChargedDownlinkBytes int64 `json:"charged_downlink_bytes"`
+
+	// ChargedUplinkBytes Quota bytes
+	ChargedUplinkBytes int64 `json:"charged_uplink_bytes"`
+
+	// Devices Devices with traffic in the window
+	Devices       int   `json:"devices"`
+	DownlinkBytes int64 `json:"downlink_bytes"`
+
+	// Subscribers Subscribers with traffic in the window
+	Subscribers int   `json:"subscribers"`
+	UplinkBytes int64 `json:"uplink_bytes"`
 }
 
 // ValidationIssue defines model for ValidationIssue.
@@ -1815,9 +2082,26 @@ type GetHostInterfaceUsageParams struct {
 	To   *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// GetHostStatsParams defines parameters for GetHostStats.
+type GetHostStatsParams struct {
+	Window *GetHostStatsParamsWindow `form:"window,omitempty" json:"window,omitempty"`
+}
+
+// GetHostStatsParamsWindow defines parameters for GetHostStats.
+type GetHostStatsParamsWindow string
+
 // GetLatencyMatrixParams defines parameters for GetLatencyMatrix.
 type GetLatencyMatrixParams struct {
 	// FromHostId Only the pairs measured from this Host
+	FromHostId *openapi_types.UUID `form:"from_host_id,omitempty" json:"from_host_id,omitempty"`
+}
+
+// ListLatencySamplesParams defines parameters for ListLatencySamples.
+type ListLatencySamplesParams struct {
+	// ToId The Host or Node measured
+	ToId openapi_types.UUID `form:"to_id" json:"to_id"`
+
+	// FromHostId Only the measurements from this Host
 	FromHostId *openapi_types.UUID `form:"from_host_id,omitempty" json:"from_host_id,omitempty"`
 }
 
@@ -1993,6 +2277,27 @@ type ListTagsParams struct {
 	// ResourceType host, node, route or subscriber
 	ResourceType string `form:"resource_type" json:"resource_type"`
 }
+
+// GetUsageParams defines parameters for GetUsage.
+type GetUsageParams struct {
+	// Window 24h and 7d: by UTC hour. 30d: the last 30 billing days, today included. period: the current billing period, by day.
+	Window *GetUsageParamsWindow `form:"window,omitempty" json:"window,omitempty"`
+
+	// RouteInstanceId Only this route's usage
+	RouteInstanceId *openapi_types.UUID `form:"route_instance_id,omitempty" json:"route_instance_id,omitempty"`
+
+	// HostId Only usage metered at this entry Host
+	HostId *openapi_types.UUID `form:"host_id,omitempty" json:"host_id,omitempty"`
+
+	// SubscriberId Only this subscriber's devices
+	SubscriberId *openapi_types.UUID `form:"subscriber_id,omitempty" json:"subscriber_id,omitempty"`
+
+	// Top How many of the routes and subscribers with the most traffic to list, most first; 0 lists none
+	Top *int `form:"top,omitempty" json:"top,omitempty"`
+}
+
+// GetUsageParamsWindow defines parameters for GetUsage.
+type GetUsageParamsWindow string
 
 // ListUsageAnomaliesParams defines parameters for ListUsageAnomalies.
 type ListUsageAnomaliesParams struct {
@@ -2277,6 +2582,9 @@ type ClientInterface interface {
 
 	ProbeRealityTargets(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHostStats request
+	GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ProbeHost request
 	ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2299,6 +2607,9 @@ type ClientInterface interface {
 
 	// GetLatencyMatrix request
 	GetLatencyMatrix(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListLatencySamples request
+	ListLatencySamples(ctx context.Context, params *ListLatencySamplesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MeasureLatencyWithBody request with any body
 	MeasureLatencyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2510,6 +2821,9 @@ type ClientInterface interface {
 	CreateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateTenant(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUsage request
+	GetUsage(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUsageAnomalies request
 	ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2995,6 +3309,18 @@ func (c *Client) ProbeRealityTargets(ctx context.Context, id ID, body ProbeReali
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHostStatsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProbeHostRequest(c.Server, id)
 	if err != nil {
@@ -3081,6 +3407,18 @@ func (c *Client) RefreshIPData(ctx context.Context, reqEditors ...RequestEditorF
 
 func (c *Client) GetLatencyMatrix(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetLatencyMatrixRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListLatencySamples(ctx context.Context, params *ListLatencySamplesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLatencySamplesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4005,6 +4343,18 @@ func (c *Client) CreateTenantWithBody(ctx context.Context, contentType string, b
 
 func (c *Client) CreateTenant(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateTenantRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetUsage(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUsageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5360,6 +5710,62 @@ func NewProbeRealityTargetsRequestWithBody(server string, id ID, contentType str
 	return req, nil
 }
 
+// NewGetHostStatsRequest generates requests for GetHostStats
+func NewGetHostStatsRequest(server string, id ID, params *GetHostStatsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/stats", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Window != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "window", runtime.ParamLocationQuery, *params.Window); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewProbeHostRequest generates requests for ProbeHost
 func NewProbeHostRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -5563,6 +5969,67 @@ func NewGetLatencyMatrixRequest(server string, params *GetLatencyMatrixParams) (
 
 	if params != nil {
 		queryValues := queryURL.Query()
+
+		if params.FromHostId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from_host_id", runtime.ParamLocationQuery, *params.FromHostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListLatencySamplesRequest generates requests for ListLatencySamples
+func NewListLatencySamplesRequest(server string, params *ListLatencySamplesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/latency-matrix/samples")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to_id", runtime.ParamLocationQuery, params.ToId); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
 
 		if params.FromHostId != nil {
 
@@ -8425,6 +8892,119 @@ func NewCreateTenantRequestWithBody(server string, contentType string, body io.R
 	return req, nil
 }
 
+// NewGetUsageRequest generates requests for GetUsage
+func NewGetUsageRequest(server string, params *GetUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/usage")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Window != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "window", runtime.ParamLocationQuery, *params.Window); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.RouteInstanceId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "route_instance_id", runtime.ParamLocationQuery, *params.RouteInstanceId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.HostId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "host_id", runtime.ParamLocationQuery, *params.HostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.SubscriberId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "subscriber_id", runtime.ParamLocationQuery, *params.SubscriberId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Top != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "top", runtime.ParamLocationQuery, *params.Top); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListUsageAnomaliesRequest generates requests for ListUsageAnomalies
 func NewListUsageAnomaliesRequest(server string, params *ListUsageAnomaliesParams) (*http.Request, error) {
 	var err error
@@ -8626,6 +9206,9 @@ type ClientWithResponsesInterface interface {
 
 	ProbeRealityTargetsWithResponse(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error)
 
+	// GetHostStatsWithResponse request
+	GetHostStatsWithResponse(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*GetHostStatsResponse, error)
+
 	// ProbeHostWithResponse request
 	ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error)
 
@@ -8648,6 +9231,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetLatencyMatrixWithResponse request
 	GetLatencyMatrixWithResponse(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*GetLatencyMatrixResponse, error)
+
+	// ListLatencySamplesWithResponse request
+	ListLatencySamplesWithResponse(ctx context.Context, params *ListLatencySamplesParams, reqEditors ...RequestEditorFn) (*ListLatencySamplesResponse, error)
 
 	// MeasureLatencyWithBodyWithResponse request with any body
 	MeasureLatencyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MeasureLatencyResponse, error)
@@ -8859,6 +9445,9 @@ type ClientWithResponsesInterface interface {
 	CreateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTenantResponse, error)
 
 	CreateTenantWithResponse(ctx context.Context, body CreateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTenantResponse, error)
+
+	// GetUsageWithResponse request
+	GetUsageWithResponse(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*GetUsageResponse, error)
 
 	// ListUsageAnomaliesWithResponse request
 	ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error)
@@ -9558,6 +10147,29 @@ func (r ProbeRealityTargetsResponse) StatusCode() int {
 	return 0
 }
 
+type GetHostStatsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostStats
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHostStatsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHostStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ProbeHostResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -9713,6 +10325,31 @@ func (r GetLatencyMatrixResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetLatencyMatrixResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListLatencySamplesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []LatencySample `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLatencySamplesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLatencySamplesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -11080,6 +11717,29 @@ func (r CreateTenantResponse) StatusCode() int {
 	return 0
 }
 
+type GetUsageResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *UsageSummary
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListUsageAnomaliesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11454,6 +12114,15 @@ func (c *ClientWithResponses) ProbeRealityTargetsWithResponse(ctx context.Contex
 	return ParseProbeRealityTargetsResponse(rsp)
 }
 
+// GetHostStatsWithResponse request returning *GetHostStatsResponse
+func (c *ClientWithResponses) GetHostStatsWithResponse(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*GetHostStatsResponse, error) {
+	rsp, err := c.GetHostStats(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHostStatsResponse(rsp)
+}
+
 // ProbeHostWithResponse request returning *ProbeHostResponse
 func (c *ClientWithResponses) ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error) {
 	rsp, err := c.ProbeHost(ctx, id, reqEditors...)
@@ -11523,6 +12192,15 @@ func (c *ClientWithResponses) GetLatencyMatrixWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetLatencyMatrixResponse(rsp)
+}
+
+// ListLatencySamplesWithResponse request returning *ListLatencySamplesResponse
+func (c *ClientWithResponses) ListLatencySamplesWithResponse(ctx context.Context, params *ListLatencySamplesParams, reqEditors ...RequestEditorFn) (*ListLatencySamplesResponse, error) {
+	rsp, err := c.ListLatencySamples(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLatencySamplesResponse(rsp)
 }
 
 // MeasureLatencyWithBodyWithResponse request with arbitrary body returning *MeasureLatencyResponse
@@ -12196,6 +12874,15 @@ func (c *ClientWithResponses) CreateTenantWithResponse(ctx context.Context, body
 		return nil, err
 	}
 	return ParseCreateTenantResponse(rsp)
+}
+
+// GetUsageWithResponse request returning *GetUsageResponse
+func (c *ClientWithResponses) GetUsageWithResponse(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*GetUsageResponse, error) {
+	rsp, err := c.GetUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUsageResponse(rsp)
 }
 
 // ListUsageAnomaliesWithResponse request returning *ListUsageAnomaliesResponse
@@ -13203,6 +13890,39 @@ func ParseProbeRealityTargetsResponse(rsp *http.Response) (*ProbeRealityTargetsR
 	return response, nil
 }
 
+// ParseGetHostStatsResponse parses an HTTP response from a GetHostStatsWithResponse call
+func ParseGetHostStatsResponse(rsp *http.Response) (*GetHostStatsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHostStatsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostStats
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseProbeHostResponse parses an HTTP response from a ProbeHostWithResponse call
 func ParseProbeHostResponse(rsp *http.Response) (*ProbeHostResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13417,6 +14137,41 @@ func ParseGetLatencyMatrixResponse(rsp *http.Response) (*GetLatencyMatrixRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LatencyMatrix
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLatencySamplesResponse parses an HTTP response from a ListLatencySamplesWithResponse call
+func ParseListLatencySamplesResponse(rsp *http.Response) (*ListLatencySamplesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLatencySamplesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []LatencySample `json:"items"`
+		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -15334,6 +16089,39 @@ func ParseCreateTenantResponse(rsp *http.Response) (*CreateTenantResponse, error
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetUsageResponse parses an HTTP response from a GetUsageWithResponse call
+func ParseGetUsageResponse(rsp *http.Response) (*GetUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UsageSummary
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

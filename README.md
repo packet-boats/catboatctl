@@ -162,7 +162,29 @@ UDP, so let the tenant's Hosts reach each other there.
 catboatctl latency list                         # every pair, last 24 hours
 catboatctl latency list --from vps-a
 catboatctl latency measure vps-a vps-b          # measure one pair now
+catboatctl latency samples socks-jp-02          # every measurement to it, for a chart
 ```
 
 A round trip here is a TCP handshake, not a ping, and a route's time through
 an engine adds the protocols' own handshakes.
+
+### Usage and host stats
+
+Usage is metered once, at each route's entry, per device. Relays and exits
+add nothing to it, so totals add up across routes and hosts without counting
+anything twice. The last 24 hours and 7 days come by hour, and 30 days and
+the billing period by day:
+
+```sh
+catboatctl usage summary --top 5                # the tenant's last 24 hours, top routes and subscribers
+catboatctl usage summary --route vps-a--vps-b--socks-jp-02 --window 7d
+catboatctl usage summary --subscriber alice --window period
+catboatctl hosts stats vps-a                    # CPU, memory, disk and interface speed now
+```
+
+A host's stats are measured on the host itself: its CPU, memory and disk from
+each heartbeat, and every packet on its interfaces, SSH and updates included.
+They are for capacity and are never billed. Recent hours can still grow after
+an entry host was offline: its Agent reports what it carried when it
+reconnects, into the hours it happened, and the summary says it is incomplete
+until then.
