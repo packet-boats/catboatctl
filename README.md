@@ -33,6 +33,28 @@ catboatctl nodes probe socks-c --host vps-a       # probe again from one Host
 catboatctl nodes remove-host socks-c vps-a        # refused while a route reaches socks-c from vps-a
 ```
 
+### Removing a Host, Node or route
+
+```sh
+catboatctl routes remove west-us     # plan, show who loses it, confirm, apply, follow
+catboatctl nodes remove socks-c      # refused while a route leaves through socks-c
+catboatctl hosts remove vps-a        # refused while a route uses vps-a
+```
+
+Each asks first; `--yes` skips the question. Remove the routes on a Host or
+Node before the Host or Node. `routes remove` makes a plan like `routes
+apply` does: each Host on the route is sent its configuration without the
+route, entry first, and the route's devices lose it. A Host whose Agent is
+offline is skipped and drops the route when it reconnects. Removing a Host
+also stops it dialing Nodes, unless it is the only Host that dials one;
+remove that Node first, or let another Host dial it. A connected Agent
+stops the engine, reports its usage and deletes what Catboat put on the Host;
+then run `catboat-agent uninstall` as root on the Host to remove the Agent
+itself. Usage, audit and deployment history stay, and the name is free for a
+new Host, Node or route. Removed Hosts and routes are left out of lists
+unless you ask for them: `hosts list --status decommissioned`, `routes list
+--state retired`.
+
 `catboatctl help` lists every command. Add `-o json` to any command for JSON
 output. The login is saved in `~/.config/catboat/config.json` (or
 `$CATBOAT_CONFIG`); the control plane CA is pinned by fingerprint, with no

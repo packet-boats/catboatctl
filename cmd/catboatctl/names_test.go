@@ -79,7 +79,14 @@ func adminServer(t *testing.T, items map[string][]map[string]any) *[]string {
 		}
 		http.NotFound(w, r)
 	})
+	pinnedServer(t, h)
+	return &patches
+}
 
+// pinnedServer serves h behind a CA that catboatctl pins, with a config
+// file that points at it.
+func pinnedServer(t *testing.T, h http.Handler) {
+	t.Helper()
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test CA"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
@@ -107,7 +114,6 @@ func adminServer(t *testing.T, items map[string][]map[string]any) *[]string {
 		t.Fatal(err)
 	}
 	t.Setenv("CATBOAT_CONFIG", path)
-	return &patches
 }
 
 // stdout runs f and returns what it printed.

@@ -212,7 +212,10 @@ paths:
         - $ref: '#/components/parameters/ListQuery'
         - name: status
           in: query
-          description: 'Only Hosts in one of these states: enrolling, ready, unreachable, draining, decommissioned'
+          description: >-
+            Only Hosts in one of these states: enrolling, ready, unreachable,
+            draining, decommissioned. Without it, every state but decommissioned:
+            removed Hosts are listed only when asked for, by state or by id.
           style: form
           explode: true
           schema:
@@ -249,7 +252,7 @@ paths:
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
                     type: object
-                    description: Matches per status, counted with every filter but status
+                    description: Matches per status, counted with every filter but status, decommissioned included
                     additionalProperties: { type: integer }
         default: { $ref: '#/components/responses/Problem' }
   /v1/hosts/{id}:
@@ -293,6 +296,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}:decommission:
+    post:
+      operationId: decommissionHost
+      summary: Remove a Host from Catboat; its Agent is refused from then on, and its usage and audit history are kept
+      description: >-
+        409 resource_in_use while a route that is not retired uses the Host
+        (as its entry, a relay, its exit, or the Host that dials its exit
+        Node), naming the routes: remove or move them first. 409
+        last_dial_host while the Host is the only one that dials an external
+        Node, naming the Nodes: remove them or let another Host dial them
+        first. Otherwise the Host stops dialing the other Nodes it dialed. A
+        connected Agent is told to stop the engine, report the usage it
+        still holds and delete what Catboat put on the Host, and the request
+        waits up to a minute for it; an Agent that is offline is told when it
+        next connects. The Host is draining while its Agent cleans up, and
+        rollouts to it are refused. 409 host_decommissioned for a Host
+        already removed.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: The Host, removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostRemoval' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/hosts/{id}/capabilities/{property}:
     put:
@@ -441,7 +470,13 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     delete:
       operationId: deleteNode
-      summary: Delete a Node; 409 in-use while a route or draft refers to it
+      summary: Remove an external Node
+      description: >-
+        409 resource_in_use while a route that is not retired leaves through
+        the Node, naming the routes: remove them or move them to another exit
+        first. Drafts do not hold a Node; their next check reports it missing.
+        The Node's dialing Hosts, probe results, latency samples, tags and
+        stored password go with it.
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -851,7 +886,10 @@ paths:
             items: { type: string }
         - name: lifecycle
           in: query
-          description: 'Only routes in one of these lifecycle states: provisioning, active, suspended, retired'
+          description: >-
+            Only routes in one of these lifecycle states: provisioning, active,
+            suspended, retired. Without it, every state but retired: removed
+            routes are listed only when asked for, by state or by id.
           style: form
           explode: true
           schema:
@@ -917,6 +955,30 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RouteInstance' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}:retire:
+    post:
+      operationId: retireRouteInstance
+      summary: Plan removing a route from every Host it uses; applying the plan removes it
+      description: >-
+        Returns a deployment plan of kind retire, applied like any other with
+        POST /v1/deployment-plans/{id}:apply and route_removal in confirm.
+        The entry stops first, then each relay, then the exit Host; each Host
+        keeps its other routes, and their path checks run before the change
+        commits. A Host whose Agent is offline when the plan is made is a
+        skipped step: nothing is sent to it, it loses the route's devices
+        when it reconnects, and its next deployment drops the route. Once
+        the operation succeeds the route is retired: its devices lose it,
+        its name is free for a new route, and its usage history is kept. 409
+        route_retired for a route already removed.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '201':
+          description: Plan for removing the route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeploymentPlan' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/route-instances/{id}/topology:
     get:
@@ -2028,6 +2090,7 @@ components:
         observed_revision: { type: integer, format: int64 }
         engine: { $ref: '#/components/schemas/EngineState' }
         policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it' }
+        decommissioned_at: { type: string, format: date-time, description: When the Host was removed; absent for a Host in use }
         support: { $ref: '#/components/schemas/HostSupport' }
         capabilities:
           type: object
@@ -2136,6 +2199,38 @@ components:
           enum: [supported, best_effort, unsupported]
           description: 'supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.'
         reason: { type: string, description: 'Why the level is not supported, written for people' }
+    HostRemoval:
+      type: object
+      required: [host, agent, dial_hosts_removed]
+      properties:
+        host: { $ref: '#/components/schemas/Host' }
+        agent:
+          type: string
+          enum: [cleaned_up, cleanup_failed, offline, no_answer, upgrade_required]
+          description: >-
+            cleaned_up: the Agent stopped the engine, reported its usage,
+            deleted what Catboat put on the Host and stopped; what is left is
+            the Agent's program and service files, which catboat-agent
+            uninstall removes. cleanup_failed: the Agent stopped the engine but
+            could not delete everything; agent_detail says what is left.
+            offline: the Agent is told when it next connects, and the usage it
+            holds is not counted. no_answer: it was connected but did not
+            confirm; it is refused from now on and cleans up when it
+            reconnects. upgrade_required: this Agent cannot clean up on its
+            own; it is refused from now on, and the engine keeps running until
+            catboat-agent uninstall, or an operator, stops it on the Host.
+        agent_detail: { type: string, description: 'For cleanup_failed: what the Agent could not delete' }
+        dial_hosts_removed:
+          type: array
+          description: External Nodes the Host dialed, which other Hosts still dial
+          items: { $ref: '#/components/schemas/ResourceRef' }
+    ResourceRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        display_name: { type: string }
     NodeCreate:
       type: object
       required: [name, type, endpoint, dial_host_ids]
@@ -2302,6 +2397,14 @@ components:
         revision: { type: integer, format: int64 }
         config_digest: { type: string }
         restart: { type: boolean, description: The engine restarts and drops its connections }
+        skip:
+          type: string
+          enum: [offline]
+          description: >-
+            Only in a plan that removes a route. offline: the Host's Agent was
+            not connected when the plan was made, so nothing is sent to it; it
+            loses the route's devices when it reconnects and drops the route at
+            its next deployment
     ImpactSummary:
       type: object
       required: [hosts, routes, subscribers, devices, fixed_egress_changes, unencrypted_segments, potential_interruption]
@@ -2326,13 +2429,26 @@ components:
         required_confirmations:
           type: array
           description: High-impact changes the apply request must confirm by name
-          items: { type: string, enum: [unencrypted_segment, fixed_egress_change, reality_shared_address] }
+          items: { type: string, enum: [unencrypted_segment, fixed_egress_change, reality_shared_address, route_removal] }
         reality_shared_names:
           type: array
           description: >-
             Other sites a VLESS + REALITY entry's site shares its addresses with, when the route sets
             allowSharedAddress; the apply request must confirm reality_shared_address
           items: { type: string }
+        removal: { $ref: '#/components/schemas/RouteRemovalImpact' }
+    RouteRemovalImpact:
+      type: object
+      description: In a plan that removes a route, who loses it
+      required: [subscribers, devices, devices_without_routes, skipped_hosts]
+      properties:
+        subscribers: { type: integer, description: Subscribers with a device that can use the route now }
+        devices: { type: integer, description: Devices that can use the route now; they lose it }
+        devices_without_routes: { type: integer, description: Of those, the devices that have no other route left }
+        skipped_hosts:
+          type: array
+          description: Hosts whose Agent is offline, which are sent nothing
+          items: { $ref: '#/components/schemas/ResourceRef' }
     RestartImpact:
       type: object
       required: [host_id, host_name]
@@ -2343,10 +2459,14 @@ components:
         open_connections: { type: integer, description: Unknown when the Agent is offline }
     DeploymentPlan:
       type: object
-      required: [id, draft_id, plan_digest, expected_revision, impact, steps, warnings, created_at, expires_at]
+      required: [id, kind, plan_digest, expected_revision, impact, steps, warnings, created_at, expires_at]
       properties:
         id: { type: string, format: uuid }
-        draft_id: { type: string, format: uuid }
+        kind:
+          type: string
+          enum: [publish, retire]
+          description: 'publish: a draft becomes the next revision. retire: the route is removed from its Hosts'
+        draft_id: { type: string, format: uuid, description: The draft a publish plan was made from; absent when a route is removed }
         route_instance_id: { type: string, format: uuid }
         plan_digest: { type: string }
         expected_revision: { type: integer, format: int64 }
@@ -2422,6 +2542,7 @@ components:
         lifecycle_state: { type: string, enum: [provisioning, active, suspended, retired] }
         health_state: { type: string, enum: [healthy, degraded, down, unknown] }
         revision: { type: integer, format: int64 }
+        retired_at: { type: string, format: date-time, description: When the route was removed; absent for a route in use }
         graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
         hosts:
           type: array

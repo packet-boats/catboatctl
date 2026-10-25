@@ -82,7 +82,7 @@ func init() {
 	register("nodes remove-host", "NODE HOST: stop a Host dialing a Node, once no route reaches the Node from it", cmdNodeRemoveHost)
 	register("nodes probe", "NODE [--host HOST] [--wait]: probe again from each dialing Host, or one", cmdNodeProbe)
 	register("nodes override", "NODE PROPERTY [--host HOST] --state declared|false [--value] --reason: override a probe result, for one dialing Host or all", cmdNodeOverride)
-	register("nodes delete", "NODE: delete a Node no route uses", cmdNodeDelete)
+	register("nodes delete", "NODE: nodes remove without asking, kept for scripts", cmdNodeDelete)
 
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
@@ -452,7 +452,7 @@ func supportNote(s *client.HostSupport) string {
 func cmdHostList(ctx context.Context, args []string) error {
 	fs := flags("hosts list")
 	lf := addListFlags(fs, "name (the display name where there is one), status, last_seen_at or created_at")
-	status := fs.String("status", "", "only these states, comma-separated: enrolling, ready, unreachable, draining, decommissioned")
+	status := fs.String("status", "", "only these states, comma-separated: enrolling, ready, unreachable, draining, decommissioned (removed Hosts are listed only when asked for)")
 	stale := fs.Bool("stale", false, "only the Hosts whose policy may be stale")
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -495,6 +495,9 @@ var hostCapOrder = []string{"udp_outbound", "ipv6_egress"}
 
 func printHost(h client.Host) {
 	printHosts([]client.Host{h})
+	if h.DecommissionedAt != nil {
+		fmt.Printf("\nremoved %s; its usage and history are kept\n", h.DecommissionedAt.Local().Format(time.DateTime))
+	}
 	if s := h.Support; s != nil && s.Level != client.Supported {
 		fmt.Printf("\n%s: %s\n", supportNote(s), deref(s.Reason))
 	}
@@ -1132,12 +1135,29 @@ func printPlan(p client.DeploymentPlan) {
 	tw := table()
 	fmt.Fprintln(tw, "  STEP\tHOST\tROLE\tREVISION\tCONFIG\tRESTART")
 	for _, s := range p.Steps {
-		fmt.Fprintf(tw, "  %d\t%s\t%s\t%d\t%s\t%v\n", s.Order, s.HostName, s.Role, s.Revision, s.ConfigDigest[:12], deref(s.Restart))
+		if s.Skip != nil {
+			fmt.Fprintf(tw, "  %d\t%s\t%s\t-\tskipped: the Agent is %s\t-\n", s.Order, s.HostName, s.Role, *s.Skip)
+			continue
+		}
+		fmt.Fprintf(tw, "  %d\t%s\t%s\t%d\t%s\t%v\n", s.Order, s.HostName, s.Role, s.Revision, s.ConfigDigest[:min(12, len(s.ConfigDigest))], deref(s.Restart))
 	}
 	tw.Flush()
 	im := p.Impact
-	if im.RouteRevisionTo != nil {
+	if p.Kind == client.Retire {
+		fmt.Printf("removes the route at revision %d from its Hosts; its usage and history are kept\n", deref(im.RouteRevisionFrom))
+	} else if im.RouteRevisionTo != nil {
 		fmt.Printf("revision %d -> %d\n", deref(im.RouteRevisionFrom), *im.RouteRevisionTo)
+	}
+	if rm := im.Removal; rm != nil {
+		fmt.Printf("loses the route: %s of %s", plural(rm.Devices, "device"), plural(rm.Subscribers, "subscriber"))
+		if rm.DevicesWithoutRoutes > 0 {
+			fmt.Printf("; %d of them have no other route", rm.DevicesWithoutRoutes)
+		}
+		fmt.Println()
+		for _, h := range rm.SkippedHosts {
+			fmt.Printf("  %s is offline and is sent nothing: it loses the route's devices when it reconnects, and the route at its next deployment\n",
+				labelled(h.DisplayName, h.Name))
+		}
 	}
 	if im.EgressTo != nil {
 		if im.FixedEgressChanges {
@@ -1330,7 +1350,7 @@ func cmdRouteList(ctx context.Context, args []string) error {
 	uses := fs.String("uses", "", "only the routes whose path includes this Host or Node (name or ID)")
 	lf := addListFlags(fs, "name (the display name where there is one), health, revision or created_at")
 	health := fs.String("health", "", "only these health states, comma-separated: healthy, degraded, down, unknown")
-	state := fs.String("state", "", "only these states, comma-separated: provisioning, active, suspended, retired")
+	state := fs.String("state", "", "only these states, comma-separated: provisioning, active, suspended, retired (removed routes are listed only when asked for)")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -1447,6 +1467,9 @@ func cmdRouteGet(ctx context.Context, args []string) error {
 		return orJSON(r, err)
 	}
 	fmt.Printf("%s  %s  revision %d  egress %s\n  id %s\n  path %s\n", labelled(r.DisplayName, r.Name), r.LifecycleState, r.Revision, deref(r.EgressAddress), r.Id, pathText(r.Path))
+	if r.RetiredAt != nil {
+		fmt.Printf("  removed %s; its usage and history are kept\n", r.RetiredAt.Local().Format(time.DateTime))
+	}
 	if r.Hosts != nil {
 		tw := table()
 		fmt.Fprintln(tw, "  HOST\tROLE\tREVISION\tIN SYNC")

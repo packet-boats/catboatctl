@@ -61,6 +61,12 @@ const (
 	CredentialStatusSuspended CredentialStatus = "suspended"
 )
 
+// Defines values for DeploymentPlanKind.
+const (
+	Publish DeploymentPlanKind = "publish"
+	Retire  DeploymentPlanKind = "retire"
+)
+
 // Defines values for DeviceLoginRequestState.
 const (
 	DeviceLoginRequestStateApproved DeviceLoginRequestState = "approved"
@@ -109,6 +115,15 @@ const (
 	HostStatusUnreachable    HostStatus = "unreachable"
 )
 
+// Defines values for HostRemovalAgent.
+const (
+	HostRemovalAgentCleanedUp       HostRemovalAgent = "cleaned_up"
+	HostRemovalAgentCleanupFailed   HostRemovalAgent = "cleanup_failed"
+	HostRemovalAgentNoAnswer        HostRemovalAgent = "no_answer"
+	HostRemovalAgentOffline         HostRemovalAgent = "offline"
+	HostRemovalAgentUpgradeRequired HostRemovalAgent = "upgrade_required"
+)
+
 // Defines values for HostStatsWindow.
 const (
 	HostStatsWindowN24h HostStatsWindow = "24h"
@@ -126,6 +141,7 @@ const (
 const (
 	FixedEgressChange    ImpactSummaryRequiredConfirmations = "fixed_egress_change"
 	RealitySharedAddress ImpactSummaryRequiredConfirmations = "reality_shared_address"
+	RouteRemoval         ImpactSummaryRequiredConfirmations = "route_removal"
 	UnencryptedSegment   ImpactSummaryRequiredConfirmations = "unencrypted_segment"
 )
 
@@ -212,6 +228,11 @@ const (
 	PlanStepRoleEgress  PlanStepRole = "egress"
 	PlanStepRoleIngress PlanStepRole = "ingress"
 	PlanStepRoleRelay   PlanStepRole = "relay"
+)
+
+// Defines values for PlanStepSkip.
+const (
+	PlanStepSkipOffline PlanStepSkip = "offline"
 )
 
 // Defines values for QuotaPeriod.
@@ -612,18 +633,26 @@ type DNSCredentialRef struct {
 
 // DeploymentPlan defines model for DeploymentPlan.
 type DeploymentPlan struct {
-	CreatedAt        time.Time           `json:"created_at"`
-	DraftId          openapi_types.UUID  `json:"draft_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DraftId The draft a publish plan was made from; absent when a route is removed
+	DraftId          *openapi_types.UUID `json:"draft_id,omitempty"`
 	ExpectedRevision int64               `json:"expected_revision"`
 	ExpiresAt        time.Time           `json:"expires_at"`
 	Id               openapi_types.UUID  `json:"id"`
 	Impact           ImpactSummary       `json:"impact"`
-	OperationId      *openapi_types.UUID `json:"operation_id,omitempty"`
-	PlanDigest       string              `json:"plan_digest"`
-	RouteInstanceId  *openapi_types.UUID `json:"route_instance_id,omitempty"`
-	Steps            []PlanStep          `json:"steps"`
-	Warnings         []ValidationIssue   `json:"warnings"`
+
+	// Kind publish: a draft becomes the next revision. retire: the route is removed from its Hosts
+	Kind            DeploymentPlanKind  `json:"kind"`
+	OperationId     *openapi_types.UUID `json:"operation_id,omitempty"`
+	PlanDigest      string              `json:"plan_digest"`
+	RouteInstanceId *openapi_types.UUID `json:"route_instance_id,omitempty"`
+	Steps           []PlanStep          `json:"steps"`
+	Warnings        []ValidationIssue   `json:"warnings"`
 }
+
+// DeploymentPlanKind publish: a draft becomes the next revision. retire: the route is removed from its Hosts
+type DeploymentPlanKind string
 
 // DeviceLogin defines model for DeviceLogin.
 type DeviceLogin struct {
@@ -791,9 +820,12 @@ type Host struct {
 	AgentVersion *string `json:"agent_version,omitempty"`
 
 	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them). The Agent probes them when it connects and on request; unknown counts as unsupported.
-	Capabilities    *map[string]Capability `json:"capabilities,omitempty"`
-	DesiredRevision int64                  `json:"desired_revision"`
-	DetectedAddress *string                `json:"detected_address,omitempty"`
+	Capabilities *map[string]Capability `json:"capabilities,omitempty"`
+
+	// DecommissionedAt When the Host was removed; absent for a Host in use
+	DecommissionedAt *time.Time `json:"decommissioned_at,omitempty"`
+	DesiredRevision  int64      `json:"desired_revision"`
+	DetectedAddress  *string    `json:"detected_address,omitempty"`
 
 	// DisplayName Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set
 	DisplayName *string                 `json:"display_name,omitempty"`
@@ -826,6 +858,22 @@ type Host struct {
 
 // HostStatus defines model for Host.Status.
 type HostStatus string
+
+// HostRemoval defines model for HostRemoval.
+type HostRemoval struct {
+	// Agent cleaned_up: the Agent stopped the engine, reported its usage, deleted what Catboat put on the Host and stopped; what is left is the Agent's program and service files, which catboat-agent uninstall removes. cleanup_failed: the Agent stopped the engine but could not delete everything; agent_detail says what is left. offline: the Agent is told when it next connects, and the usage it holds is not counted. no_answer: it was connected but did not confirm; it is refused from now on and cleans up when it reconnects. upgrade_required: this Agent cannot clean up on its own; it is refused from now on, and the engine keeps running until catboat-agent uninstall, or an operator, stops it on the Host.
+	Agent HostRemovalAgent `json:"agent"`
+
+	// AgentDetail For cleanup_failed: what the Agent could not delete
+	AgentDetail *string `json:"agent_detail,omitempty"`
+
+	// DialHostsRemoved External Nodes the Host dialed, which other Hosts still dial
+	DialHostsRemoved []ResourceRef `json:"dial_hosts_removed"`
+	Host             Host          `json:"host"`
+}
+
+// HostRemovalAgent cleaned_up: the Agent stopped the engine, reported its usage, deleted what Catboat put on the Host and stopped; what is left is the Agent's program and service files, which catboat-agent uninstall removes. cleanup_failed: the Agent stopped the engine but could not delete everything; agent_detail says what is left. offline: the Agent is told when it next connects, and the usage it holds is not counted. no_answer: it was connected but did not confirm; it is refused from now on and cleans up when it reconnects. upgrade_required: this Agent cannot clean up on its own; it is refused from now on, and the engine keeps running until catboat-agent uninstall, or an operator, stops it on the Host.
+type HostRemovalAgent string
 
 // HostState defines model for HostState.
 type HostState struct {
@@ -1065,6 +1113,9 @@ type ImpactSummary struct {
 
 	// RealitySharedNames Other sites a VLESS + REALITY entry's site shares its addresses with, when the route sets allowSharedAddress; the apply request must confirm reality_shared_address
 	RealitySharedNames *[]string `json:"reality_shared_names,omitempty"`
+
+	// Removal In a plan that removes a route, who loses it
+	Removal *RouteRemovalImpact `json:"removal,omitempty"`
 
 	// RequiredConfirmations High-impact changes the apply request must confirm by name
 	RequiredConfirmations *[]ImpactSummaryRequiredConfirmations `json:"required_confirmations,omitempty"`
@@ -1422,10 +1473,16 @@ type PlanStep struct {
 	Restart  *bool        `json:"restart,omitempty"`
 	Revision int64        `json:"revision"`
 	Role     PlanStepRole `json:"role"`
+
+	// Skip Only in a plan that removes a route. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
+	Skip *PlanStepSkip `json:"skip,omitempty"`
 }
 
 // PlanStepRole defines model for PlanStep.Role.
 type PlanStepRole string
+
+// PlanStepSkip Only in a plan that removes a route. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
+type PlanStepSkip string
 
 // Problem defines model for Problem.
 type Problem struct {
@@ -1570,6 +1627,13 @@ type RecentUsage struct {
 	UplinkBytes   int64 `json:"uplink_bytes"`
 }
 
+// ResourceRef defines model for ResourceRef.
+type ResourceRef struct {
+	DisplayName *string            `json:"display_name,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+}
+
 // RestartImpact defines model for RestartImpact.
 type RestartImpact struct {
 	HostDisplayName *string            `json:"host_display_name,omitempty"`
@@ -1618,8 +1682,11 @@ type RouteInstance struct {
 	Name string `json:"name"`
 
 	// Path The live path in order, entry first, without the addresses each hop dials. A route that leaves from its entry has one hop, the entry, which is also the exit. Any number of relays may sit between the entry and the exit.
-	Path     *[]TopologyHop `json:"path,omitempty"`
-	Revision int64          `json:"revision"`
+	Path *[]TopologyHop `json:"path,omitempty"`
+
+	// RetiredAt When the route was removed; absent for a route in use
+	RetiredAt *time.Time `json:"retired_at,omitempty"`
+	Revision  int64      `json:"revision"`
 
 	// SubscriberCount Subscribers with a device that can use the route now
 	SubscriberCount *int   `json:"subscriber_count,omitempty"`
@@ -1639,6 +1706,21 @@ type RouteInstanceLifecycleState string
 type RouteInstanceUpdate struct {
 	// DisplayName Readable name; empty clears it
 	DisplayName string `json:"display_name"`
+}
+
+// RouteRemovalImpact In a plan that removes a route, who loses it
+type RouteRemovalImpact struct {
+	// Devices Devices that can use the route now; they lose it
+	Devices int `json:"devices"`
+
+	// DevicesWithoutRoutes Of those
+	DevicesWithoutRoutes int `json:"devices_without_routes"`
+
+	// SkippedHosts Hosts whose Agent is offline, which are sent nothing
+	SkippedHosts []ResourceRef `json:"skipped_hosts"`
+
+	// Subscribers Subscribers with a device that can use the route now
+	Subscribers int `json:"subscribers"`
 }
 
 // RouteTemplate Platform IR, not engine configuration
@@ -2045,7 +2127,7 @@ type ListHostsParams struct {
 	// Q Search text; each list says which fields it matches. % and _ are plain characters.
 	Q *ListQuery `form:"q,omitempty" json:"q,omitempty"`
 
-	// Status Only Hosts in one of these states: enrolling, ready, unreachable, draining, decommissioned
+	// Status Only Hosts in one of these states: enrolling, ready, unreachable, draining, decommissioned. Without it, every state but decommissioned: removed Hosts are listed only when asked for, by state or by id.
 	Status *[]string `form:"status,omitempty" json:"status,omitempty"`
 
 	// Stale true for only the Hosts whose policy_stale is true, false for only the others
@@ -2185,7 +2267,7 @@ type ListRouteInstancesParams struct {
 	// Health Only routes in one of these health states: healthy, degraded, down, unknown
 	Health *[]string `form:"health,omitempty" json:"health,omitempty"`
 
-	// Lifecycle Only routes in one of these lifecycle states: provisioning, active, suspended, retired
+	// Lifecycle Only routes in one of these lifecycle states: provisioning, active, suspended, retired. Without it, every state but retired: removed routes are listed only when asked for, by state or by id.
 	Lifecycle *[]string `form:"lifecycle,omitempty" json:"lifecycle,omitempty"`
 
 	// Id Only these IDs, for looking up several at once
@@ -2585,6 +2667,9 @@ type ClientInterface interface {
 	// GetHostStats request
 	GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DecommissionHost request
+	DecommissionHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ProbeHost request
 	ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2744,6 +2829,9 @@ type ClientInterface interface {
 
 	// GetRouteTopology request
 	GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RetireRouteInstance request
+	RetireRouteInstance(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSubscribers request
 	ListSubscribers(ctx context.Context, params *ListSubscribersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3311,6 +3399,18 @@ func (c *Client) ProbeRealityTargets(ctx context.Context, id ID, body ProbeReali
 
 func (c *Client) GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHostStatsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DecommissionHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecommissionHostRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -4007,6 +4107,18 @@ func (c *Client) UpdateRouteInstance(ctx context.Context, id ID, body UpdateRout
 
 func (c *Client) GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRouteTopologyRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RetireRouteInstance(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRetireRouteInstanceRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -5759,6 +5871,40 @@ func NewGetHostStatsRequest(server string, id ID, params *GetHostStatsParams) (*
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDecommissionHostRequest generates requests for DecommissionHost
+func NewDecommissionHostRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s:decommission", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -7852,6 +7998,40 @@ func NewGetRouteTopologyRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewRetireRouteInstanceRequest generates requests for RetireRouteInstance
+func NewRetireRouteInstanceRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s:retire", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListSubscribersRequest generates requests for ListSubscribers
 func NewListSubscribersRequest(server string, params *ListSubscribersParams) (*http.Request, error) {
 	var err error
@@ -9209,6 +9389,9 @@ type ClientWithResponsesInterface interface {
 	// GetHostStatsWithResponse request
 	GetHostStatsWithResponse(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*GetHostStatsResponse, error)
 
+	// DecommissionHostWithResponse request
+	DecommissionHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DecommissionHostResponse, error)
+
 	// ProbeHostWithResponse request
 	ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error)
 
@@ -9368,6 +9551,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetRouteTopologyWithResponse request
 	GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error)
+
+	// RetireRouteInstanceWithResponse request
+	RetireRouteInstanceWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RetireRouteInstanceResponse, error)
 
 	// ListSubscribersWithResponse request
 	ListSubscribersWithResponse(ctx context.Context, params *ListSubscribersParams, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error)
@@ -9882,7 +10068,7 @@ type ListHostsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *struct {
-		// Counts Matches per status, counted with every filter but status
+		// Counts Matches per status, counted with every filter but status, decommissioned included
 		Counts *map[string]int `json:"counts,omitempty"`
 		Items  []Host          `json:"items"`
 
@@ -10164,6 +10350,29 @@ func (r GetHostStatsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetHostStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DecommissionHostResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostRemoval
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DecommissionHostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DecommissionHostResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -11217,6 +11426,29 @@ func (r GetRouteTopologyResponse) StatusCode() int {
 	return 0
 }
 
+type RetireRouteInstanceResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *DeploymentPlan
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RetireRouteInstanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RetireRouteInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListSubscribersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12123,6 +12355,15 @@ func (c *ClientWithResponses) GetHostStatsWithResponse(ctx context.Context, id I
 	return ParseGetHostStatsResponse(rsp)
 }
 
+// DecommissionHostWithResponse request returning *DecommissionHostResponse
+func (c *ClientWithResponses) DecommissionHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DecommissionHostResponse, error) {
+	rsp, err := c.DecommissionHost(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecommissionHostResponse(rsp)
+}
+
 // ProbeHostWithResponse request returning *ProbeHostResponse
 func (c *ClientWithResponses) ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error) {
 	rsp, err := c.ProbeHost(ctx, id, reqEditors...)
@@ -12629,6 +12870,15 @@ func (c *ClientWithResponses) GetRouteTopologyWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetRouteTopologyResponse(rsp)
+}
+
+// RetireRouteInstanceWithResponse request returning *RetireRouteInstanceResponse
+func (c *ClientWithResponses) RetireRouteInstanceWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RetireRouteInstanceResponse, error) {
+	rsp, err := c.RetireRouteInstance(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRetireRouteInstanceResponse(rsp)
 }
 
 // ListSubscribersWithResponse request returning *ListSubscribersResponse
@@ -13533,7 +13783,7 @@ func ParseListHostsResponse(rsp *http.Response) (*ListHostsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// Counts Matches per status, counted with every filter but status
+			// Counts Matches per status, counted with every filter but status, decommissioned included
 			Counts *map[string]int `json:"counts,omitempty"`
 			Items  []Host          `json:"items"`
 
@@ -13906,6 +14156,39 @@ func ParseGetHostStatsResponse(rsp *http.Response) (*GetHostStatsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest HostStats
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDecommissionHostResponse parses an HTTP response from a DecommissionHostWithResponse call
+func ParseDecommissionHostResponse(rsp *http.Response) (*DecommissionHostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DecommissionHostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostRemoval
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -15391,6 +15674,39 @@ func ParseGetRouteTopologyResponse(rsp *http.Response) (*GetRouteTopologyRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRetireRouteInstanceResponse parses an HTTP response from a RetireRouteInstanceWithResponse call
+func ParseRetireRouteInstanceResponse(rsp *http.Response) (*RetireRouteInstanceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RetireRouteInstanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeploymentPlan
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
