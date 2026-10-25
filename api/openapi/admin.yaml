@@ -1437,8 +1437,103 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/IPData' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/dns-credentials:
+    get:
+      operationId: listDNSCredentials
+      summary: The tenant's DNS credentials for DNS-01 challenges. The stored values are never returned, only their field names.
+      responses:
+        '200':
+          description: DNS credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DNSCredential' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createDNSCredential
+      summary: >-
+        Add a DNS credential (tenant owners). The control plane uses it to
+        write and remove _acme-challenge TXT records in its zones, and for
+        nothing else; it is never sent to a Host. The values are sealed and
+        can't be read back.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSCredentialCreate' }
+      responses:
+        '201':
+          description: DNS credential added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSCredential' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/dns-credentials/{id}:
+    delete:
+      operationId: deleteDNSCredential
+      summary: Remove a DNS credential (tenant owners); 409 resource_in_use while a certificate uses it
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/console-certificate:
+    get:
+      operationId: getConsoleCertificate
+      summary: The certificate Catboat Console and the Admin API serve for names other than the installation's (platform admins)
+      responses:
+        '200':
+          description: Console certificate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleCertificate' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateConsoleCertificate
+      summary: >-
+        Get the console a certificate from an ACME CA, or go back to the
+        installation certificate (platform admins). ACME needs
+        acknowledge_public_hostname and agree_to_terms, else 422
+        confirmation_required and no order is placed: the names go into the
+        public Certificate Transparency logs. The control plane answers
+        DNS-01 challenges itself, so the console can stay on 127.0.0.1. 409
+        console_certificate_files while admin_tls_cert is set in catboat.json;
+        409 acme_duplicate_limit when the CA would refuse another certificate
+        for the same names this week.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsoleCertificateUpdate' }
+      responses:
+        '200':
+          description: Back to the installation certificate, or nothing changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleCertificate' }
+        '202':
+          description: Issuing; the result shows in GET /v1/console-certificate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleCertificate' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/console-certificate:renew:
+    post:
+      operationId: renewConsoleCertificate
+      summary: Renew the console's ACME certificate now, or retry after a failure (platform admins); 409 console_certificate_source without one
+      responses:
+        '202':
+          description: Renewing; the result shows in GET /v1/console-certificate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleCertificate' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
-  securcomponents:
   securitySchemes:
     bearerAuth:
       type: http
@@ -2536,3 +2631,115 @@ components:
           type: string
           writeOnly: true
           description: 'The IPinfo token, or the MaxMind "account_id:license_key". Leave out to keep the stored one; "" removes it. Never returned.'
+    DNSCredential:
+      type: object
+      required: [id, name, provider, zones, fields, certificates, created_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        provider: { type: string, description: 'cloudflare, alidns, tencentcloud, acme-dns or rfc2136' }
+        zones:
+          type: array
+          description: The zones whose _acme-challenge records it may write
+          items: { type: string }
+        fields:
+          type: array
+          description: The names of the values stored, such as api_token; the values themselves are never returned
+          items: { type: string }
+        certificates: { type: integer, description: 'Certificates that use it; it can be removed only at 0' }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+    DNSCredentialCreate:
+      type: object
+      required: [name, provider, zones, credentials]
+      properties:
+        name: { type: string, maxLength: 64 }
+        provider: { type: string, description: 'cloudflare, alidns, tencentcloud, acme-dns or rfc2136' }
+        zones:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: The zones it may write _acme-challenge records in, such as example.com; a certificate's names must each be in one
+          items: { type: string }
+        credentials:
+          type: object
+          writeOnly: true
+          additionalProperties: { type: string }
+          description: >-
+            The provider's values. cloudflare: api_token (Zone DNS Edit for the
+            zones), optional zone_token (Zone Read). alidns: access_key_id,
+            access_key_secret, optional region_id. tencentcloud: secret_id,
+            secret_key, optional region. acme-dns: server_url, username,
+            password, subdomain (from its /register). rfc2136: nameserver
+            (host:port), tsig_key, tsig_secret, optional tsig_algorithm
+            (default hmac-sha256). Never returned.
+    DNSCredentialRef:
+      type: object
+      required: [id, name, provider]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        provider: { type: string }
+    ConsoleCertificate:
+      type: object
+      required: [source, installation_names]
+      properties:
+        source:
+          type: string
+          description: >-
+            installation: the installation certificate only, which browsers
+            don't trust; files: admin_tls_cert and admin_tls_key from
+            catboat.json, read again when they change; acme: from an ACME CA,
+            renewed by the control plane
+        installation_names:
+          type: array
+          description: Names that always get the installation certificate, which catboatctl and Agents pin
+          items: { type: string }
+        dns_names:
+          type: array
+          items: { type: string }
+        state:
+          type: string
+          description: 'acme: issuing, active, failed, renewing, renew_failed or expired. The certificate in use keeps being served while renewing.'
+        dns_credential: { $ref: '#/components/schemas/DNSCredentialRef' }
+        directory_url: { type: string }
+        terms_of_service: { type: string, description: "The CA's subscriber agreement, once an account is registered" }
+        public_hostname_acknowledged_by: { type: string }
+        public_hostname_acknowledged_at: { type: string, format: date-time }
+        serial: { type: string }
+        issuer: { type: string }
+        not_before: { type: string, format: date-time }
+        not_after: { type: string, format: date-time }
+        renew_after: { type: string, format: date-time, description: "From the CA's renewal information (ARI) when it offers it, else two thirds into the lifetime" }
+        next_attempt_at: { type: string, format: date-time, description: 'When a failed issuance or renewal is tried again' }
+        failures: { type: integer, description: 'Attempts that failed in a row' }
+        last_error: { type: string }
+        files: { $ref: '#/components/schemas/ConsoleCertificateFiles' }
+    ConsoleCertificateFiles:
+      type: object
+      required: [cert_path, key_path]
+      properties:
+        cert_path: { type: string }
+        key_path: { type: string }
+        loaded_at: { type: string, format: date-time }
+        error: { type: string, description: 'Why the files last failed to load since they changed; the previous pair stays in use' }
+    ConsoleCertificateUpdate:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, description: 'acme, or installation to stop using the ACME certificate' }
+        dns_names:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: 'acme: names such as console.example.com; at most one wildcard. Not the installation names.'
+          items: { type: string }
+        dns_credential_id: { type: string, format: uuid, description: 'acme: the DNS credential for DNS-01; its zones must hold every name' }
+        directory_url: { type: string, description: "acme: the CA's ACME directory (default Let's Encrypt)" }
+        acknowledge_public_hostname:
+          type: boolean
+          description: >-
+            acme: required true. Once issued, the names are in the public
+            Certificate Transparency logs for anyone to find, and scanners
+            usually start probing them soon; the records can't be removed.
+        agree_to_terms: { type: boolean, description: "acme: required true: you agree to the CA's subscriber agreement" }

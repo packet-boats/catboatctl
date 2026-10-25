@@ -424,6 +424,73 @@ type ClientConfig struct {
 // ClientConfigFormat defines model for ClientConfig.Format.
 type ClientConfigFormat string
 
+// ConsoleCertificate defines model for ConsoleCertificate.
+type ConsoleCertificate struct {
+	DirectoryUrl  *string           `json:"directory_url,omitempty"`
+	DnsCredential *DNSCredentialRef `json:"dns_credential,omitempty"`
+	DnsNames      *[]string         `json:"dns_names,omitempty"`
+
+	// Failures Attempts that failed in a row
+	Failures *int                     `json:"failures,omitempty"`
+	Files    *ConsoleCertificateFiles `json:"files,omitempty"`
+
+	// InstallationNames Names that always get the installation certificate, which catboatctl and Agents pin
+	InstallationNames []string `json:"installation_names"`
+	Issuer            *string  `json:"issuer,omitempty"`
+	LastError         *string  `json:"last_error,omitempty"`
+
+	// NextAttemptAt When a failed issuance or renewal is tried again
+	NextAttemptAt                *time.Time `json:"next_attempt_at,omitempty"`
+	NotAfter                     *time.Time `json:"not_after,omitempty"`
+	NotBefore                    *time.Time `json:"not_before,omitempty"`
+	PublicHostnameAcknowledgedAt *time.Time `json:"public_hostname_acknowledged_at,omitempty"`
+	PublicHostnameAcknowledgedBy *string    `json:"public_hostname_acknowledged_by,omitempty"`
+
+	// RenewAfter From the CA's renewal information (ARI) when it offers it, else two thirds into the lifetime
+	RenewAfter *time.Time `json:"renew_after,omitempty"`
+	Serial     *string    `json:"serial,omitempty"`
+
+	// Source installation: the installation certificate only, which browsers don't trust; files: admin_tls_cert and admin_tls_key from catboat.json, read again when they change; acme: from an ACME CA, renewed by the control plane
+	Source string `json:"source"`
+
+	// State acme: issuing, active, failed, renewing, renew_failed or expired. The certificate in use keeps being served while renewing.
+	State *string `json:"state,omitempty"`
+
+	// TermsOfService The CA's subscriber agreement, once an account is registered
+	TermsOfService *string `json:"terms_of_service,omitempty"`
+}
+
+// ConsoleCertificateFiles defines model for ConsoleCertificateFiles.
+type ConsoleCertificateFiles struct {
+	CertPath string `json:"cert_path"`
+
+	// Error Why the files last failed to load since they changed; the previous pair stays in use
+	Error    *string    `json:"error,omitempty"`
+	KeyPath  string     `json:"key_path"`
+	LoadedAt *time.Time `json:"loaded_at,omitempty"`
+}
+
+// ConsoleCertificateUpdate defines model for ConsoleCertificateUpdate.
+type ConsoleCertificateUpdate struct {
+	// AcknowledgePublicHostname acme: required true. Once issued, the names are in the public Certificate Transparency logs for anyone to find, and scanners usually start probing them soon; the records can't be removed.
+	AcknowledgePublicHostname *bool `json:"acknowledge_public_hostname,omitempty"`
+
+	// AgreeToTerms acme: required true: you agree to the CA's subscriber agreement
+	AgreeToTerms *bool `json:"agree_to_terms,omitempty"`
+
+	// DirectoryUrl acme: the CA's ACME directory (default Let's Encrypt)
+	DirectoryUrl *string `json:"directory_url,omitempty"`
+
+	// DnsCredentialId acme: the DNS credential for DNS-01; its zones must hold every name
+	DnsCredentialId *openapi_types.UUID `json:"dns_credential_id,omitempty"`
+
+	// DnsNames acme: names such as console.example.com; at most one wildcard. Not the installation names.
+	DnsNames *[]string `json:"dns_names,omitempty"`
+
+	// Source acme, or installation to stop using the ACME certificate
+	Source string `json:"source"`
+}
+
 // Credential defines model for Credential.
 type Credential struct {
 	CreatedAt time.Time          `json:"created_at"`
@@ -442,6 +509,45 @@ type CredentialCreate struct {
 	// ExpiresAt The device stops working at this time; Agents enforce it offline too
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	Name      string     `json:"name"`
+}
+
+// DNSCredential defines model for DNSCredential.
+type DNSCredential struct {
+	// Certificates Certificates that use it; it can be removed only at 0
+	Certificates int       `json:"certificates"`
+	CreatedAt    time.Time `json:"created_at"`
+	CreatedBy    string    `json:"created_by"`
+
+	// Fields The names of the values stored, such as api_token; the values themselves are never returned
+	Fields []string           `json:"fields"`
+	Id     openapi_types.UUID `json:"id"`
+	Name   string             `json:"name"`
+
+	// Provider cloudflare, alidns, tencentcloud, acme-dns or rfc2136
+	Provider string `json:"provider"`
+
+	// Zones The zones whose _acme-challenge records it may write
+	Zones []string `json:"zones"`
+}
+
+// DNSCredentialCreate defines model for DNSCredentialCreate.
+type DNSCredentialCreate struct {
+	// Credentials The provider's values. cloudflare: api_token (Zone DNS Edit for the zones), optional zone_token (Zone Read). alidns: access_key_id, access_key_secret, optional region_id. tencentcloud: secret_id, secret_key, optional region. acme-dns: server_url, username, password, subdomain (from its /register). rfc2136: nameserver (host:port), tsig_key, tsig_secret, optional tsig_algorithm (default hmac-sha256). Never returned.
+	Credentials *map[string]string `json:"credentials,omitempty"`
+	Name        string             `json:"name"`
+
+	// Provider cloudflare, alidns, tencentcloud, acme-dns or rfc2136
+	Provider string `json:"provider"`
+
+	// Zones The zones it may write _acme-challenge records in, such as example.com; a certificate's names must each be in one
+	Zones []string `json:"zones"`
+}
+
+// DNSCredentialRef defines model for DNSCredentialRef.
+type DNSCredentialRef struct {
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	Provider string             `json:"provider"`
 }
 
 // DeploymentPlan defines model for DeploymentPlan.
@@ -1698,6 +1804,9 @@ type ListUsageAnomaliesParams struct {
 // CreateCliSessionJSONRequestBody defines body for CreateCliSession for application/json ContentType.
 type CreateCliSessionJSONRequestBody = LoginRequest
 
+// UpdateConsoleCertificateJSONRequestBody defines body for UpdateConsoleCertificate for application/json ContentType.
+type UpdateConsoleCertificateJSONRequestBody = ConsoleCertificateUpdate
+
 // ApplyDeploymentPlanJSONRequestBody defines body for ApplyDeploymentPlan for application/json ContentType.
 type ApplyDeploymentPlanJSONRequestBody = ApplyRequest
 
@@ -1706,6 +1815,9 @@ type StartDeviceLoginJSONRequestBody = DeviceLoginStart
 
 // RedeemDeviceLoginJSONRequestBody defines body for RedeemDeviceLogin for application/json ContentType.
 type RedeemDeviceLoginJSONRequestBody = DeviceLoginRedeem
+
+// CreateDNSCredentialJSONRequestBody defines body for CreateDNSCredential for application/json ContentType.
+type CreateDNSCredentialJSONRequestBody = DNSCredentialCreate
 
 // CreateEnrollmentTokenJSONRequestBody defines body for CreateEnrollmentToken for application/json ContentType.
 type CreateEnrollmentTokenJSONRequestBody = EnrollmentTokenCreate
@@ -1863,6 +1975,17 @@ type ClientInterface interface {
 	// RevokeCliSession request
 	RevokeCliSession(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetConsoleCertificate request
+	GetConsoleCertificate(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateConsoleCertificateWithBody request with any body
+	UpdateConsoleCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateConsoleCertificate(ctx context.Context, body UpdateConsoleCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewConsoleCertificate request
+	RenewConsoleCertificate(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetDeploymentPlan request
 	GetDeploymentPlan(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1889,6 +2012,17 @@ type ClientInterface interface {
 	RedeemDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	RedeemDeviceLogin(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListDNSCredentials request
+	ListDNSCredentials(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDNSCredentialWithBody request with any body
+	CreateDNSCredentialWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateDNSCredential(ctx context.Context, body CreateDNSCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteDNSCredential request
+	DeleteDNSCredential(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHosts request
 	ListHosts(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2214,6 +2348,54 @@ func (c *Client) RevokeCliSession(ctx context.Context, id ID, reqEditors ...Requ
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetConsoleCertificate(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConsoleCertificateRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateConsoleCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateConsoleCertificateRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateConsoleCertificate(ctx context.Context, body UpdateConsoleCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateConsoleCertificateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenewConsoleCertificate(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewConsoleCertificateRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetDeploymentPlan(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDeploymentPlanRequest(c.Server, id)
 	if err != nil {
@@ -2324,6 +2506,54 @@ func (c *Client) RedeemDeviceLoginWithBody(ctx context.Context, contentType stri
 
 func (c *Client) RedeemDeviceLogin(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRedeemDeviceLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListDNSCredentials(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDNSCredentialsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateDNSCredentialWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDNSCredentialRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateDNSCredential(ctx context.Context, body CreateDNSCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDNSCredentialRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteDNSCredential(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteDNSCredentialRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3657,6 +3887,100 @@ func NewRevokeCliSessionRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetConsoleCertificateRequest generates requests for GetConsoleCertificate
+func NewGetConsoleCertificateRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/console-certificate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateConsoleCertificateRequest calls the generic UpdateConsoleCertificate builder with application/json body
+func NewUpdateConsoleCertificateRequest(server string, body UpdateConsoleCertificateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateConsoleCertificateRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateConsoleCertificateRequestWithBody generates requests for UpdateConsoleCertificate with any type of body
+func NewUpdateConsoleCertificateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/console-certificate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRenewConsoleCertificateRequest generates requests for RenewConsoleCertificate
+func NewRenewConsoleCertificateRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/console-certificate:renew")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetDeploymentPlanRequest generates requests for GetDeploymentPlan
 func NewGetDeploymentPlanRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -3931,6 +4255,107 @@ func NewRedeemDeviceLoginRequestWithBody(server string, contentType string, body
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListDNSCredentialsRequest generates requests for ListDNSCredentials
+func NewListDNSCredentialsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/dns-credentials")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateDNSCredentialRequest calls the generic CreateDNSCredential builder with application/json body
+func NewCreateDNSCredentialRequest(server string, body CreateDNSCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDNSCredentialRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateDNSCredentialRequestWithBody generates requests for CreateDNSCredential with any type of body
+func NewCreateDNSCredentialRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/dns-credentials")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteDNSCredentialRequest generates requests for DeleteDNSCredential
+func NewDeleteDNSCredentialRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/dns-credentials/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -7382,6 +7807,17 @@ type ClientWithResponsesInterface interface {
 	// RevokeCliSessionWithResponse request
 	RevokeCliSessionWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RevokeCliSessionResponse, error)
 
+	// GetConsoleCertificateWithResponse request
+	GetConsoleCertificateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConsoleCertificateResponse, error)
+
+	// UpdateConsoleCertificateWithBodyWithResponse request with any body
+	UpdateConsoleCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateConsoleCertificateResponse, error)
+
+	UpdateConsoleCertificateWithResponse(ctx context.Context, body UpdateConsoleCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateConsoleCertificateResponse, error)
+
+	// RenewConsoleCertificateWithResponse request
+	RenewConsoleCertificateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RenewConsoleCertificateResponse, error)
+
 	// GetDeploymentPlanWithResponse request
 	GetDeploymentPlanWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetDeploymentPlanResponse, error)
 
@@ -7408,6 +7844,17 @@ type ClientWithResponsesInterface interface {
 	RedeemDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error)
 
 	RedeemDeviceLoginWithResponse(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error)
+
+	// ListDNSCredentialsWithResponse request
+	ListDNSCredentialsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDNSCredentialsResponse, error)
+
+	// CreateDNSCredentialWithBodyWithResponse request with any body
+	CreateDNSCredentialWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDNSCredentialResponse, error)
+
+	CreateDNSCredentialWithResponse(ctx context.Context, body CreateDNSCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDNSCredentialResponse, error)
+
+	// DeleteDNSCredentialWithResponse request
+	DeleteDNSCredentialWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteDNSCredentialResponse, error)
 
 	// ListHostsWithResponse request
 	ListHostsWithResponse(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*ListHostsResponse, error)
@@ -7783,6 +8230,76 @@ func (r RevokeCliSessionResponse) StatusCode() int {
 	return 0
 }
 
+type GetConsoleCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ConsoleCertificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConsoleCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConsoleCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateConsoleCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ConsoleCertificate
+	JSON202                       *ConsoleCertificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateConsoleCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateConsoleCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RenewConsoleCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *ConsoleCertificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewConsoleCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewConsoleCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetDeploymentPlanResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -7940,6 +8457,76 @@ func (r RedeemDeviceLoginResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RedeemDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListDNSCredentialsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []DNSCredential `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDNSCredentialsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDNSCredentialsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateDNSCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *DNSCredential
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDNSCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDNSCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteDNSCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteDNSCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteDNSCredentialResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -9654,6 +10241,41 @@ func (c *ClientWithResponses) RevokeCliSessionWithResponse(ctx context.Context, 
 	return ParseRevokeCliSessionResponse(rsp)
 }
 
+// GetConsoleCertificateWithResponse request returning *GetConsoleCertificateResponse
+func (c *ClientWithResponses) GetConsoleCertificateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConsoleCertificateResponse, error) {
+	rsp, err := c.GetConsoleCertificate(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConsoleCertificateResponse(rsp)
+}
+
+// UpdateConsoleCertificateWithBodyWithResponse request with arbitrary body returning *UpdateConsoleCertificateResponse
+func (c *ClientWithResponses) UpdateConsoleCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateConsoleCertificateResponse, error) {
+	rsp, err := c.UpdateConsoleCertificateWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateConsoleCertificateResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateConsoleCertificateWithResponse(ctx context.Context, body UpdateConsoleCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateConsoleCertificateResponse, error) {
+	rsp, err := c.UpdateConsoleCertificate(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateConsoleCertificateResponse(rsp)
+}
+
+// RenewConsoleCertificateWithResponse request returning *RenewConsoleCertificateResponse
+func (c *ClientWithResponses) RenewConsoleCertificateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RenewConsoleCertificateResponse, error) {
+	rsp, err := c.RenewConsoleCertificate(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewConsoleCertificateResponse(rsp)
+}
+
 // GetDeploymentPlanWithResponse request returning *GetDeploymentPlanResponse
 func (c *ClientWithResponses) GetDeploymentPlanWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetDeploymentPlanResponse, error) {
 	rsp, err := c.GetDeploymentPlan(ctx, id, reqEditors...)
@@ -9739,6 +10361,41 @@ func (c *ClientWithResponses) RedeemDeviceLoginWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseRedeemDeviceLoginResponse(rsp)
+}
+
+// ListDNSCredentialsWithResponse request returning *ListDNSCredentialsResponse
+func (c *ClientWithResponses) ListDNSCredentialsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDNSCredentialsResponse, error) {
+	rsp, err := c.ListDNSCredentials(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDNSCredentialsResponse(rsp)
+}
+
+// CreateDNSCredentialWithBodyWithResponse request with arbitrary body returning *CreateDNSCredentialResponse
+func (c *ClientWithResponses) CreateDNSCredentialWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDNSCredentialResponse, error) {
+	rsp, err := c.CreateDNSCredentialWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDNSCredentialResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateDNSCredentialWithResponse(ctx context.Context, body CreateDNSCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDNSCredentialResponse, error) {
+	rsp, err := c.CreateDNSCredential(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDNSCredentialResponse(rsp)
+}
+
+// DeleteDNSCredentialWithResponse request returning *DeleteDNSCredentialResponse
+func (c *ClientWithResponses) DeleteDNSCredentialWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteDNSCredentialResponse, error) {
+	rsp, err := c.DeleteDNSCredential(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteDNSCredentialResponse(rsp)
 }
 
 // ListHostsWithResponse request returning *ListHostsResponse
@@ -10716,6 +11373,112 @@ func ParseRevokeCliSessionResponse(rsp *http.Response) (*RevokeCliSessionRespons
 	return response, nil
 }
 
+// ParseGetConsoleCertificateResponse parses an HTTP response from a GetConsoleCertificateWithResponse call
+func ParseGetConsoleCertificateResponse(rsp *http.Response) (*GetConsoleCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConsoleCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConsoleCertificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateConsoleCertificateResponse parses an HTTP response from a UpdateConsoleCertificateWithResponse call
+func ParseUpdateConsoleCertificateResponse(rsp *http.Response) (*UpdateConsoleCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateConsoleCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConsoleCertificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ConsoleCertificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewConsoleCertificateResponse parses an HTTP response from a RenewConsoleCertificateWithResponse call
+func ParseRenewConsoleCertificateResponse(rsp *http.Response) (*RenewConsoleCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewConsoleCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ConsoleCertificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetDeploymentPlanResponse parses an HTTP response from a GetDeploymentPlanWithResponse call
 func ParseGetDeploymentPlanResponse(rsp *http.Response) (*GetDeploymentPlanResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10955,6 +11718,100 @@ func ParseRedeemDeviceLoginResponse(rsp *http.Response) (*RedeemDeviceLoginRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListDNSCredentialsResponse parses an HTTP response from a ListDNSCredentialsWithResponse call
+func ParseListDNSCredentialsResponse(rsp *http.Response) (*ListDNSCredentialsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDNSCredentialsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []DNSCredential `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateDNSCredentialResponse parses an HTTP response from a CreateDNSCredentialWithResponse call
+func ParseCreateDNSCredentialResponse(rsp *http.Response) (*CreateDNSCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDNSCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DNSCredential
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteDNSCredentialResponse parses an HTTP response from a DeleteDNSCredentialWithResponse call
+func ParseDeleteDNSCredentialResponse(rsp *http.Response) (*DeleteDNSCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteDNSCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
 
 	}
 
