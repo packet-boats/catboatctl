@@ -619,15 +619,18 @@ type Host struct {
 	AgentVersion *string `json:"agent_version,omitempty"`
 
 	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them). The Agent probes them when it connects and on request; unknown counts as unsupported.
-	Capabilities     *map[string]Capability  `json:"capabilities,omitempty"`
-	DesiredRevision  int64                   `json:"desired_revision"`
-	DetectedAddress  *string                 `json:"detected_address,omitempty"`
-	Engine           EngineState             `json:"engine"`
-	Facts            *map[string]interface{} `json:"facts,omitempty"`
-	Id               openapi_types.UUID      `json:"id"`
-	LastSeenAt       *time.Time              `json:"last_seen_at,omitempty"`
-	Name             string                  `json:"name"`
-	ObservedRevision int64                   `json:"observed_revision"`
+	Capabilities    *map[string]Capability  `json:"capabilities,omitempty"`
+	DesiredRevision int64                   `json:"desired_revision"`
+	DetectedAddress *string                 `json:"detected_address,omitempty"`
+	Engine          EngineState             `json:"engine"`
+	Facts           *map[string]interface{} `json:"facts,omitempty"`
+	Id              openapi_types.UUID      `json:"id"`
+
+	// IpInfo What the IP databases say about a Host's or Node's addresses, looked up on the control plane. Reference data, not probe results: validation, compilation and deployment never use it.
+	IpInfo           *IPInfo    `json:"ip_info,omitempty"`
+	LastSeenAt       *time.Time `json:"last_seen_at,omitempty"`
+	Name             string     `json:"name"`
+	ObservedRevision int64      `json:"observed_revision"`
 
 	// PolicyStale The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it
 	PolicyStale *bool `json:"policy_stale,omitempty"`
@@ -638,6 +641,7 @@ type Host struct {
 
 	// Support Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
 	Support *HostSupport `json:"support,omitempty"`
+	Tags    *[]Tag       `json:"tags,omitempty"`
 }
 
 // HostStatus defines model for Host.Status.
@@ -669,6 +673,115 @@ type HostSupportLevel string
 type HostUpdate struct {
 	// Address IPv4 address other hops dial; empty clears the override
 	Address *string `json:"address,omitempty"`
+}
+
+// IPAddressInfo defines model for IPAddressInfo.
+type IPAddressInfo struct {
+	Address  string  `json:"address"`
+	AsDomain *string `json:"as_domain,omitempty"`
+	AsOrg    *string `json:"as_org,omitempty"`
+	Asn      *int64  `json:"asn,omitempty"`
+	City     *string `json:"city,omitempty"`
+
+	// CountryCode ISO 3166-1 alpha-2
+	CountryCode *string `json:"country_code,omitempty"`
+
+	// CountryName The country or region name by language (en, zh) where the database has it
+	CountryName *map[string]string `json:"country_name,omitempty"`
+
+	// Native registered_country_code equals country_code; absent without a registered country
+	Native *bool `json:"native,omitempty"`
+
+	// NetworkType hosting, isp, business, education or government: the category of the address's AS, per network, not per address
+	NetworkType *string `json:"network_type,omitempty"`
+
+	// Private A private, loopback, link-local or reserved address, not looked up
+	Private *bool   `json:"private,omitempty"`
+	Region  *string `json:"region,omitempty"`
+
+	// RegisteredCountryCode Where the address block is registered; only some databases have it
+	RegisteredCountryCode *string `json:"registered_country_code,omitempty"`
+
+	// Role dial: the IPv4 address other hops dial. ipv6: the IPv6 address the echo endpoint saw. endpoint: the Node address an operator entered. egress: the Node exit address the probe saw.
+	Role string `json:"role"`
+}
+
+// IPData defines model for IPData.
+type IPData struct {
+	// Attribution What the sources in use ask to be shown wherever their data is
+	Attribution         []IPDataAttribution `json:"attribution"`
+	ConsecutiveFailures *int                `json:"consecutive_failures,omitempty"`
+	Databases           []IPDatabase        `json:"databases"`
+
+	// FilesDir Where files mode reads geo.mmdb and asn.mmdb; shown to a platform admin only
+	FilesDir       *string    `json:"files_dir,omitempty"`
+	HasCredentials bool       `json:"has_credentials"`
+	LastCheckAt    *time.Time `json:"last_check_at,omitempty"`
+
+	// LastError Why the last check failed, with any credential replaced by ***; shown to a platform admin only
+	LastError *string `json:"last_error,omitempty"`
+
+	// Mode off, download or files
+	Mode        string     `json:"mode"`
+	NextCheckAt *time.Time `json:"next_check_at,omitempty"`
+
+	// Provider dbip_lite, ipinfo_lite or maxmind_geolite2
+	Provider string `json:"provider"`
+}
+
+// IPDataAttribution defines model for IPDataAttribution.
+type IPDataAttribution struct {
+	Text string `json:"text"`
+	Url  string `json:"url"`
+}
+
+// IPDataSource defines model for IPDataSource.
+type IPDataSource struct {
+	BuiltAt      *time.Time `json:"built_at,omitempty"`
+	DatabaseType *string    `json:"database_type,omitempty"`
+
+	// Provider dbip_lite, ipinfo_lite, maxmind_geolite2, ipverse, builtin (the AS categories built into catboat-server) or files
+	Provider string `json:"provider"`
+
+	// Role geo, asn or as_category
+	Role string `json:"role"`
+}
+
+// IPDataUpdate defines model for IPDataUpdate.
+type IPDataUpdate struct {
+	// Credentials The IPinfo token, or the MaxMind "account_id:license_key". Leave out to keep the stored one; "" removes it. Never returned.
+	Credentials *string `json:"credentials,omitempty"`
+
+	// Mode off, download or files
+	Mode string `json:"mode"`
+
+	// Provider dbip_lite (default), ipinfo_lite or maxmind_geolite2
+	Provider *string `json:"provider,omitempty"`
+}
+
+// IPDatabase defines model for IPDatabase.
+type IPDatabase struct {
+	BuiltAt      time.Time `json:"built_at"`
+	DatabaseType string    `json:"database_type"`
+	LoadedAt     time.Time `json:"loaded_at"`
+
+	// Provider dbip_lite, ipinfo_lite, maxmind_geolite2, ipverse, builtin (the AS categories built into catboat-server) or files
+	Provider string `json:"provider"`
+
+	// Role geo, asn or as_category
+	Role      string `json:"role"`
+	Sha256    string `json:"sha256"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
+// IPInfo What the IP databases say about a Host's or Node's addresses, looked up on the control plane. Reference data, not probe results: validation, compilation and deployment never use it.
+type IPInfo struct {
+	Addresses  []IPAddressInfo `json:"addresses"`
+	LookedUpAt *time.Time      `json:"looked_up_at,omitempty"`
+
+	// Primary The address auto tags come from. A Host's dial address; a Node's probed egress address
+	Primary *string        `json:"primary,omitempty"`
+	Sources []IPDataSource `json:"sources"`
 }
 
 // ImpactSummary defines model for ImpactSummary.
@@ -809,9 +922,13 @@ type Node struct {
 	Endpoint           Endpoint              `json:"endpoint"`
 	HasAuth            bool                  `json:"has_auth"`
 	Id                 openapi_types.UUID    `json:"id"`
-	Name               string                `json:"name"`
-	Status             NodeStatus            `json:"status"`
-	Type               string                `json:"type"`
+
+	// IpInfo What the IP databases say about a Host's or Node's addresses, looked up on the control plane. Reference data, not probe results: validation, compilation and deployment never use it.
+	IpInfo *IPInfo    `json:"ip_info,omitempty"`
+	Name   string     `json:"name"`
+	Status NodeStatus `json:"status"`
+	Tags   *[]Tag     `json:"tags,omitempty"`
+	Type   string     `json:"type"`
 }
 
 // NodeStatus defines model for Node.Status.
@@ -1069,7 +1186,8 @@ type RouteInstance struct {
 	Revision int64          `json:"revision"`
 
 	// SubscriberCount Subscribers with a device that can use the route now
-	SubscriberCount *int `json:"subscriber_count,omitempty"`
+	SubscriberCount *int   `json:"subscriber_count,omitempty"`
+	Tags            *[]Tag `json:"tags,omitempty"`
 }
 
 // RouteInstanceHealthState defines model for RouteInstance.HealthState.
@@ -1113,6 +1231,7 @@ type Subscriber struct {
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
 	Status      SubscriberStatus   `json:"status"`
+	Tags        *[]Tag             `json:"tags,omitempty"`
 }
 
 // SubscriberStatus defines model for Subscriber.Status.
@@ -1138,6 +1257,46 @@ type SubscriberUsage struct {
 	SubscriberId   openapi_types.UUID `json:"subscriber_id"`
 	Timezone       string             `json:"timezone"`
 	Totals         UsageTotals        `json:"totals"`
+}
+
+// Tag A tag on a Host, Node, route or subscriber, shown to operators only. Manual tags are added and removed by operators. Auto tags come from probe results and IP info, are kept up to date by the control plane and cannot be changed by hand; they use the prefixes country:, asn:, net:, ip:, cap:, exit:, entry-country: and exit-country:, which manual tags may not use.
+type Tag struct {
+	// Name NFC-normalised and lowercase, 1-48 letters, digits and - _ . : / +
+	Name string `json:"name"`
+
+	// Rule The rule that made an auto tag, such as ip.country or probe.udp_relay
+	Rule *string `json:"rule,omitempty"`
+
+	// Source manual or auto
+	Source string `json:"source"`
+}
+
+// TagApply defines model for TagApply.
+type TagApply struct {
+	Add         *[]string            `json:"add,omitempty"`
+	Remove      *[]string            `json:"remove,omitempty"`
+	ResourceIds []openapi_types.UUID `json:"resource_ids"`
+
+	// ResourceType host, node, route or subscriber
+	ResourceType string `json:"resource_type"`
+}
+
+// TagApplyResult defines model for TagApplyResult.
+type TagApplyResult struct {
+	// Changed Resources whose manual tags changed
+	Changed int `json:"changed"`
+
+	// ResourceType host, node, route or subscriber
+	ResourceType string `json:"resource_type"`
+}
+
+// TagCount defines model for TagCount.
+type TagCount struct {
+	Count int    `json:"count"`
+	Name  string `json:"name"`
+
+	// Source manual or auto
+	Source string `json:"source"`
 }
 
 // Tenant defines model for Tenant.
@@ -1301,6 +1460,9 @@ type ListPage = int
 // ListQuery defines model for ListQuery.
 type ListQuery = string
 
+// ListTag defines model for ListTag.
+type ListTag = []string
+
 // UserCode defines model for UserCode.
 type UserCode = string
 
@@ -1341,6 +1503,9 @@ type ListHostsParams struct {
 
 	// Name Only these exact names, for looking up several at once
 	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
+	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
 
 	// Sort One of name, status, last_seen_at, created_at; a leading - sorts in descending order. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
@@ -1383,6 +1548,9 @@ type ListNodesParams struct {
 
 	// Name Only these exact names, for looking up several at once
 	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
+	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
 
 	// Sort One of name, status, type, created_at; a leading - sorts in descending order. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
@@ -1438,6 +1606,9 @@ type ListRouteInstancesParams struct {
 	// Name Only these exact names, for looking up several at once
 	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
 
+	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
+	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
+
 	// Sort One of name, health, revision, created_at; a leading - sorts in descending order. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 
@@ -1470,6 +1641,9 @@ type ListSubscribersParams struct {
 
 	// Name Only these exact names, for looking up several at once
 	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
+	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
 
 	// Sort One of name, status, created_at; a leading - sorts in descending order. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
@@ -1510,6 +1684,12 @@ type GetSubscriberUsageParams struct {
 	Period *string `form:"period,omitempty" json:"period,omitempty"`
 }
 
+// ListTagsParams defines parameters for ListTags.
+type ListTagsParams struct {
+	// ResourceType host, node, route or subscriber
+	ResourceType string `form:"resource_type" json:"resource_type"`
+}
+
 // ListUsageAnomaliesParams defines parameters for ListUsageAnomalies.
 type ListUsageAnomaliesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1541,6 +1721,9 @@ type SetHostEngineJSONRequestBody = EngineRequest
 
 // ProbeRealityTargetsJSONRequestBody defines body for ProbeRealityTargets for application/json ContentType.
 type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
+
+// UpdateIPDataJSONRequestBody defines body for UpdateIPData for application/json ContentType.
+type UpdateIPDataJSONRequestBody = IPDataUpdate
 
 // ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
 type ImportLicenseJSONRequestBody = LicenseImport
@@ -1580,6 +1763,9 @@ type PutAssignmentsJSONRequestBody = Assignments
 
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CredentialCreate
+
+// ApplyTagsJSONRequestBody defines body for ApplyTags for application/json ContentType.
+type ApplyTagsJSONRequestBody = TagApply
 
 // UpdateTenantJSONRequestBody defines body for UpdateTenant for application/json ContentType.
 type UpdateTenantJSONRequestBody = TenantUpdate
@@ -1753,6 +1939,20 @@ type ClientInterface interface {
 	// GetInstallation request
 	GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetIPData request
+	GetIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateIPDataWithBody request with any body
+	UpdateIPDataWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateIPData(ctx context.Context, body UpdateIPDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReloadIPData request
+	ReloadIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshIPData request
+	RefreshIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetLicense request
 	GetLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1913,6 +2113,14 @@ type ClientInterface interface {
 
 	// SuspendSubscriber request
 	SuspendSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTags request
+	ListTags(ctx context.Context, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyTagsWithBody request with any body
+	ApplyTagsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ApplyTags(ctx context.Context, body ApplyTagsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTenant request
 	GetTenant(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2332,6 +2540,66 @@ func (c *Client) ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEdit
 
 func (c *Client) GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetInstallationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIPDataRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateIPDataWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateIPDataRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateIPData(ctx context.Context, body UpdateIPDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateIPDataRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReloadIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReloadIPDataRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RefreshIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshIPDataRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3038,6 +3306,42 @@ func (c *Client) SuspendSubscriber(ctx context.Context, id ID, reqEditors ...Req
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListTags(ctx context.Context, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTagsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApplyTagsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyTagsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApplyTags(ctx context.Context, body ApplyTagsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyTagsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetTenant(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetTenantRequest(c.Server)
 	if err != nil {
@@ -3733,6 +4037,22 @@ func NewListHostsRequest(server string, params *ListHostsParams) (*http.Request,
 
 		}
 
+		if params.Tag != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "tag", runtime.ParamLocationQuery, *params.Tag); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
@@ -4305,6 +4625,127 @@ func NewGetInstallationRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetIPDataRequest generates requests for GetIPData
+func NewGetIPDataRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/ip-data")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateIPDataRequest calls the generic UpdateIPData builder with application/json body
+func NewUpdateIPDataRequest(server string, body UpdateIPDataJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateIPDataRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateIPDataRequestWithBody generates requests for UpdateIPData with any type of body
+func NewUpdateIPDataRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/ip-data")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReloadIPDataRequest generates requests for ReloadIPData
+func NewReloadIPDataRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/ip-data:reload")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRefreshIPDataRequest generates requests for RefreshIPData
+func NewRefreshIPDataRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/ip-data:update")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetLicenseRequest generates requests for GetLicense
 func NewGetLicenseRequest(server string) (*http.Request, error) {
 	var err error
@@ -4652,6 +5093,22 @@ func NewListNodesRequest(server string, params *ListNodesParams) (*http.Request,
 		if params.Name != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Tag != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "tag", runtime.ParamLocationQuery, *params.Tag); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -5664,6 +6121,22 @@ func NewListRouteInstancesRequest(server string, params *ListRouteInstancesParam
 
 		}
 
+		if params.Tag != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "tag", runtime.ParamLocationQuery, *params.Tag); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
@@ -5912,6 +6385,22 @@ func NewListSubscribersRequest(server string, params *ListSubscribersParams) (*h
 		if params.Name != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Tag != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "tag", runtime.ParamLocationQuery, *params.Tag); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -6565,6 +7054,91 @@ func NewSuspendSubscriberRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListTagsRequest generates requests for ListTags
+func NewListTagsRequest(server string, params *ListTagsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tags")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "resource_type", runtime.ParamLocationQuery, params.ResourceType); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApplyTagsRequest calls the generic ApplyTags builder with application/json body
+func NewApplyTagsRequest(server string, body ApplyTagsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyTagsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewApplyTagsRequestWithBody generates requests for ApplyTags with any type of body
+func NewApplyTagsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tags:apply")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetTenantRequest generates requests for GetTenant
 func NewGetTenantRequest(server string) (*http.Request, error) {
 	var err error
@@ -6884,6 +7458,20 @@ type ClientWithResponsesInterface interface {
 	// GetInstallationWithResponse request
 	GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error)
 
+	// GetIPDataWithResponse request
+	GetIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIPDataResponse, error)
+
+	// UpdateIPDataWithBodyWithResponse request with any body
+	UpdateIPDataWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIPDataResponse, error)
+
+	UpdateIPDataWithResponse(ctx context.Context, body UpdateIPDataJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIPDataResponse, error)
+
+	// ReloadIPDataWithResponse request
+	ReloadIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadIPDataResponse, error)
+
+	// RefreshIPDataWithResponse request
+	RefreshIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshIPDataResponse, error)
+
 	// GetLicenseWithResponse request
 	GetLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseResponse, error)
 
@@ -7044,6 +7632,14 @@ type ClientWithResponsesInterface interface {
 
 	// SuspendSubscriberWithResponse request
 	SuspendSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*SuspendSubscriberResponse, error)
+
+	// ListTagsWithResponse request
+	ListTagsWithResponse(ctx context.Context, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error)
+
+	// ApplyTagsWithBodyWithResponse request with any body
+	ApplyTagsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyTagsResponse, error)
+
+	ApplyTagsWithResponse(ctx context.Context, body ApplyTagsJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyTagsResponse, error)
 
 	// GetTenantWithResponse request
 	GetTenantWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetTenantResponse, error)
@@ -7659,6 +8255,98 @@ func (r GetInstallationResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetInstallationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetIPDataResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *IPData
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIPDataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIPDataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateIPDataResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *IPData
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateIPDataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateIPDataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ReloadIPDataResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *IPData
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ReloadIPDataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReloadIPDataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RefreshIPDataResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *IPData
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RefreshIPDataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefreshIPDataResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -8746,6 +9434,54 @@ func (r SuspendSubscriberResponse) StatusCode() int {
 	return 0
 }
 
+type ListTagsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []TagCount `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTagsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTagsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ApplyTagsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TagApplyResult
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyTagsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyTagsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetTenantResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -9160,6 +9896,50 @@ func (c *ClientWithResponses) GetInstallationWithResponse(ctx context.Context, r
 		return nil, err
 	}
 	return ParseGetInstallationResponse(rsp)
+}
+
+// GetIPDataWithResponse request returning *GetIPDataResponse
+func (c *ClientWithResponses) GetIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIPDataResponse, error) {
+	rsp, err := c.GetIPData(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIPDataResponse(rsp)
+}
+
+// UpdateIPDataWithBodyWithResponse request with arbitrary body returning *UpdateIPDataResponse
+func (c *ClientWithResponses) UpdateIPDataWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIPDataResponse, error) {
+	rsp, err := c.UpdateIPDataWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIPDataResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateIPDataWithResponse(ctx context.Context, body UpdateIPDataJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIPDataResponse, error) {
+	rsp, err := c.UpdateIPData(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIPDataResponse(rsp)
+}
+
+// ReloadIPDataWithResponse request returning *ReloadIPDataResponse
+func (c *ClientWithResponses) ReloadIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadIPDataResponse, error) {
+	rsp, err := c.ReloadIPData(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReloadIPDataResponse(rsp)
+}
+
+// RefreshIPDataWithResponse request returning *RefreshIPDataResponse
+func (c *ClientWithResponses) RefreshIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshIPDataResponse, error) {
+	rsp, err := c.RefreshIPData(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshIPDataResponse(rsp)
 }
 
 // GetLicenseWithResponse request returning *GetLicenseResponse
@@ -9669,6 +10449,32 @@ func (c *ClientWithResponses) SuspendSubscriberWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseSuspendSubscriberResponse(rsp)
+}
+
+// ListTagsWithResponse request returning *ListTagsResponse
+func (c *ClientWithResponses) ListTagsWithResponse(ctx context.Context, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error) {
+	rsp, err := c.ListTags(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTagsResponse(rsp)
+}
+
+// ApplyTagsWithBodyWithResponse request with arbitrary body returning *ApplyTagsResponse
+func (c *ClientWithResponses) ApplyTagsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyTagsResponse, error) {
+	rsp, err := c.ApplyTagsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyTagsResponse(rsp)
+}
+
+func (c *ClientWithResponses) ApplyTagsWithResponse(ctx context.Context, body ApplyTagsJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyTagsResponse, error) {
+	rsp, err := c.ApplyTags(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyTagsResponse(rsp)
 }
 
 // GetTenantWithResponse request returning *GetTenantResponse
@@ -10581,6 +11387,138 @@ func ParseGetInstallationResponse(rsp *http.Response) (*GetInstallationResponse,
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIPDataResponse parses an HTTP response from a GetIPDataWithResponse call
+func ParseGetIPDataResponse(rsp *http.Response) (*GetIPDataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIPDataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IPData
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateIPDataResponse parses an HTTP response from a UpdateIPDataWithResponse call
+func ParseUpdateIPDataResponse(rsp *http.Response) (*UpdateIPDataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateIPDataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IPData
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReloadIPDataResponse parses an HTTP response from a ReloadIPDataWithResponse call
+func ParseReloadIPDataResponse(rsp *http.Response) (*ReloadIPDataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReloadIPDataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest IPData
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRefreshIPDataResponse parses an HTTP response from a RefreshIPDataWithResponse call
+func ParseRefreshIPDataResponse(rsp *http.Response) (*RefreshIPDataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RefreshIPDataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest IPData
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -12090,6 +13028,74 @@ func ParseSuspendSubscriberResponse(rsp *http.Response) (*SuspendSubscriberRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Subscriber
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTagsResponse parses an HTTP response from a ListTagsWithResponse call
+func ParseListTagsResponse(rsp *http.Response) (*ListTagsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTagsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []TagCount `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApplyTagsResponse parses an HTTP response from a ApplyTagsWithResponse call
+func ParseApplyTagsResponse(rsp *http.Response) (*ApplyTagsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyTagsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TagApplyResult
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

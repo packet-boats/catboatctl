@@ -68,7 +68,7 @@ func init() {
 	register("installation", "show the installation", cmdInstallation)
 
 	register("hosts token", "--name NAME [--ttl SECONDS]: create a one-time enrollment token and the one-line install command", cmdHostToken)
-	register("hosts list", "[--search T] [--status S,...] [--stale] [--sort F] [--limit N]: list Hosts", cmdHostList)
+	register("hosts list", "[--search T] [--status S,...] [--stale] [--tag T,...] [--sort F] [--limit N]: list Hosts", cmdHostList)
 	register("hosts get", "HOST: show a Host", cmdHostGet)
 	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
 	register("hosts engine", "HOST --version V [--wait]: install an engine version from the signed manifest", cmdHostEngine)
@@ -76,7 +76,7 @@ func init() {
 	register("hosts override", "HOST udp_outbound|ipv6_egress --state declared|false --reason: override a probe result", cmdHostOverride)
 
 	register("nodes import", "--name --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
-	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--sort F] [--limit N]: list Nodes", cmdNodeList)
+	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--tag T,...] [--sort F] [--limit N]: list Nodes", cmdNodeList)
 	register("nodes get", "NODE: show a Node and its capabilities", cmdNodeGet)
 	register("nodes probe", "NODE [--wait]: probe again from the dialing Host", cmdNodeProbe)
 	register("nodes override", "NODE PROPERTY --state declared|false [--value] --reason: override a probe result", cmdNodeOverride)
@@ -85,14 +85,14 @@ func init() {
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
 	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note]: plan, apply and watch", cmdRouteApply)
-	register("routes list", "[--uses HOST|NODE] [--search T] [--health H,...] [--state S,...] [--sort F] [--limit N]: list routes, or the routes that use a Host or Node", cmdRouteList)
+	register("routes list", "[--uses HOST|NODE] [--search T] [--health H,...] [--state S,...] [--tag T,...] [--sort F] [--limit N]: list routes, or the routes that use a Host or Node", cmdRouteList)
 	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
 
 	register("operations get", "ID: show an operation", cmdOpGet)
 	register("operations watch", "ID: follow an operation until it ends", cmdOpWatch)
 
 	register("subscribers create", "--name [--external-id]: create a subscriber", cmdSubCreate)
-	register("subscribers list", "[--search T] [--status S,...] [--route R] [--sort F] [--limit N]: list subscribers", cmdSubList)
+	register("subscribers list", "[--search T] [--status S,...] [--route R] [--tag T,...] [--sort F] [--limit N]: list subscribers", cmdSubList)
 	register("devices create", "--subscriber S --name N [--expires-at RFC3339]: create a device credential", cmdDeviceCreate)
 	register("devices list", "--subscriber S: list a subscriber's devices", cmdDeviceList)
 	register("assignments list", "--subscriber S: list which routes each device may use", cmdAssignList)
@@ -383,7 +383,7 @@ func cmdHostToken(ctx context.Context, args []string) error {
 
 func printHosts(hs []client.Host) {
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN\t")
+	fmt.Fprintln(tw, "NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN\tTAGS\t")
 	for _, h := range hs {
 		e := h.Engine
 		seen := "-"
@@ -397,8 +397,8 @@ func printHosts(hs []client.Host) {
 		if s := supportNote(h.Support); s != "" {
 			notes = append(notes, s)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
-			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, strings.Join(notes, "; "))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
+			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, tagText(h.Tags), strings.Join(notes, "; "))
 	}
 	tw.Flush()
 }
@@ -426,7 +426,7 @@ func cmdHostList(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p := client.ListHostsParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status)}
+	p := client.ListHostsParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status), Tag: lf.tags()}
 	if *stale {
 		p.Stale = stale
 	}
@@ -471,6 +471,8 @@ func printHost(h client.Host) {
 		fmt.Println("\nas an exit:")
 		printCaps(*h.Capabilities, hostCapOrder)
 	}
+	printIPInfo(h.IpInfo)
+	printTags(h.Tags)
 }
 
 func cmdHostProbe(ctx context.Context, args []string) error {
@@ -702,6 +704,8 @@ var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress",
 func printNode(n client.Node) {
 	fmt.Printf("%s  %s  %s:%d  status %s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
 	printCaps(n.Capabilities, capOrder)
+	printIPInfo(n.IpInfo)
+	printTags(n.Tags)
 }
 
 // printCaps prints capabilities in order, with who overrode them and why.
@@ -738,7 +742,7 @@ func cmdNodeList(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p := client.ListNodesParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status), Type: csv(*typ)}
+	p := client.ListNodesParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status), Type: csv(*typ), Tag: lf.tags()}
 	if *via != "" {
 		h, err := resolveHost(ctx, c, *via)
 		if err != nil {
@@ -751,10 +755,10 @@ func cmdNodeList(ctx context.Context, args []string) error {
 		return orJSON(ns, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS\tDIALED FROM")
+	fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS\tDIALED FROM\tTAGS")
 	for _, n := range ns.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s\t%s\t%s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status,
-			deref(n.Capabilities["egress_address"].Value), deref(n.DialedFromHostName))
+		fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s\t%s\t%s\t%s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status,
+			deref(n.Capabilities["egress_address"].Value), deref(n.DialedFromHostName), tagText(n.Tags))
 	}
 	tw.Flush()
 	shown(len(ns.Items), ns.Total)
@@ -1168,7 +1172,7 @@ func cmdRouteList(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p := client.ListRouteInstancesParams{Q: lf.q(), Sort: lf.by(), Health: csv(*health), Lifecycle: csv(*state)}
+	p := client.ListRouteInstancesParams{Q: lf.q(), Sort: lf.by(), Health: csv(*health), Lifecycle: csv(*state), Tag: lf.tags()}
 	if *uses != "" {
 		id, err := resolveHop(ctx, c, *uses)
 		if err != nil {
@@ -1183,9 +1187,10 @@ func cmdRouteList(ctx context.Context, args []string) error {
 	defer shown(len(rs.Items), rs.Total)
 	tw := table()
 	if p.Uses == nil {
-		fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS\tPATH")
+		fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS\tTAGS\tPATH")
 		for _, r := range rs.Items {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", r.Name, r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress), pathText(r.Path))
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", r.Name, r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress),
+				tagText(r.Tags), pathText(r.Path))
 		}
 		return tw.Flush()
 	}
@@ -1284,6 +1289,7 @@ func cmdRouteGet(ctx context.Context, args []string) error {
 		}
 		tw.Flush()
 	}
+	printTags(r.Tags)
 	return nil
 }
 
@@ -1356,7 +1362,7 @@ func cmdSubList(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p := client.ListSubscribersParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status)}
+	p := client.ListSubscribersParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status), Tag: lf.tags()}
 	if *route != "" {
 		r, err := resolveRoute(ctx, c, *route)
 		if err != nil {
@@ -1369,9 +1375,9 @@ func cmdSubList(ctx context.Context, args []string) error {
 		return orJSON(ss, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXTERNAL ID\tDEVICES")
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXTERNAL ID\tDEVICES\tTAGS")
 	for _, s := range ss.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\n", s.Name, s.Id, s.Status, deref(s.ExternalId), deref(s.DeviceCount))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", s.Name, s.Id, s.Status, deref(s.ExternalId), deref(s.DeviceCount), tagText(s.Tags))
 	}
 	tw.Flush()
 	shown(len(ss.Items), ss.Total)

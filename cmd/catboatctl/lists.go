@@ -55,8 +55,8 @@ func fetchAll[T any](fetch func(cursor *string, limit int) (*http.Response, erro
 
 // listFlags are the flags every list command has.
 type listFlags struct {
-	search, sort *string
-	limit        *int
+	search, sort, tag *string
+	limit             *int
 }
 
 func addListFlags(fs *flag.FlagSet, sorts string) listFlags {
@@ -64,12 +64,15 @@ func addListFlags(fs *flag.FlagSet, sorts string) listFlags {
 		search: fs.String("search", "", "only the items that match this text"),
 		sort:   fs.String("sort", "", "sort by "+sorts+"; a leading - reverses"),
 		limit:  fs.Int("limit", 0, "show at most this many (0: all)"),
+		tag:    fs.String("tag", "", "only the items with all of these tags, comma-separated"),
 	}
 }
 
 func (l listFlags) q() *string  { return opt(*l.search) }
 func (l listFlags) by() *string { return opt(*l.sort) }
 func (l listFlags) max() int    { return max(*l.limit, 0) }
+
+func (l listFlags) tags() *[]string { return csv(*l.tag) }
 func opt(s string) *string {
 	if s == "" {
 		return nil

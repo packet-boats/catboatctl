@@ -224,6 +224,7 @@ paths:
           schema: { type: boolean }
         - $ref: '#/components/parameters/ListID'
         - $ref: '#/components/parameters/ListName'
+        - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
           description: 'One of name, status, last_seen_at, created_at; a leading - sorts in descending order. Ties are broken by ID.'
@@ -366,6 +367,7 @@ paths:
           schema: { type: string, format: uuid }
         - $ref: '#/components/parameters/ListID'
         - $ref: '#/components/parameters/ListName'
+        - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
           description: 'One of name, status, type, created_at; a leading - sorts in descending order. Ties are broken by ID.'
@@ -724,6 +726,7 @@ paths:
             items: { type: string }
         - $ref: '#/components/parameters/ListID'
         - $ref: '#/components/parameters/ListName'
+        - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
           description: 'One of name, health, revision, created_at; a leading - sorts in descending order. Ties are broken by ID.'
@@ -805,6 +808,7 @@ paths:
           schema: { type: string, maxLength: 128 }
         - $ref: '#/components/parameters/ListID'
         - $ref: '#/components/parameters/ListName'
+        - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
           description: 'One of name, status, created_at; a leading - sorts in descending order. Ties are broken by ID.'
@@ -1338,6 +1342,101 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TenantSummary' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/tags:
+    get:
+      operationId: listTags
+      summary: Tags in use on one kind of resource, with how many resources carry each
+      parameters:
+        - name: resource_type
+          in: query
+          required: true
+          description: 'host, node, route or subscriber'
+          schema: { type: string }
+      responses:
+        '200':
+          description: Tags, most used first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TagCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/tags:apply:
+    post:
+      operationId: applyTags
+      summary: >-
+        Add and remove manual tags on up to 500 resources of one kind. The whole
+        request is refused (422) if any tag is invalid or reserved for auto
+        tags, if a resource would have more than 20 manual tags, or if a
+        resource does not exist. Audited as tag.apply.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagApply' }
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagApplyResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/ip-data:
+    get:
+      operationId: getIPData
+      summary: How the control plane gets IP info, and the IP databases it uses
+      responses:
+        '200':
+          description: IP data settings and databases
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPData' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateIPData
+      summary: >-
+        Change how the control plane gets IP info (platform admins). off makes
+        no outbound connection and removes IP info; download fetches the
+        chosen provider's databases; files reads MMDB files an operator puts in
+        the data directory. Lookups always happen on the control plane.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IPDataUpdate' }
+      responses:
+        '200':
+          description: IP data settings and databases
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPData' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/ip-data:update:
+    post:
+      operationId: refreshIPData
+      summary: Check for new databases now (download mode); 409 ip_data_mode otherwise
+      responses:
+        '202':
+          description: Check started; the result shows in GET /v1/ip-data
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPData' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/ip-data:reload:
+    post:
+      operationId: reloadIPData
+      summary: Read the operator's files again now (files mode); 409 ip_data_mode otherwise
+      responses:
+        '202':
+          description: Reload started; the result shows in GET /v1/ip-data
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPData' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securcomponents:
   securitySchemes:
@@ -1402,6 +1501,16 @@ components:
       in: query
       description: 'Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.'
       schema: { type: integer, minimum: 1, maximum: 100000 }
+    ListTag:
+      name: tag
+      in: query
+      description: 'Only resources that have every one of these tags, manual or auto (AND); q matches tag names too'
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items: { type: string, maxLength: 48 }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1588,6 +1697,10 @@ components:
         facts:
           type: object
           additionalProperties: true
+        ip_info: { $ref: '#/components/schemas/IPInfo' }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
     HostSupport:
       type: object
       description: >-
@@ -1660,6 +1773,10 @@ components:
           type: object
           additionalProperties: { $ref: '#/components/schemas/Capability' }
         created_at: { type: string, format: date-time }
+        ip_info: { $ref: '#/components/schemas/IPInfo' }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
     RouteDraftWrite:
       type: object
       required: [graph_ir]
@@ -1855,6 +1972,9 @@ components:
           items: { $ref: '#/components/schemas/TopologyHop' }
         subscriber_count: { type: integer, description: Subscribers with a device that can use the route now }
         device_count: { type: integer, description: Devices that can use the route now }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
     SubscriberCreate:
       type: object
       required: [name]
@@ -1871,6 +1991,9 @@ components:
         status: { type: string, enum: [active, suspended, expired, deleted] }
         created_at: { type: string, format: date-time }
         device_count: { type: integer, description: 'In lists: the devices the subscriber has, revoked ones included and deleted ones not' }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
     CredentialCreate:
       type: object
       required: [name]
@@ -2274,3 +2397,142 @@ components:
         status: { type: string }
         created_at: { type: string, format: date-time }
         owner: { $ref: '#/components/schemas/Member' }
+    Tag:
+      type: object
+      description: >-
+        A tag on a Host, Node, route or subscriber, shown to operators only.
+        Manual tags are added and removed by operators. Auto tags come from
+        probe results and IP info, are kept up to date by the control plane
+        and cannot be changed by hand; they use the prefixes country:, asn:,
+        net:, ip:, cap:, exit:, entry-country: and exit-country:, which manual
+        tags may not use.
+      required: [name, source]
+      properties:
+        name: { type: string, description: 'NFC-normalised and lowercase, 1-48 letters, digits and - _ . : / +' }
+        source: { type: string, description: 'manual or auto' }
+        rule: { type: string, description: 'The rule that made an auto tag, such as ip.country or probe.udp_relay' }
+    TagApply:
+      type: object
+      required: [resource_type, resource_ids]
+      properties:
+        resource_type: { type: string, description: 'host, node, route or subscriber' }
+        resource_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { type: string, format: uuid }
+        add:
+          type: array
+          maxItems: 20
+          items: { type: string }
+        remove:
+          type: array
+          maxItems: 20
+          items: { type: string }
+    TagApplyResult:
+      type: object
+      required: [resource_type, changed]
+      properties:
+        resource_type: { type: string, description: 'host, node, route or subscriber' }
+        changed: { type: integer, description: Resources whose manual tags changed }
+    TagCount:
+      type: object
+      required: [name, source, count]
+      properties:
+        name: { type: string }
+        source: { type: string, description: 'manual or auto' }
+        count: { type: integer }
+    IPInfo:
+      type: object
+      description: >-
+        What the IP databases say about a Host's or Node's addresses, looked up
+        on the control plane. Reference data, not probe results: validation,
+        compilation and deployment never use it.
+      required: [addresses, sources]
+      properties:
+        primary: { type: string, description: The address auto tags come from. A Host's dial address; a Node's probed egress address, else its endpoint if that is an IP address }
+        addresses:
+          type: array
+          items: { $ref: '#/components/schemas/IPAddressInfo' }
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/IPDataSource' }
+        looked_up_at: { type: string, format: date-time }
+    IPAddressInfo:
+      type: object
+      required: [address, role]
+      properties:
+        address: { type: string }
+        role:
+          type: string
+          description: 'dial: the IPv4 address other hops dial. ipv6: the IPv6 address the echo endpoint saw. endpoint: the Node address an operator entered. egress: the Node exit address the probe saw.'
+        private: { type: boolean, description: 'A private, loopback, link-local or reserved address, not looked up' }
+        country_code: { type: string, description: ISO 3166-1 alpha-2 }
+        country_name:
+          type: object
+          description: The country or region name by language (en, zh) where the database has it
+          additionalProperties: { type: string }
+        region: { type: string }
+        city: { type: string }
+        asn: { type: integer, format: int64 }
+        as_org: { type: string }
+        as_domain: { type: string }
+        network_type:
+          type: string
+          description: 'hosting, isp, business, education or government: the category of the address''s AS, per network, not per address'
+        registered_country_code: { type: string, description: 'Where the address block is registered; only some databases have it' }
+        native: { type: boolean, description: 'registered_country_code equals country_code; absent without a registered country' }
+    IPDataSource:
+      type: object
+      required: [role, provider]
+      properties:
+        role: { type: string, description: 'geo, asn or as_category' }
+        provider: { type: string, description: 'dbip_lite, ipinfo_lite, maxmind_geolite2, ipverse, builtin (the AS categories built into catboat-server) or files' }
+        database_type: { type: string }
+        built_at: { type: string, format: date-time }
+    IPDatabase:
+      type: object
+      required: [role, provider, database_type, built_at, sha256, size_bytes, loaded_at]
+      properties:
+        role: { type: string, description: 'geo, asn or as_category' }
+        provider: { type: string, description: 'dbip_lite, ipinfo_lite, maxmind_geolite2, ipverse, builtin (the AS categories built into catboat-server) or files' }
+        database_type: { type: string }
+        built_at: { type: string, format: date-time }
+        sha256: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        loaded_at: { type: string, format: date-time }
+    IPDataAttribution:
+      type: object
+      required: [text, url]
+      properties:
+        text: { type: string }
+        url: { type: string }
+    IPData:
+      type: object
+      required: [mode, provider, has_credentials, databases, attribution]
+      properties:
+        mode: { type: string, description: 'off, download or files' }
+        provider: { type: string, description: 'dbip_lite, ipinfo_lite or maxmind_geolite2' }
+        has_credentials: { type: boolean }
+        files_dir: { type: string, description: 'Where files mode reads geo.mmdb and asn.mmdb; shown to a platform admin only' }
+        databases:
+          type: array
+          items: { $ref: '#/components/schemas/IPDatabase' }
+        attribution:
+          type: array
+          description: What the sources in use ask to be shown wherever their data is
+          items: { $ref: '#/components/schemas/IPDataAttribution' }
+        last_check_at: { type: string, format: date-time }
+        next_check_at: { type: string, format: date-time }
+        last_error: { type: string, description: 'Why the last check failed, with any credential replaced by ***; shown to a platform admin only' }
+        consecutive_failures: { type: integer }
+    IPDataUpdate:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, description: 'off, download or files' }
+        provider: { type: string, description: 'dbip_lite (default), ipinfo_lite or maxmind_geolite2' }
+        credentials:
+          type: string
+          writeOnly: true
+          description: 'The IPinfo token, or the MaxMind "account_id:license_key". Leave out to keep the stored one; "" removes it. Never returned.'

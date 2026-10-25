@@ -29,3 +29,31 @@ here. It prints a page of Catboat Console and an eight-letter code. Open the
 page in a browser where you are signed in to the console, check that it shows
 the same code, and approve it. catboatctl then gets a token for whoever
 approved. Only approve a code you started yourself.
+
+### Tags and IP info
+
+Hosts, Nodes, routes and subscribers carry tags. You add and remove your own;
+the control plane adds the rest, such as `country:jp`, `asn:13335`,
+`net:hosting`, `cap:udp` and `exit-country:us`, from IP info, probe results and
+each route's spec. The list commands take `--tag`, and every tag given must
+match:
+
+```sh
+catboatctl tags add host vps-a vps-b --tag team:ops,tier:edge
+catboatctl hosts list --tag tier:edge,country:jp
+catboatctl tags list node                       # the tags in use, with counts
+```
+
+IP info (country, AS and network type) comes from IP databases the control
+plane keeps on its own disk. It is off until a platform admin turns it on:
+
+```sh
+catboatctl ip-data set --mode download          # DB-IP Lite, no account needed
+catboatctl ip-data set --mode download --provider maxmind_geolite2 --credentials-file maxmind.txt
+catboatctl ip-data set --mode files             # geo.mmdb and asn.mmdb you put in its data directory
+catboatctl ip-data get
+```
+
+Credentials are write-only: the control plane seals them and never shows them
+again. Tags and IP info only help you find things; they never change how a
+route is checked or deployed.
