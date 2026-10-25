@@ -30,6 +30,36 @@ page in a browser where you are signed in to the console, check that it shows
 the same code, and approve it. catboatctl then gets a token for whoever
 approved. Only approve a code you started yourself.
 
+### Through Cloudflare Tunnel or with a public certificate
+
+When the console is reached by a public name, behind Cloudflare Tunnel or with
+a certificate from a public CA, log in with `--public-ca`. catboatctl then
+checks the certificate with the system's trusted roots for the host of
+`--server`, as a browser does, instead of pinning the control plane CA. It is
+saved with the login and never used unless asked for; `--ca-sha256` switches
+back to pinning.
+
+Behind Cloudflare Access, catboatctl needs to pass Access too, in one of two
+ways:
+
+```sh
+# a service token, for scripts and CI
+CATBOAT_ACCESS_CLIENT_SECRET=... catboatctl login --server https://console.example.com --public-ca \
+  --access-service-token-id 0123abcd.access --web
+# or the token cloudflared keeps for you after a browser sign-in
+cloudflared access login https://console.example.com
+catboatctl login --server https://console.example.com --public-ca --access-cloudflared --web
+```
+
+A service token is sent as `CF-Access-Client-Id` and `CF-Access-Client-Secret`
+with every request. Its secret comes from `$CATBOAT_ACCESS_CLIENT_SECRET`,
+`--access-service-token-secret-file` or a prompt, is saved in the 0600 config
+file, and is never printed; `$CATBOAT_ACCESS_CLIENT_ID` and
+`$CATBOAT_ACCESS_CLIENT_SECRET` override the saved token. With
+`--access-cloudflared`, each command asks `cloudflared access token` for the
+current token. `--no-access` forgets either. Cloudflare decrypts what passes
+through it, catboatctl's token included.
+
 ### Tags and IP info
 
 Hosts, Nodes, routes and subscribers carry tags. You add and remove your own;

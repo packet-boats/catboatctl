@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -23,14 +25,76 @@ import (
 	"github.com/packet-boats/catboatctl/internal/client"
 )
 
-// Config is the saved login: where the control plane is, the pinned CA and
-// the session token.
+// Config is the saved login: where the control plane is, how its
+// certificate is checked, the session token, and how to get past
+// Cloudflare Access when the console is behind it.
 type Config struct {
 	Server     string `json:"server"`      // https://host:port
 	ServerName string `json:"server_name"` // TLS name; default: host of Server
 	CASHA256   string `json:"ca_sha256"`
-	Token      string `json:"token,omitempty"`
-	Login      string `json:"login,omitempty"`
+	// PublicCA checks the server's certificate with the system's trusted
+	// roots for the host of Server, instead of the pinned CA: for a
+	// console behind a tunnel or with a public certificate. Only an
+	// explicit login --public-ca sets it.
+	PublicCA bool    `json:"public_ca,omitempty"`
+	Access   *Access `json:"cloudflare_access,omitempty"`
+	Token    string  `json:"token,omitempty"`
+	Login    string  `json:"login,omitempty"`
+}
+
+// Access is how catboatctl passes Cloudflare Access in front of the
+// console: with a service token, or with the token cloudflared keeps for
+// a person after cloudflared access login. The file is 0600, and the
+// secret is never printed.
+type Access struct {
+	ServiceTokenID     string `json:"service_token_id,omitempty"`
+	ServiceTokenSecret string `json:"service_token_secret,omitempty"`
+	Cloudflared        bool   `json:"cloudflared,omitempty"`
+}
+
+// The environment overrides a saved service token, for scripts and CI.
+const (
+	envAccessID     = "CATBOAT_ACCESS_CLIENT_ID"
+	envAccessSecret = "CATBOAT_ACCESS_CLIENT_SECRET"
+)
+
+// cloudflared runs cloudflared; tests replace it.
+var cloudflared = func(ctx context.Context, args ...string) ([]byte, error) {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "cloudflared", args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			err = fmt.Errorf("%w: %s", err, msg)
+		}
+	}
+	return out, err
+}
+
+// accessHeaders are the headers that pass Cloudflare Access, if any.
+func accessHeaders(ctx context.Context, c *Config) (http.Header, error) {
+	h := http.Header{}
+	id, secret := os.Getenv(envAccessID), os.Getenv(envAccessSecret)
+	if id == "" && c.Access != nil {
+		id, secret = c.Access.ServiceTokenID, c.Access.ServiceTokenSecret
+	}
+	switch {
+	case id != "":
+		if secret == "" {
+			return nil, fmt.Errorf("the Cloudflare Access service token %s has no secret; set $%s", id, envAccessSecret)
+		}
+		h.Set("CF-Access-Client-Id", id)
+		h.Set("CF-Access-Client-Secret", secret)
+	case c.Access != nil && c.Access.Cloudflared:
+		out, err := cloudflared(ctx, "access", "token", "-app="+c.Server)
+		tok := strings.TrimSpace(string(out))
+		if err != nil || tok == "" || strings.ContainsAny(tok, " \n") {
+			return nil, fmt.Errorf("no Cloudflare Access token from cloudflared; run cloudflared access login %s (%v)", c.Server, err)
+		}
+		h.Set("cf-access-token", tok)
+	}
+	return h, nil
 }
 
 func configPath() string {
@@ -124,15 +188,52 @@ func newClient(c *Config) (*client.Client, error) {
 		}
 		name = u.Hostname()
 	}
-	hc := &http.Client{Timeout: requestTimeout, Transport: &http.Transport{TLSClientConfig: pinnedTLS(name, c.CASHA256)}}
-	opts := []client.ClientOption{client.WithHTTPClient(hc), client.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
+	tc := pinnedTLS(name, c.CASHA256)
+	if c.PublicCA {
+		u, err := url.Parse(c.Server)
+		if err != nil {
+			return nil, err
+		}
+		tc = publicTLS(u.Hostname())
+	}
+	hc := &http.Client{Timeout: requestTimeout, Transport: &http.Transport{TLSClientConfig: tc}, CheckRedirect: noAccessRedirect}
+	var access http.Header
+	opts := []client.ClientOption{client.WithHTTPClient(hc), client.WithRequestEditorFn(func(ctx context.Context, r *http.Request) error {
 		r.Header.Set("User-Agent", "catboatctl/"+version)
+		if access == nil {
+			var err error
+			if access, err = accessHeaders(ctx, c); err != nil {
+				return err
+			}
+		}
+		for k, v := range access {
+			r.Header[k] = v
+		}
 		if c.Token != "" {
 			r.Header.Set("Authorization", "Bearer "+c.Token)
 		}
 		return nil
 	})}
 	return client.NewClient(c.Server, opts...)
+}
+
+// systemRoots replaces the system's trusted roots in tests.
+var systemRoots *x509.CertPool
+
+// publicTLS checks the server's certificate the way a browser does: with
+// the system's trusted roots, for the host catboatctl connects to.
+func publicTLS(host string) *tls.Config {
+	return &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, RootCAs: systemRoots}
+}
+
+// noAccessRedirect stops at a redirect. The Admin API never redirects;
+// Cloudflare Access sends a request without a valid token to its sign-in
+// page, which says how to get one.
+func noAccessRedirect(r *http.Request, _ []*http.Request) error {
+	if strings.HasSuffix(r.URL.Hostname(), ".cloudflareaccess.com") {
+		return errors.New("Cloudflare Access sent the request to its sign-in page; log in again with --access-service-token-id, or with --access-cloudflared after cloudflared access login")
+	}
+	return fmt.Errorf("the server redirected to %s; check --server", r.URL.Redacted())
 }
 
 // apiError is a problem+json response.
@@ -188,4 +289,11 @@ func decode[T any](resp *http.Response, err error) (T, error) {
 		err = json.Unmarshal(body, &v)
 	}
 	return v, err
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

@@ -63,7 +63,7 @@ func secretArg(file, env, prompt string) (string, error) {
 }
 
 func init() {
-	register("login", "log in with password and one-time code, or --web to approve in Catboat Console; pins the control plane CA", cmdLogin)
+	register("login", "log in with password and one-time code, or --web to approve in Catboat Console; pins the control plane CA, or --public-ca behind a tunnel", cmdLogin)
 	register("logout", "end this session", cmdLogout)
 	register("installation", "show the installation", cmdInstallation)
 
@@ -115,27 +115,55 @@ func cmdLogin(ctx context.Context, args []string) error {
 	totp := fs.String("totp", "", "one-time code (else $CATBOAT_TOTP or stdin)")
 	label := fs.String("label", "", "session label")
 	web := fs.Bool("web", false, "approve the login in Catboat Console instead of typing a password and code here")
+	public := fs.Bool("public-ca", false, "check the server's certificate with the system's trusted roots for the host of --server, instead of pinning the control plane CA: for a console behind Cloudflare Tunnel or with a public certificate")
+	accessID := fs.String("access-service-token-id", "", "Cloudflare Access service token ID, sent with every request (the secret: $"+envAccessSecret+", --access-service-token-secret-file or stdin)")
+	accessSecretFile := fs.String("access-service-token-secret-file", "", "read the Cloudflare Access service token secret from a file")
+	accessCloudflared := fs.Bool("access-cloudflared", false, "pass Cloudflare Access with the token cloudflared keeps for you (run cloudflared access login first)")
+	noAccess := fs.Bool("no-access", false, "forget the saved Cloudflare Access settings")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
 	if *web && (*pwFile != "" || *totp != "") {
 		return errors.New("--web takes no --password-file or --totp: you sign in in the browser")
 	}
+	if *public && (*ca != "" || *name != "") {
+		return errors.New("--public-ca takes no --ca-sha256 or --server-name: the certificate is checked for the host of --server")
+	}
+	if n := btoi(*accessID != "") + btoi(*accessCloudflared) + btoi(*noAccess); n > 1 {
+		return errors.New("choose one of --access-service-token-id, --access-cloudflared and --no-access")
+	}
 	old, _ := loadConfig()
-	cfg := &Config{Server: *server, ServerName: *name, CASHA256: *ca, Login: *login}
+	cfg := &Config{Server: *server, ServerName: *name, CASHA256: *ca, PublicCA: *public, Login: *login}
 	if old != nil {
 		if cfg.Server == "" {
 			cfg.Server, cfg.ServerName = old.Server, old.ServerName
 		}
-		if cfg.CASHA256 == "" {
-			cfg.CASHA256 = old.CASHA256
+		// The way the certificate is checked changes only when asked.
+		if cfg.CASHA256 == "" && !*public {
+			cfg.CASHA256, cfg.PublicCA = old.CASHA256, old.PublicCA
 		}
 		if cfg.Login == "" {
 			cfg.Login = old.Login
 		}
+		cfg.Access = old.Access
 	}
-	if cfg.Server == "" || cfg.CASHA256 == "" {
-		return errors.New("login needs --server and --ca-sha256 the first time")
+	if cfg.Server == "" || (cfg.CASHA256 == "" && !cfg.PublicCA) {
+		return errors.New("login needs --server and --ca-sha256 (or --public-ca) the first time")
+	}
+	if cfg.PublicCA {
+		cfg.CASHA256, cfg.ServerName = "", ""
+	}
+	switch {
+	case *noAccess:
+		cfg.Access = nil
+	case *accessCloudflared:
+		cfg.Access = &Access{Cloudflared: true}
+	case *accessID != "":
+		secret, err := secretArg(*accessSecretFile, envAccessSecret, "Cloudflare Access service token secret: ")
+		if err != nil {
+			return err
+		}
+		cfg.Access = &Access{ServiceTokenID: *accessID, ServiceTokenSecret: secret}
 	}
 	if *label == "" {
 		h, _ := os.Hostname()
