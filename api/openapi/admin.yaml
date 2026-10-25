@@ -339,11 +339,10 @@ paths:
       operationId: listNodes
       summary: External Nodes, a page at a time
       description: >-
-        q matches any part of the name, the display name, the endpoint's host
-        and the probed egress address, ignoring case; a whole ID matches that
-        Node. Filters
-        of different names must all match; the values of one filter are
-        alternatives.
+        q matches any part of the name, the display name, the endpoint's
+        host and the egress address any dialing Host probed, ignoring case;
+        a whole ID matches that Node. Filters of different names must all match; the values of
+        one filter are alternatives.
       parameters:
         - $ref: '#/components/parameters/ListQuery'
         - name: status
@@ -364,7 +363,7 @@ paths:
             items: { type: string }
         - name: dialed_from
           in: query
-          description: Only the Nodes this Host dials
+          description: Only the Nodes this Host is one of the dialing Hosts of
           schema: { type: string, format: uuid }
         - $ref: '#/components/parameters/ListID'
         - $ref: '#/components/parameters/ListName'
@@ -398,7 +397,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createNode
-      summary: Import an external Node; the Host that will dial it probes it straight away
+      summary: Import an external Node; each Host that may dial it probes it straight away
       requestBody:
         required: true
         content:
@@ -448,12 +447,51 @@ paths:
       responses:
         '204': { description: Deleted }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}/dial-hosts/{host_id}:
+    put:
+      operationId: addNodeDialHost
+      summary: Let a Host dial this Node; that Host probes it straight away, and routes may reach the Node from it once the probe passes
+      description: >-
+        Adding a Host that already dials the Node changes nothing. 422 with
+        unknown_host for a Host of another tenant or none; 409
+        too_many_dial_hosts past 32 Hosts.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/HostID'
+      responses:
+        '200':
+          description: Node, with the Host added and probing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeNodeDialHost
+      summary: Stop a Host from dialing this Node, with its probe results
+      description: >-
+        409 resource_in_use while a route that is not retired reaches the Node from
+        this Host, naming the routes; move them to another Host first. 409
+        last_dial_host for the Node's only Host: delete the Node instead.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/HostID'
+      responses:
+        '200':
+          description: Node, without the Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/nodes/{id}:probe:
     post:
       operationId: probeNode
-      summary: Probe the Node again from the Host that dials it
+      summary: Probe the Node again from each Host that dials it, or from one
       parameters:
         - $ref: '#/components/parameters/ID'
+        - name: host_id
+          in: query
+          description: Only from this dialing Host
+          schema: { type: string, format: uuid }
       responses:
         '202':
           description: Probe sent
@@ -465,12 +503,20 @@ paths:
     put:
       operationId: overrideNodeCapability
       summary: Operator override of one capability property; shown as declared and audited
+      description: >-
+        A dialing Host's record holds each property as seen from that Host.
+        With host_id, the override is on that Host's record; without it, on
+        the record of every Host that dials the Node now.
       parameters:
         - $ref: '#/components/parameters/ID'
         - name: property
           in: path
           required: true
           schema: { type: string }
+        - name: host_id
+          in: query
+          description: Only on this dialing Host's record
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -1639,6 +1685,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    HostID:
+      name: host_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     CredentialID:
       name: credential_id
       in: path
@@ -1909,17 +1960,19 @@ components:
         reason: { type: string, description: 'Why the level is not supported, written for people' }
     NodeCreate:
       type: object
-      required: [name, type, endpoint, dialed_from_host_id]
+      required: [name, type, endpoint, dial_host_ids]
       properties:
         name: { type: string, minLength: 1, maxLength: 63 }
         display_name: { type: string, maxLength: 64 }
         type: { type: string, enum: [external.socks] }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         auth: { $ref: '#/components/schemas/NodeAuth' }
-        dialed_from_host_id:
-          type: string
-          format: uuid
-          description: The Host that will dial this Node; it runs the probes
+        dial_host_ids:
+          type: array
+          minItems: 1
+          maxItems: 32
+          description: The Hosts that may dial this Node, 1 to 32; each probes it. More can be added later.
+          items: { type: string, format: uuid }
     NodeUpdate:
       type: object
       required: [display_name]
@@ -1958,7 +2011,7 @@ components:
         reason: { type: string, minLength: 1 }
     Node:
       type: object
-      required: [id, name, type, endpoint, status, capabilities, has_auth]
+      required: [id, name, type, endpoint, status, dial_hosts, has_auth]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, description: 'Stable name: lowercase letters, digits and hyphens; routes refer to it' }
@@ -1966,18 +2019,37 @@ components:
         type: { type: string }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         has_auth: { type: boolean }
-        dialed_from_host_id: { type: string, format: uuid }
-        dialed_from_host_name: { type: string }
-        dialed_from_host_display_name: { type: string }
-        status: { type: string, enum: [pending, probing, ready, failed] }
-        capabilities:
-          type: object
-          additionalProperties: { $ref: '#/components/schemas/Capability' }
+        status:
+          type: string
+          enum: [pending, probing, ready, failed]
+          description: 'Over all dialing Hosts: ready while at least one Host''s probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.'
+        dial_hosts:
+          type: array
+          description: >-
+            The Hosts that may dial this Node, the first added first. Each
+            probes the Node itself, because allowlists, NAT and the exit
+            address can differ by source; a route is checked against the
+            record of the Host that dials the Node on it.
+          items: { $ref: '#/components/schemas/NodeDialHost' }
         created_at: { type: string, format: date-time }
         ip_info: { $ref: '#/components/schemas/IPInfo' }
         tags:
           type: array
           items: { $ref: '#/components/schemas/Tag' }
+    NodeDialHost:
+      type: object
+      required: [host_id, host_name, status, capabilities, routes]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        host_display_name: { type: string, description: 'The Host''s display name; absent when not set' }
+        status: { type: string, enum: [probing, ready, failed] }
+        capabilities:
+          type: object
+          description: The Node's capabilities as seen from this Host
+          additionalProperties: { $ref: '#/components/schemas/Capability' }
+        added_at: { type: string, format: date-time }
+        routes: { type: integer, description: 'Routes, not retired, that reach the Node from this Host' }
     RouteDraftWrite:
       type: object
       required: [graph_ir]
@@ -2036,7 +2108,9 @@ components:
         node_ref: { type: string }
         node_id: { type: string, format: uuid, description: The Node or Host the issue is about }
         property: { type: string, description: Capability property that failed }
-        capability_path: { type: string, description: 'Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp' }
+        dial_host: { type: string, description: 'An external Node''s issue: the Host that dials it on this route, whose record of the Node was checked' }
+        dial_host_id: { type: string, format: uuid, description: The ID of dial_host }
+        capability_path: { type: string, description: 'Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp_relay?host_id={dial_host_id}' }
         message: { type: string }
     PlanStep:
       type: object

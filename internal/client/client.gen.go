@@ -131,9 +131,9 @@ const (
 
 // Defines values for LatencyPairState.
 const (
-	Failed LatencyPairState = "failed"
-	Ok     LatencyPairState = "ok"
-	Stale  LatencyPairState = "stale"
+	LatencyPairStateFailed LatencyPairState = "failed"
+	LatencyPairStateOk     LatencyPairState = "ok"
+	LatencyPairStateStale  LatencyPairState = "stale"
 )
 
 // Defines values for LatencyPairToKind.
@@ -178,6 +178,13 @@ const (
 // Defines values for NodeCreateType.
 const (
 	ExternalSocks NodeCreateType = "external.socks"
+)
+
+// Defines values for NodeDialHostStatus.
+const (
+	NodeDialHostStatusFailed  NodeDialHostStatus = "failed"
+	NodeDialHostStatusProbing NodeDialHostStatus = "probing"
+	NodeDialHostStatusReady   NodeDialHostStatus = "ready"
 )
 
 // Defines values for OperationState.
@@ -1127,11 +1134,10 @@ type MemberUpdateRole string
 
 // Node defines model for Node.
 type Node struct {
-	Capabilities              map[string]Capability `json:"capabilities"`
-	CreatedAt                 *time.Time            `json:"created_at,omitempty"`
-	DialedFromHostDisplayName *string               `json:"dialed_from_host_display_name,omitempty"`
-	DialedFromHostId          *openapi_types.UUID   `json:"dialed_from_host_id,omitempty"`
-	DialedFromHostName        *string               `json:"dialed_from_host_name,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// DialHosts The Hosts that may dial this Node, the first added first. Each probes the Node itself, because allowlists, NAT and the exit address can differ by source; a route is checked against the record of the Host that dials the Node on it.
+	DialHosts []NodeDialHost `json:"dial_hosts"`
 
 	// DisplayName Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set
 	DisplayName *string            `json:"display_name,omitempty"`
@@ -1143,13 +1149,15 @@ type Node struct {
 	IpInfo *IPInfo `json:"ip_info,omitempty"`
 
 	// Name Stable name: lowercase letters, digits and hyphens; routes refer to it
-	Name   string     `json:"name"`
+	Name string `json:"name"`
+
+	// Status Over all dialing Hosts: ready while at least one Host's probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.
 	Status NodeStatus `json:"status"`
 	Tags   *[]Tag     `json:"tags,omitempty"`
 	Type   string     `json:"type"`
 }
 
-// NodeStatus defines model for Node.Status.
+// NodeStatus Over all dialing Hosts: ready while at least one Host's probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.
 type NodeStatus string
 
 // NodeAuth defines model for NodeAuth.
@@ -1162,16 +1170,36 @@ type NodeAuth struct {
 type NodeCreate struct {
 	Auth *NodeAuth `json:"auth,omitempty"`
 
-	// DialedFromHostId The Host that will dial this Node; it runs the probes
-	DialedFromHostId openapi_types.UUID `json:"dialed_from_host_id"`
-	DisplayName      *string            `json:"display_name,omitempty"`
-	Endpoint         Endpoint           `json:"endpoint"`
-	Name             string             `json:"name"`
-	Type             NodeCreateType     `json:"type"`
+	// DialHostIds The Hosts that may dial this Node, 1 to 32; each probes it. More can be added later.
+	DialHostIds []openapi_types.UUID `json:"dial_host_ids"`
+	DisplayName *string              `json:"display_name,omitempty"`
+	Endpoint    Endpoint             `json:"endpoint"`
+	Name        string               `json:"name"`
+	Type        NodeCreateType       `json:"type"`
 }
 
 // NodeCreateType defines model for NodeCreate.Type.
 type NodeCreateType string
+
+// NodeDialHost defines model for NodeDialHost.
+type NodeDialHost struct {
+	AddedAt *time.Time `json:"added_at,omitempty"`
+
+	// Capabilities The Node's capabilities as seen from this Host
+	Capabilities map[string]Capability `json:"capabilities"`
+
+	// HostDisplayName The Host's display name; absent when not set
+	HostDisplayName *string            `json:"host_display_name,omitempty"`
+	HostId          openapi_types.UUID `json:"host_id"`
+	HostName        string             `json:"host_name"`
+
+	// Routes Routes, not retired, that reach the Node from this Host
+	Routes int                `json:"routes"`
+	Status NodeDialHostStatus `json:"status"`
+}
+
+// NodeDialHostStatus defines model for NodeDialHost.Status.
+type NodeDialHostStatus string
 
 // NodeUpdate defines model for NodeUpdate.
 type NodeUpdate struct {
@@ -1655,10 +1683,16 @@ type UsageTotals struct {
 
 // ValidationIssue defines model for ValidationIssue.
 type ValidationIssue struct {
-	// CapabilityPath Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp
+	// CapabilityPath Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp_relay?host_id={dial_host_id}
 	CapabilityPath *string `json:"capability_path,omitempty"`
 	Code           string  `json:"code"`
-	Message        string  `json:"message"`
+
+	// DialHost An external Node's issue: the Host that dials it on this route, whose record of the Node was checked
+	DialHost *string `json:"dial_host,omitempty"`
+
+	// DialHostId The ID of dial_host
+	DialHostId *openapi_types.UUID `json:"dial_host_id,omitempty"`
+	Message    string              `json:"message"`
 
 	// NodeId The Node or Host the issue is about
 	NodeId  *openapi_types.UUID `json:"node_id,omitempty"`
@@ -1684,6 +1718,9 @@ type ValidationReport struct {
 
 // CredentialID defines model for CredentialID.
 type CredentialID = openapi_types.UUID
+
+// HostID defines model for HostID.
+type HostID = openapi_types.UUID
 
 // ID defines model for ID.
 type ID = openapi_types.UUID
@@ -1795,7 +1832,7 @@ type ListNodesParams struct {
 	// Type Only Nodes of one of these types
 	Type *[]string `form:"type,omitempty" json:"type,omitempty"`
 
-	// DialedFrom Only the Nodes this Host dials
+	// DialedFrom Only the Nodes this Host is one of the dialing Hosts of
 	DialedFrom *openapi_types.UUID `form:"dialed_from,omitempty" json:"dialed_from,omitempty"`
 
 	// Id Only these IDs, for looking up several at once
@@ -1818,6 +1855,18 @@ type ListNodesParams struct {
 
 	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
 	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// OverrideNodeCapabilityParams defines parameters for OverrideNodeCapability.
+type OverrideNodeCapabilityParams struct {
+	// HostId Only on this dialing Host's record
+	HostId *openapi_types.UUID `form:"host_id,omitempty" json:"host_id,omitempty"`
+}
+
+// ProbeNodeParams defines parameters for ProbeNode.
+type ProbeNodeParams struct {
+	// HostId Only from this dialing Host
+	HostId *openapi_types.UUID `form:"host_id,omitempty" json:"host_id,omitempty"`
 }
 
 // ListQuotasParams defines parameters for ListQuotas.
@@ -2303,12 +2352,18 @@ type ClientInterface interface {
 	UpdateNode(ctx context.Context, id ID, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// OverrideNodeCapabilityWithBody request with any body
-	OverrideNodeCapabilityWithBody(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	OverrideNodeCapabilityWithBody(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	OverrideNodeCapability(ctx context.Context, id ID, property string, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	OverrideNodeCapability(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveNodeDialHost request
+	RemoveNodeDialHost(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddNodeDialHost request
+	AddNodeDialHost(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProbeNode request
-	ProbeNode(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ProbeNode(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOperation request
 	GetOperation(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3264,8 +3319,8 @@ func (c *Client) UpdateNode(ctx context.Context, id ID, body UpdateNodeJSONReque
 	return c.Client.Do(req)
 }
 
-func (c *Client) OverrideNodeCapabilityWithBody(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOverrideNodeCapabilityRequestWithBody(c.Server, id, property, contentType, body)
+func (c *Client) OverrideNodeCapabilityWithBody(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverrideNodeCapabilityRequestWithBody(c.Server, id, property, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3276,8 +3331,8 @@ func (c *Client) OverrideNodeCapabilityWithBody(ctx context.Context, id ID, prop
 	return c.Client.Do(req)
 }
 
-func (c *Client) OverrideNodeCapability(ctx context.Context, id ID, property string, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOverrideNodeCapabilityRequest(c.Server, id, property, body)
+func (c *Client) OverrideNodeCapability(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverrideNodeCapabilityRequest(c.Server, id, property, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3288,8 +3343,32 @@ func (c *Client) OverrideNodeCapability(ctx context.Context, id ID, property str
 	return c.Client.Do(req)
 }
 
-func (c *Client) ProbeNode(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewProbeNodeRequest(c.Server, id)
+func (c *Client) RemoveNodeDialHost(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveNodeDialHostRequest(c.Server, id, hostId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) AddNodeDialHost(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddNodeDialHostRequest(c.Server, id, hostId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ProbeNode(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProbeNodeRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -6159,18 +6238,18 @@ func NewUpdateNodeRequestWithBody(server string, id ID, contentType string, body
 }
 
 // NewOverrideNodeCapabilityRequest calls the generic OverrideNodeCapability builder with application/json body
-func NewOverrideNodeCapabilityRequest(server string, id ID, property string, body OverrideNodeCapabilityJSONRequestBody) (*http.Request, error) {
+func NewOverrideNodeCapabilityRequest(server string, id ID, property string, params *OverrideNodeCapabilityParams, body OverrideNodeCapabilityJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewOverrideNodeCapabilityRequestWithBody(server, id, property, "application/json", bodyReader)
+	return NewOverrideNodeCapabilityRequestWithBody(server, id, property, params, "application/json", bodyReader)
 }
 
 // NewOverrideNodeCapabilityRequestWithBody generates requests for OverrideNodeCapability with any type of body
-func NewOverrideNodeCapabilityRequestWithBody(server string, id ID, property string, contentType string, body io.Reader) (*http.Request, error) {
+func NewOverrideNodeCapabilityRequestWithBody(server string, id ID, property string, params *OverrideNodeCapabilityParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -6202,6 +6281,28 @@ func NewOverrideNodeCapabilityRequestWithBody(server string, id ID, property str
 		return nil, err
 	}
 
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.HostId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "host_id", runtime.ParamLocationQuery, *params.HostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
 	req, err := http.NewRequest("PUT", queryURL.String(), body)
 	if err != nil {
 		return nil, err
@@ -6212,8 +6313,90 @@ func NewOverrideNodeCapabilityRequestWithBody(server string, id ID, property str
 	return req, nil
 }
 
+// NewRemoveNodeDialHostRequest generates requests for RemoveNodeDialHost
+func NewRemoveNodeDialHostRequest(server string, id ID, hostId HostID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "host_id", runtime.ParamLocationPath, hostId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s/dial-hosts/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddNodeDialHostRequest generates requests for AddNodeDialHost
+func NewAddNodeDialHostRequest(server string, id ID, hostId HostID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "host_id", runtime.ParamLocationPath, hostId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s/dial-hosts/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewProbeNodeRequest generates requests for ProbeNode
-func NewProbeNodeRequest(server string, id ID) (*http.Request, error) {
+func NewProbeNodeRequest(server string, id ID, params *ProbeNodeParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -6236,6 +6419,28 @@ func NewProbeNodeRequest(server string, id ID) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.HostId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "host_id", runtime.ParamLocationQuery, *params.HostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("POST", queryURL.String(), nil)
@@ -8496,12 +8701,18 @@ type ClientWithResponsesInterface interface {
 	UpdateNodeWithResponse(ctx context.Context, id ID, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error)
 
 	// OverrideNodeCapabilityWithBodyWithResponse request with any body
-	OverrideNodeCapabilityWithBodyWithResponse(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error)
+	OverrideNodeCapabilityWithBodyWithResponse(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error)
 
-	OverrideNodeCapabilityWithResponse(ctx context.Context, id ID, property string, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error)
+	OverrideNodeCapabilityWithResponse(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error)
+
+	// RemoveNodeDialHostWithResponse request
+	RemoveNodeDialHostWithResponse(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*RemoveNodeDialHostResponse, error)
+
+	// AddNodeDialHostWithResponse request
+	AddNodeDialHostWithResponse(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*AddNodeDialHostResponse, error)
 
 	// ProbeNodeWithResponse request
-	ProbeNodeWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeNodeResponse, error)
+	ProbeNodeWithResponse(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*ProbeNodeResponse, error)
 
 	// GetOperationWithResponse request
 	GetOperationWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetOperationResponse, error)
@@ -9838,6 +10049,52 @@ func (r OverrideNodeCapabilityResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r OverrideNodeCapabilityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RemoveNodeDialHostResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Node
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveNodeDialHostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveNodeDialHostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type AddNodeDialHostResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Node
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r AddNodeDialHostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddNodeDialHostResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -11434,25 +11691,43 @@ func (c *ClientWithResponses) UpdateNodeWithResponse(ctx context.Context, id ID,
 }
 
 // OverrideNodeCapabilityWithBodyWithResponse request with arbitrary body returning *OverrideNodeCapabilityResponse
-func (c *ClientWithResponses) OverrideNodeCapabilityWithBodyWithResponse(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error) {
-	rsp, err := c.OverrideNodeCapabilityWithBody(ctx, id, property, contentType, body, reqEditors...)
+func (c *ClientWithResponses) OverrideNodeCapabilityWithBodyWithResponse(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error) {
+	rsp, err := c.OverrideNodeCapabilityWithBody(ctx, id, property, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseOverrideNodeCapabilityResponse(rsp)
 }
 
-func (c *ClientWithResponses) OverrideNodeCapabilityWithResponse(ctx context.Context, id ID, property string, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error) {
-	rsp, err := c.OverrideNodeCapability(ctx, id, property, body, reqEditors...)
+func (c *ClientWithResponses) OverrideNodeCapabilityWithResponse(ctx context.Context, id ID, property string, params *OverrideNodeCapabilityParams, body OverrideNodeCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error) {
+	rsp, err := c.OverrideNodeCapability(ctx, id, property, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseOverrideNodeCapabilityResponse(rsp)
+}
+
+// RemoveNodeDialHostWithResponse request returning *RemoveNodeDialHostResponse
+func (c *ClientWithResponses) RemoveNodeDialHostWithResponse(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*RemoveNodeDialHostResponse, error) {
+	rsp, err := c.RemoveNodeDialHost(ctx, id, hostId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveNodeDialHostResponse(rsp)
+}
+
+// AddNodeDialHostWithResponse request returning *AddNodeDialHostResponse
+func (c *ClientWithResponses) AddNodeDialHostWithResponse(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*AddNodeDialHostResponse, error) {
+	rsp, err := c.AddNodeDialHost(ctx, id, hostId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddNodeDialHostResponse(rsp)
 }
 
 // ProbeNodeWithResponse request returning *ProbeNodeResponse
-func (c *ClientWithResponses) ProbeNodeWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeNodeResponse, error) {
-	rsp, err := c.ProbeNode(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ProbeNodeWithResponse(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*ProbeNodeResponse, error) {
+	rsp, err := c.ProbeNode(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13605,6 +13880,72 @@ func ParseOverrideNodeCapabilityResponse(rsp *http.Response) (*OverrideNodeCapab
 	}
 
 	response := &OverrideNodeCapabilityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Node
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveNodeDialHostResponse parses an HTTP response from a RemoveNodeDialHostWithResponse call
+func ParseRemoveNodeDialHostResponse(rsp *http.Response) (*RemoveNodeDialHostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveNodeDialHostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Node
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddNodeDialHostResponse parses an HTTP response from a AddNodeDialHostWithResponse call
+func ParseAddNodeDialHostResponse(rsp *http.Response) (*AddNodeDialHostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddNodeDialHostResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

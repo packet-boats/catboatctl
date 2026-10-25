@@ -19,6 +19,20 @@ catboatctl assignments add --subscriber alice --device laptop --route west-us
 catboatctl config export --subscriber alice --device laptop --format singbox
 ```
 
+### A Node several Hosts dial
+
+`--dialed-from` takes one Host or several, comma-separated. Each Host probes
+the Node itself, because the provider's allowlist, NAT and the exit address
+can differ from one Host to another, and a route is checked against the Host
+that dials the Node on it. Add or remove a Host later:
+
+```sh
+catboatctl nodes add-host socks-c vps-a --wait   # vps-a probes socks-c
+catboatctl nodes get socks-c                      # each Host's results and routes
+catboatctl nodes probe socks-c --host vps-a       # probe again from one Host
+catboatctl nodes remove-host socks-c vps-a        # refused while a route reaches socks-c from vps-a
+```
+
 `catboatctl help` lists every command. Add `-o json` to any command for JSON
 output. The login is saved in `~/.config/catboat/config.json` (or
 `$CATBOAT_CONFIG`); the control plane CA is pinned by fingerprint, with no

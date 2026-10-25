@@ -75,11 +75,13 @@ func init() {
 	register("hosts probe", "HOST [--wait]: probe what the Host reaches as a route's exit (UDP, IPv6)", cmdHostProbe)
 	register("hosts override", "HOST udp_outbound|ipv6_egress --state declared|false --reason: override a probe result", cmdHostOverride)
 
-	register("nodes import", "--name [--display-name] --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
+	register("nodes import", "--name [--display-name] --endpoint HOST:PORT --dialed-from HOST[,HOST...] [--username --password-file] [--wait]: import a SOCKS5 Node that these Hosts may dial", cmdNodeImport)
 	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--tag T,...] [--sort F] [--limit N]: list Nodes", cmdNodeList)
-	register("nodes get", "NODE: show a Node and its capabilities", cmdNodeGet)
-	register("nodes probe", "NODE [--wait]: probe again from the dialing Host", cmdNodeProbe)
-	register("nodes override", "NODE PROPERTY --state declared|false [--value] --reason: override a probe result", cmdNodeOverride)
+	register("nodes get", "NODE: show a Node and its capabilities from each Host that dials it", cmdNodeGet)
+	register("nodes add-host", "NODE HOST [--wait]: let one more Host dial a Node; it probes the Node", cmdNodeAddHost)
+	register("nodes remove-host", "NODE HOST: stop a Host dialing a Node, once no route reaches the Node from it", cmdNodeRemoveHost)
+	register("nodes probe", "NODE [--host HOST] [--wait]: probe again from each dialing Host, or one", cmdNodeProbe)
+	register("nodes override", "NODE PROPERTY [--host HOST] --state declared|false [--value] --reason: override a probe result, for one dialing Host or all", cmdNodeOverride)
 	register("nodes delete", "NODE: delete a Node no route uses", cmdNodeDelete)
 
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
@@ -670,7 +672,7 @@ func cmdNodeImport(ctx context.Context, args []string) error {
 	name := fs.String("name", "", "Node name")
 	display := fs.String("display-name", "", "readable name the console shows, such as \"日本 SOCKS\"")
 	endpoint := fs.String("endpoint", "", "SOCKS5 address, host:port")
-	from := fs.String("dialed-from", "", "the Host that dials this Node; it runs the probes")
+	from := fs.String("dialed-from", "", "the Hosts that may dial this Node, comma-separated (names or IDs); each probes it")
 	user := fs.String("username", "", "SOCKS5 username")
 	pwFile := fs.String("password-file", "", "file with the SOCKS5 password")
 	pwEnv := fs.String("password-env", "", "environment variable with the SOCKS5 password")
@@ -687,11 +689,17 @@ func cmdNodeImport(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	h, err := resolveHost(ctx, c, *from)
-	if err != nil {
-		return err
+	if *from == "" {
+		return errors.New("--dialed-from: name at least one Host")
 	}
-	body := client.NodeCreate{Name: *name, Type: client.ExternalSocks, Endpoint: client.Endpoint{Host: host, Port: port}, DialedFromHostId: h.Id}
+	body := client.NodeCreate{Name: *name, Type: client.ExternalSocks, Endpoint: client.Endpoint{Host: host, Port: port}}
+	for _, ref := range *csv(*from) {
+		h, err := resolveHost(ctx, c, ref)
+		if err != nil {
+			return err
+		}
+		body.DialHostIds = append(body.DialHostIds, h.Id)
+	}
 	if *display != "" {
 		body.DisplayName = display
 	}
@@ -740,9 +748,47 @@ var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress",
 
 func printNode(n client.Node) {
 	fmt.Printf("%s  %s  %s:%d  status %s\n", labelled(n.DisplayName, n.Name), n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
-	printCaps(n.Capabilities, capOrder)
+	for _, d := range n.DialHosts {
+		fmt.Printf("from %s  %s  %s\n", labelled(d.HostDisplayName, d.HostName), d.Status, plural(d.Routes, "route"))
+		printCaps(d.Capabilities, capOrder)
+	}
 	printIPInfo(n.IpInfo)
 	printTags(n.Tags)
+}
+
+// plural is "1 route" or "3 routes".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// dialHostNames are the Hosts that dial a Node, and egresses the distinct
+// exit addresses their probes saw.
+func dialHostNames(n client.Node) (names, egresses string) {
+	var hs, es []string
+	for _, d := range n.DialHosts {
+		hs = append(hs, d.HostName)
+		if e := deref(d.Capabilities["egress_address"].Value); e != "" && !slices.Contains(es, e) {
+			es = append(es, e)
+		}
+	}
+	return strings.Join(hs, ","), strings.Join(es, ",")
+}
+
+// dialHostOf finds one of the Hosts that dial a Node.
+func dialHostOf(ctx context.Context, c *client.Client, n client.Node, ref string) (uuid.UUID, error) {
+	h, err := resolveHost(ctx, c, ref)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	for _, d := range n.DialHosts {
+		if d.HostId == h.Id {
+			return h.Id, nil
+		}
+	}
+	return uuid.Nil, fmt.Errorf("%s does not dial %s", h.Name, n.Name)
 }
 
 // printCaps prints capabilities in order, with who overrode them and why.
@@ -794,8 +840,9 @@ func cmdNodeList(ctx context.Context, args []string) error {
 	tw := table()
 	fmt.Fprintln(tw, "NAME\tDISPLAY NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS\tDIALED FROM\tTAGS")
 	for _, n := range ns.Items {
+		hosts, egress := dialHostNames(n)
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s:%d\t%s\t%s\t%s\t%s\n", n.Name, orDash(deref(n.DisplayName)), n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status,
-			deref(n.Capabilities["egress_address"].Value), deref(n.DialedFromHostName), tagText(n.Tags))
+			egress, hosts, tagText(n.Tags))
 	}
 	tw.Flush()
 	shown(len(ns.Items), ns.Total)
@@ -818,15 +865,15 @@ func cmdNodeGet(ctx context.Context, args []string) error {
 	return nil
 }
 
-func cmdNodeProbe(ctx context.Context, args []string) error {
-	fs := flags("nodes probe")
-	wait := fs.Bool("wait", false, "wait for the result")
+func cmdNodeAddHost(ctx context.Context, args []string) error {
+	fs := flags("nodes add-host")
+	wait := fs.Bool("wait", false, "wait for the Host's probe")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 {
-		return errors.New("usage: nodes probe NODE [--wait]")
+	if len(pos) != 2 {
+		return errors.New("usage: nodes add-host NODE HOST [--wait]")
 	}
 	c, _, err := api()
 	if err != nil {
@@ -836,7 +883,77 @@ func cmdNodeProbe(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if n, err = decode[client.Node](c.ProbeNode(ctx, n.Id)); err != nil {
+	h, err := resolveHost(ctx, c, pos[1])
+	if err != nil {
+		return err
+	}
+	if n, err = decode[client.Node](c.AddNodeDialHost(ctx, n.Id, h.Id)); err != nil {
+		return err
+	}
+	if *wait {
+		if n, err = waitProbe(ctx, c, n); err != nil {
+			return err
+		}
+	}
+	if output == "json" {
+		return printJSON(n)
+	}
+	printNode(n)
+	return nil
+}
+
+func cmdNodeRemoveHost(ctx context.Context, args []string) error {
+	if len(args) != 2 {
+		return errors.New("usage: nodes remove-host NODE HOST")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, args[0])
+	if err != nil {
+		return err
+	}
+	h, err := dialHostOf(ctx, c, n, args[1])
+	if err != nil {
+		return err
+	}
+	n, err = decode[client.Node](c.RemoveNodeDialHost(ctx, n.Id, h))
+	if err != nil || output == "json" {
+		return orJSON(n, err)
+	}
+	printNode(n)
+	return nil
+}
+
+func cmdNodeProbe(ctx context.Context, args []string) error {
+	fs := flags("nodes probe")
+	wait := fs.Bool("wait", false, "wait for the result")
+	from := fs.String("host", "", "probe only from this dialing Host (name or ID)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New("usage: nodes probe NODE [--host HOST] [--wait]")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	var p client.ProbeNodeParams
+	if *from != "" {
+		h, err := dialHostOf(ctx, c, n, *from)
+		if err != nil {
+			return err
+		}
+		p.HostId = &h
+	}
+	if n, err = decode[client.Node](c.ProbeNode(ctx, n.Id, &p)); err != nil {
 		return err
 	}
 	if *wait {
@@ -853,6 +970,7 @@ func cmdNodeProbe(ctx context.Context, args []string) error {
 
 func cmdNodeOverride(ctx context.Context, args []string) error {
 	fs := flags("nodes override")
+	from := fs.String("host", "", "only for this dialing Host (name or ID); without it, for every Host that dials the Node")
 	state := fs.String("state", "", "declared or false")
 	value := fs.String("value", "", "value, e.g. the egress address")
 	reason := fs.String("reason", "", "why the probe result is overridden (audited)")
@@ -861,7 +979,7 @@ func cmdNodeOverride(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(pos) != 2 {
-		return errors.New("usage: nodes override NODE PROPERTY --state declared|false [--value V] --reason R")
+		return errors.New("usage: nodes override NODE PROPERTY [--host HOST] --state declared|false [--value V] --reason R")
 	}
 	c, _, err := api()
 	if err != nil {
@@ -875,7 +993,15 @@ func cmdNodeOverride(ctx context.Context, args []string) error {
 	if *value != "" {
 		body.Value = value
 	}
-	n, err = decode[client.Node](c.OverrideNodeCapability(ctx, n.Id, pos[1], body))
+	var p client.OverrideNodeCapabilityParams
+	if *from != "" {
+		h, err := dialHostOf(ctx, c, n, *from)
+		if err != nil {
+			return err
+		}
+		p.HostId = &h
+	}
+	n, err = decode[client.Node](c.OverrideNodeCapability(ctx, n.Id, pos[1], &p, body))
 	if err != nil || output == "json" {
 		return orJSON(n, err)
 	}
@@ -945,6 +1071,9 @@ func where(i client.ValidationIssue) string {
 	}
 	if i.Property != nil {
 		parts = append(parts, "property "+*i.Property)
+	}
+	if i.DialHost != nil {
+		parts = append(parts, "from "+*i.DialHost)
 	}
 	if i.CapabilityPath != nil {
 		parts = append(parts, *i.CapabilityPath)
