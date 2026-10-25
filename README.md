@@ -136,3 +136,19 @@ catboatctl ip-data get
 Credentials are write-only: the control plane seals them and never shows them
 again. Tags and IP info only help you find things; they never change how a
 route is checked or deployed.
+
+### Latency
+
+Each Host's Agent times TCP handshakes to the tenant's other Hosts every five
+minutes, and to SOCKS5 Nodes every thirty, and counts UDP checks that don't
+come back. Hosts answer these checks on one port, 19100 by default, TCP and
+UDP, so let the tenant's Hosts reach each other there.
+
+```sh
+catboatctl latency list                         # every pair, last 24 hours
+catboatctl latency list --from vps-a
+catboatctl latency measure vps-a vps-b          # measure one pair now
+```
+
+A round trip here is a TCP handshake, not a ping, and a route's time through
+an engine adds the protocols' own handshakes.

@@ -572,6 +572,46 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RealityCheckList' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/latency-matrix:
+    get:
+      operationId: getLatencyMatrix
+      summary: >-
+        Round trips between the tenant's Hosts, and from its Hosts to external Nodes, over the last 24 hours.
+        Each Host's Agent times TCP handshakes to the other Hosts' latency responders every five minutes, and
+        counts the UDP checks that come back; and times TCP handshakes with the SOCKS5 greeting to each Node
+        every 30 minutes.
+      parameters:
+        - name: from_host_id
+          in: query
+          description: Only the pairs measured from this Host
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Latency matrix
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LatencyMatrix' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/latency-matrix:measure:
+    post:
+      operationId: measureLatency
+      summary: >-
+        Measure one pair now, from a Host to another Host or to a Node, and wait for the result. At most once a
+        minute for each pair: 429 rate_limited. 409 agent_unavailable while the Host's Agent is offline; 409
+        agent_upgrade_required when it cannot measure latency; 409 latency_off when the control plane doesn't
+        measure latency.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LatencyMeasureRequest' }
+      responses:
+        '200':
+          description: The pair, with the new measurement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LatencyPair' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/route-drafts:
     post:
       operationId: createRouteDraft
@@ -2527,6 +2567,59 @@ components:
               ok: { type: boolean }
               detail: { type: string }
         checked_at: { type: string, format: date-time }
+    LatencyMatrix:
+      type: object
+      required: [port, host_every_seconds, node_every_seconds, pairs, responders]
+      properties:
+        port: { type: integer, description: 'The port every Host answers latency checks on, TCP and UDP, from the tenant''s other Hosts; 0 when latency is not measured' }
+        host_every_seconds: { type: integer, description: How often each Host measures the other Hosts }
+        node_every_seconds: { type: integer, description: How often each Host measures each Node }
+        pairs:
+          type: array
+          items: { $ref: '#/components/schemas/LatencyPair' }
+        responders:
+          type: array
+          items: { $ref: '#/components/schemas/LatencyResponder' }
+    LatencyPair:
+      type: object
+      description: >-
+        What one Host measured to another Host or a Node over the last 24 hours. A round trip is that of a TCP
+        handshake; each measurement takes the median and the 95th percentile of its handshakes.
+      required: [from_host_id, to_kind, to_id, state, samples, measured_at]
+      properties:
+        from_host_id: { type: string, format: uuid }
+        to_kind: { type: string, enum: [host, node] }
+        to_id: { type: string, format: uuid }
+        family: { type: string, enum: [ipv4, ipv6], description: The address family of the address dialed }
+        state:
+          type: string
+          enum: [ok, failed, stale]
+          description: >-
+            ok: the last measurement reached it. failed: the last one didn't, and error says why. stale: no
+            measurement for three rounds.
+        rtt_p50_ms: { type: number, nullable: true, description: 'Median round trip, of the measurements'' medians' }
+        rtt_p95_ms: { type: number, nullable: true, description: '95th percentile round trip, of the measurements'' 95th percentiles' }
+        loss: { type: number, nullable: true, description: 'Share of UDP checks that did not come back, 0 to 1; Hosts only' }
+        handshake_ms: { type: number, nullable: true, description: 'Nodes: median time of the SOCKS5 greeting and authentication' }
+        samples: { type: integer, description: Measurements in the last 24 hours }
+        measured_at: { type: string, format: date-time, description: The last measurement }
+        error: { type: string, description: What the last measurement could not do }
+    LatencyResponder:
+      type: object
+      description: A Host's latency responder, as its Agent last reported it
+      required: [host_id, listening]
+      properties:
+        host_id: { type: string, format: uuid }
+        port: { type: integer }
+        listening: { type: boolean }
+        error: { type: string, description: 'Why it is not listening, such as the port being in use' }
+        checked_at: { type: string, format: date-time }
+    LatencyMeasureRequest:
+      type: object
+      required: [from_host_id, to_id]
+      properties:
+        from_host_id: { type: string, format: uuid }
+        to_id: { type: string, format: uuid, description: A Host or a Node of the same tenant }
     Alert:
       type: object
       required: [id, type, subject_type, subject_id, state, opened_at, last_seen_at, occurrences]

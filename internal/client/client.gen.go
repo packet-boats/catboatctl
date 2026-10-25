@@ -123,6 +123,25 @@ const (
 	UnencryptedSegment   ImpactSummaryRequiredConfirmations = "unencrypted_segment"
 )
 
+// Defines values for LatencyPairFamily.
+const (
+	Ipv4 LatencyPairFamily = "ipv4"
+	Ipv6 LatencyPairFamily = "ipv6"
+)
+
+// Defines values for LatencyPairState.
+const (
+	Failed LatencyPairState = "failed"
+	Ok     LatencyPairState = "ok"
+	Stale  LatencyPairState = "stale"
+)
+
+// Defines values for LatencyPairToKind.
+const (
+	LatencyPairToKindHost LatencyPairToKind = "host"
+	LatencyPairToKindNode LatencyPairToKind = "node"
+)
+
 // Defines values for LicenseState.
 const (
 	LicenseStateActive    LicenseState = "active"
@@ -951,6 +970,81 @@ type InterfaceUsageDay struct {
 	TxBytes   int64              `json:"tx_bytes"`
 }
 
+// LatencyMatrix defines model for LatencyMatrix.
+type LatencyMatrix struct {
+	// HostEverySeconds How often each Host measures the other Hosts
+	HostEverySeconds int `json:"host_every_seconds"`
+
+	// NodeEverySeconds How often each Host measures each Node
+	NodeEverySeconds int           `json:"node_every_seconds"`
+	Pairs            []LatencyPair `json:"pairs"`
+
+	// Port The port every Host answers latency checks on, TCP and UDP, from the tenant's other Hosts; 0 when latency is not measured
+	Port       int                `json:"port"`
+	Responders []LatencyResponder `json:"responders"`
+}
+
+// LatencyMeasureRequest defines model for LatencyMeasureRequest.
+type LatencyMeasureRequest struct {
+	FromHostId openapi_types.UUID `json:"from_host_id"`
+
+	// ToId A Host or a Node of the same tenant
+	ToId openapi_types.UUID `json:"to_id"`
+}
+
+// LatencyPair What one Host measured to another Host or a Node over the last 24 hours. A round trip is that of a TCP handshake; each measurement takes the median and the 95th percentile of its handshakes.
+type LatencyPair struct {
+	// Error What the last measurement could not do
+	Error *string `json:"error,omitempty"`
+
+	// Family The address family of the address dialed
+	Family     *LatencyPairFamily `json:"family,omitempty"`
+	FromHostId openapi_types.UUID `json:"from_host_id"`
+
+	// HandshakeMs Nodes: median time of the SOCKS5 greeting and authentication
+	HandshakeMs *float32 `json:"handshake_ms"`
+
+	// Loss Share of UDP checks that did not come back, 0 to 1; Hosts only
+	Loss *float32 `json:"loss"`
+
+	// MeasuredAt The last measurement
+	MeasuredAt time.Time `json:"measured_at"`
+
+	// RttP50Ms Median round trip, of the measurements' medians
+	RttP50Ms *float32 `json:"rtt_p50_ms"`
+
+	// RttP95Ms 95th percentile round trip, of the measurements' 95th percentiles
+	RttP95Ms *float32 `json:"rtt_p95_ms"`
+
+	// Samples Measurements in the last 24 hours
+	Samples int `json:"samples"`
+
+	// State ok: the last measurement reached it. failed: the last one didn't, and error says why. stale: no measurement for three rounds.
+	State  LatencyPairState   `json:"state"`
+	ToId   openapi_types.UUID `json:"to_id"`
+	ToKind LatencyPairToKind  `json:"to_kind"`
+}
+
+// LatencyPairFamily The address family of the address dialed
+type LatencyPairFamily string
+
+// LatencyPairState ok: the last measurement reached it. failed: the last one didn't, and error says why. stale: no measurement for three rounds.
+type LatencyPairState string
+
+// LatencyPairToKind defines model for LatencyPair.ToKind.
+type LatencyPairToKind string
+
+// LatencyResponder A Host's latency responder, as its Agent last reported it
+type LatencyResponder struct {
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+
+	// Error Why it is not listening, such as the port being in use
+	Error     *string            `json:"error,omitempty"`
+	HostId    openapi_types.UUID `json:"host_id"`
+	Listening bool               `json:"listening"`
+	Port      *int               `json:"port,omitempty"`
+}
+
 // License defines model for License.
 type License struct {
 	BillingPeriod *string `json:"billing_period"`
@@ -1684,6 +1778,12 @@ type GetHostInterfaceUsageParams struct {
 	To   *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// GetLatencyMatrixParams defines parameters for GetLatencyMatrix.
+type GetLatencyMatrixParams struct {
+	// FromHostId Only the pairs measured from this Host
+	FromHostId *openapi_types.UUID `form:"from_host_id,omitempty" json:"from_host_id,omitempty"`
+}
+
 // ListNodesParams defines parameters for ListNodes.
 type ListNodesParams struct {
 	// Q Search text; each list says which fields it matches. % and _ are plain characters.
@@ -1885,6 +1985,9 @@ type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
 
 // UpdateIPDataJSONRequestBody defines body for UpdateIPData for application/json ContentType.
 type UpdateIPDataJSONRequestBody = IPDataUpdate
+
+// MeasureLatencyJSONRequestBody defines body for MeasureLatency for application/json ContentType.
+type MeasureLatencyJSONRequestBody = LatencyMeasureRequest
 
 // ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
 type ImportLicenseJSONRequestBody = LicenseImport
@@ -2144,6 +2247,14 @@ type ClientInterface interface {
 
 	// RefreshIPData request
 	RefreshIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLatencyMatrix request
+	GetLatencyMatrix(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MeasureLatencyWithBody request with any body
+	MeasureLatencyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	MeasureLatency(ctx context.Context, body MeasureLatencyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetLicense request
 	GetLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2903,6 +3014,42 @@ func (c *Client) ReloadIPData(ctx context.Context, reqEditors ...RequestEditorFn
 
 func (c *Client) RefreshIPData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefreshIPDataRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetLatencyMatrix(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLatencyMatrixRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) MeasureLatencyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMeasureLatencyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) MeasureLatency(ctx context.Context, body MeasureLatencyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMeasureLatencyRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5312,6 +5459,95 @@ func NewRefreshIPDataRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetLatencyMatrixRequest generates requests for GetLatencyMatrix
+func NewGetLatencyMatrixRequest(server string, params *GetLatencyMatrixParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/latency-matrix")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.FromHostId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from_host_id", runtime.ParamLocationQuery, *params.FromHostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMeasureLatencyRequest calls the generic MeasureLatency builder with application/json body
+func NewMeasureLatencyRequest(server string, body MeasureLatencyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMeasureLatencyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewMeasureLatencyRequestWithBody generates requests for MeasureLatency with any type of body
+func NewMeasureLatencyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/latency-matrix:measure")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -8205,6 +8441,14 @@ type ClientWithResponsesInterface interface {
 	// RefreshIPDataWithResponse request
 	RefreshIPDataWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshIPDataResponse, error)
 
+	// GetLatencyMatrixWithResponse request
+	GetLatencyMatrixWithResponse(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*GetLatencyMatrixResponse, error)
+
+	// MeasureLatencyWithBodyWithResponse request with any body
+	MeasureLatencyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MeasureLatencyResponse, error)
+
+	MeasureLatencyWithResponse(ctx context.Context, body MeasureLatencyJSONRequestBody, reqEditors ...RequestEditorFn) (*MeasureLatencyResponse, error)
+
 	// GetLicenseWithResponse request
 	GetLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseResponse, error)
 
@@ -9235,6 +9479,52 @@ func (r RefreshIPDataResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RefreshIPDataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetLatencyMatrixResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LatencyMatrix
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLatencyMatrixResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLatencyMatrixResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type MeasureLatencyResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LatencyPair
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r MeasureLatencyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MeasureLatencyResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -10967,6 +11257,32 @@ func (c *ClientWithResponses) RefreshIPDataWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseRefreshIPDataResponse(rsp)
+}
+
+// GetLatencyMatrixWithResponse request returning *GetLatencyMatrixResponse
+func (c *ClientWithResponses) GetLatencyMatrixWithResponse(ctx context.Context, params *GetLatencyMatrixParams, reqEditors ...RequestEditorFn) (*GetLatencyMatrixResponse, error) {
+	rsp, err := c.GetLatencyMatrix(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLatencyMatrixResponse(rsp)
+}
+
+// MeasureLatencyWithBodyWithResponse request with arbitrary body returning *MeasureLatencyResponse
+func (c *ClientWithResponses) MeasureLatencyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MeasureLatencyResponse, error) {
+	rsp, err := c.MeasureLatencyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMeasureLatencyResponse(rsp)
+}
+
+func (c *ClientWithResponses) MeasureLatencyWithResponse(ctx context.Context, body MeasureLatencyJSONRequestBody, reqEditors ...RequestEditorFn) (*MeasureLatencyResponse, error) {
+	rsp, err := c.MeasureLatency(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMeasureLatencyResponse(rsp)
 }
 
 // GetLicenseWithResponse request returning *GetLicenseResponse
@@ -12797,6 +13113,72 @@ func ParseRefreshIPDataResponse(rsp *http.Response) (*RefreshIPDataResponse, err
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLatencyMatrixResponse parses an HTTP response from a GetLatencyMatrixWithResponse call
+func ParseGetLatencyMatrixResponse(rsp *http.Response) (*GetLatencyMatrixResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLatencyMatrixResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LatencyMatrix
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMeasureLatencyResponse parses an HTTP response from a MeasureLatencyWithResponse call
+func ParseMeasureLatencyResponse(rsp *http.Response) (*MeasureLatencyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MeasureLatencyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LatencyPair
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
