@@ -202,7 +202,34 @@ paths:
   /v1/hosts:
     get:
       operationId: listHosts
-      summary: Hosts and their enrollment state
+      summary: Hosts and their enrollment state, a page at a time
+      description: >-
+        q matches any part of the name, the address other hops dial, the
+        detected address and the source address, ignoring case; a whole ID
+        matches that Host. Filters of different names must all match; the
+        values of one filter are alternatives.
+      parameters:
+        - $ref: '#/components/parameters/ListQuery'
+        - name: status
+          in: query
+          description: 'Only Hosts in one of these states: enrolling, ready, unreachable, draining, decommissioned'
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+        - name: stale
+          in: query
+          description: true for only the Hosts whose policy_stale is true, false for only the others
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/ListID'
+        - $ref: '#/components/parameters/ListName'
+        - name: sort
+          in: query
+          description: 'One of name, status, last_seen_at, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          schema: { type: string, maxLength: 20, default: name }
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListCursor'
       responses:
         '200':
           description: Hosts
@@ -210,11 +237,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, total]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Host' }
+                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
+                  counts:
+                    type: object
+                    description: Matches per status, counted with every filter but status
+                    additionalProperties: { type: integer }
         default: { $ref: '#/components/responses/Problem' }
   /v1/hosts/{id}:
     get:
@@ -301,6 +334,42 @@ paths:
   /v1/nodes:
     get:
       operationId: listNodes
+      summary: External Nodes, a page at a time
+      description: >-
+        q matches any part of the name, the endpoint's host and the probed
+        egress address, ignoring case; a whole ID matches that Node. Filters
+        of different names must all match; the values of one filter are
+        alternatives.
+      parameters:
+        - $ref: '#/components/parameters/ListQuery'
+        - name: status
+          in: query
+          description: 'Only Nodes in one of these states: pending, probing, ready, failed'
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+        - name: type
+          in: query
+          description: Only Nodes of one of these types
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+        - name: dialed_from
+          in: query
+          description: Only the Nodes this Host dials
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/ListID'
+        - $ref: '#/components/parameters/ListName'
+        - name: sort
+          in: query
+          description: 'One of name, status, type, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          schema: { type: string, maxLength: 20, default: name }
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListCursor'
       responses:
         '200':
           description: Nodes
@@ -308,11 +377,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, total]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Node' }
+                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
+                  counts:
+                    type: object
+                    description: Matches per status, counted with every filter but status
+                    additionalProperties: { type: integer }
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createNode
@@ -616,11 +691,41 @@ paths:
   /v1/route-instances:
     get:
       operationId: listRouteInstances
+      summary: Route instances, a page at a time
+      description: >-
+        q matches any part of the name, ignoring case; a whole ID matches
+        that route. Filters of different names must all match; the values
+        of one filter are alternatives.
       parameters:
+        - $ref: '#/components/parameters/ListQuery'
         - name: uses
           in: query
           description: Only the routes that are not retired and whose path includes this Host or external Node
           schema: { type: string, format: uuid }
+        - name: health
+          in: query
+          description: 'Only routes in one of these health states: healthy, degraded, down, unknown'
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+        - name: lifecycle
+          in: query
+          description: 'Only routes in one of these lifecycle states: provisioning, active, suspended, retired'
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+        - $ref: '#/components/parameters/ListID'
+        - $ref: '#/components/parameters/ListName'
+        - name: sort
+          in: query
+          description: 'One of name, health, revision, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          schema: { type: string, maxLength: 20, default: name }
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListCursor'
       responses:
         '200':
           description: Route instances
@@ -628,11 +733,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, total]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/RouteInstance' }
+                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
+                  counts:
+                    type: object
+                    description: Matches per health state, counted with every filter but health
+                    additionalProperties: { type: integer }
         default: { $ref: '#/components/responses/Problem' }
   /v1/route-instances/{id}:
     get:
@@ -662,6 +773,38 @@ paths:
   /v1/subscribers:
     get:
       operationId: listSubscribers
+      summary: Subscribers, a page at a time
+      description: >-
+        q matches any part of the name, the external ID and the names of
+        the subscriber's devices, ignoring case; a whole ID matches that
+        subscriber. Filters of different names must all match; the values
+        of one filter are alternatives.
+      parameters:
+        - $ref: '#/components/parameters/ListQuery'
+        - name: status
+          in: query
+          description: 'Only subscribers in one of these states: active, suspended, expired'
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+        - name: route
+          in: query
+          description: Only the subscribers with a device, not deleted, that has this route assigned
+          schema: { type: string, format: uuid }
+        - name: external_id
+          in: query
+          description: Only the subscriber with this external ID
+          schema: { type: string, maxLength: 128 }
+        - $ref: '#/components/parameters/ListID'
+        - $ref: '#/components/parameters/ListName'
+        - name: sort
+          in: query
+          description: 'One of name, status, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          schema: { type: string, maxLength: 20, default: created_at }
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListCursor'
       responses:
         '200':
           description: Subscribers
@@ -669,11 +812,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, total]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Subscriber' }
+                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
+                  counts:
+                    type: object
+                    description: Matches per status, counted with every filter but status
+                    additionalProperties: { type: integer }
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createSubscriber
@@ -1205,6 +1354,41 @@ components:
       required: true
       description: Case and the hyphen don't matter
       schema: { type: string, maxLength: 16, example: BDKM-QRTW }
+    ListQuery:
+      name: q
+      in: query
+      description: Search text; each list says which fields it matches. % and _ are plain characters.
+      schema: { type: string, maxLength: 100 }
+    ListID:
+      name: id
+      in: query
+      description: Only these IDs, for looking up several at once
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 500
+        items: { type: string, format: uuid }
+    ListName:
+      name: name
+      in: query
+      description: Only these exact names, for looking up several at once
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 500
+        items: { type: string }
+    ListLimit:
+      name: limit
+      in: query
+      description: Items per page
+      schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+    ListCursor:
+      name: cursor
+      in: query
+      description: next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
+      schema: { type: string, maxLength: 200 }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1457,6 +1641,7 @@ components:
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         has_auth: { type: boolean }
         dialed_from_host_id: { type: string, format: uuid }
+        dialed_from_host_name: { type: string }
         status: { type: string, enum: [pending, probing, ready, failed] }
         capabilities:
           type: object
@@ -1672,6 +1857,7 @@ components:
         external_id: { type: string }
         status: { type: string, enum: [active, suspended, expired, deleted] }
         created_at: { type: string, format: date-time }
+        device_count: { type: integer, description: 'In lists: the devices the subscriber has, revoked ones included and deleted ones not' }
     CredentialCreate:
       type: object
       required: [name]

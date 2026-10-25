@@ -802,15 +802,16 @@ type MemberUpdateRole string
 
 // Node defines model for Node.
 type Node struct {
-	Capabilities     map[string]Capability `json:"capabilities"`
-	CreatedAt        *time.Time            `json:"created_at,omitempty"`
-	DialedFromHostId *openapi_types.UUID   `json:"dialed_from_host_id,omitempty"`
-	Endpoint         Endpoint              `json:"endpoint"`
-	HasAuth          bool                  `json:"has_auth"`
-	Id               openapi_types.UUID    `json:"id"`
-	Name             string                `json:"name"`
-	Status           NodeStatus            `json:"status"`
-	Type             string                `json:"type"`
+	Capabilities       map[string]Capability `json:"capabilities"`
+	CreatedAt          *time.Time            `json:"created_at,omitempty"`
+	DialedFromHostId   *openapi_types.UUID   `json:"dialed_from_host_id,omitempty"`
+	DialedFromHostName *string               `json:"dialed_from_host_name,omitempty"`
+	Endpoint           Endpoint              `json:"endpoint"`
+	HasAuth            bool                  `json:"has_auth"`
+	Id                 openapi_types.UUID    `json:"id"`
+	Name               string                `json:"name"`
+	Status             NodeStatus            `json:"status"`
+	Type               string                `json:"type"`
 }
 
 // NodeStatus defines model for Node.Status.
@@ -1104,11 +1105,14 @@ type RouteTopology struct {
 
 // Subscriber defines model for Subscriber.
 type Subscriber struct {
-	CreatedAt  time.Time          `json:"created_at"`
-	ExternalId *string            `json:"external_id,omitempty"`
-	Id         openapi_types.UUID `json:"id"`
-	Name       string             `json:"name"`
-	Status     SubscriberStatus   `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeviceCount In lists: the devices the subscriber has, revoked ones included and deleted ones not
+	DeviceCount *int               `json:"device_count,omitempty"`
+	ExternalId  *string            `json:"external_id,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+	Status      SubscriberStatus   `json:"status"`
 }
 
 // SubscriberStatus defines model for Subscriber.Status.
@@ -1279,6 +1283,21 @@ type ID = openapi_types.UUID
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// ListCursor defines model for ListCursor.
+type ListCursor = string
+
+// ListID defines model for ListID.
+type ListID = []openapi_types.UUID
+
+// ListLimit defines model for ListLimit.
+type ListLimit = int
+
+// ListName defines model for ListName.
+type ListName = []string
+
+// ListQuery defines model for ListQuery.
+type ListQuery = string
+
 // UserCode defines model for UserCode.
 type UserCode = string
 
@@ -1303,6 +1322,33 @@ type ApplyDeploymentPlanParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ListHostsParams defines parameters for ListHosts.
+type ListHostsParams struct {
+	// Q Search text; each list says which fields it matches. % and _ are plain characters.
+	Q *ListQuery `form:"q,omitempty" json:"q,omitempty"`
+
+	// Status Only Hosts in one of these states: enrolling, ready, unreachable, draining, decommissioned
+	Status *[]string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Stale true for only the Hosts whose policy_stale is true, false for only the others
+	Stale *bool `form:"stale,omitempty" json:"stale,omitempty"`
+
+	// Id Only these IDs, for looking up several at once
+	Id *ListID `form:"id,omitempty" json:"id,omitempty"`
+
+	// Name Only these exact names, for looking up several at once
+	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Sort One of name, status, last_seen_at, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Limit Items per page
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
+	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // OverrideHostCapabilityParamsProperty defines parameters for OverrideHostCapability.
 type OverrideHostCapabilityParamsProperty string
 
@@ -1310,6 +1356,36 @@ type OverrideHostCapabilityParamsProperty string
 type GetHostInterfaceUsageParams struct {
 	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
 	To   *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// ListNodesParams defines parameters for ListNodes.
+type ListNodesParams struct {
+	// Q Search text; each list says which fields it matches. % and _ are plain characters.
+	Q *ListQuery `form:"q,omitempty" json:"q,omitempty"`
+
+	// Status Only Nodes in one of these states: pending, probing, ready, failed
+	Status *[]string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Type Only Nodes of one of these types
+	Type *[]string `form:"type,omitempty" json:"type,omitempty"`
+
+	// DialedFrom Only the Nodes this Host dials
+	DialedFrom *openapi_types.UUID `form:"dialed_from,omitempty" json:"dialed_from,omitempty"`
+
+	// Id Only these IDs, for looking up several at once
+	Id *ListID `form:"id,omitempty" json:"id,omitempty"`
+
+	// Name Only these exact names, for looking up several at once
+	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Sort One of name, status, type, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Limit Items per page
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
+	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // ListQuotasParams defines parameters for ListQuotas.
@@ -1335,8 +1411,62 @@ type UpdateRouteDraftParams struct {
 
 // ListRouteInstancesParams defines parameters for ListRouteInstances.
 type ListRouteInstancesParams struct {
-	// Uses Only the routes whose live path includes this Host or external Node
+	// Q Search text; each list says which fields it matches. % and _ are plain characters.
+	Q *ListQuery `form:"q,omitempty" json:"q,omitempty"`
+
+	// Uses Only the routes that are not retired and whose path includes this Host or external Node
 	Uses *openapi_types.UUID `form:"uses,omitempty" json:"uses,omitempty"`
+
+	// Health Only routes in one of these health states: healthy, degraded, down, unknown
+	Health *[]string `form:"health,omitempty" json:"health,omitempty"`
+
+	// Lifecycle Only routes in one of these lifecycle states: provisioning, active, suspended, retired
+	Lifecycle *[]string `form:"lifecycle,omitempty" json:"lifecycle,omitempty"`
+
+	// Id Only these IDs, for looking up several at once
+	Id *ListID `form:"id,omitempty" json:"id,omitempty"`
+
+	// Name Only these exact names, for looking up several at once
+	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Sort One of name, health, revision, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Limit Items per page
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
+	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListSubscribersParams defines parameters for ListSubscribers.
+type ListSubscribersParams struct {
+	// Q Search text; each list says which fields it matches. % and _ are plain characters.
+	Q *ListQuery `form:"q,omitempty" json:"q,omitempty"`
+
+	// Status Only subscribers in one of these states: active, suspended, expired
+	Status *[]string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Route Only the subscribers with a device, not deleted, that has this route assigned
+	Route *openapi_types.UUID `form:"route,omitempty" json:"route,omitempty"`
+
+	// ExternalId Only the subscriber with this external ID
+	ExternalId *string `form:"external_id,omitempty" json:"external_id,omitempty"`
+
+	// Id Only these IDs, for looking up several at once
+	Id *ListID `form:"id,omitempty" json:"id,omitempty"`
+
+	// Name Only these exact names, for looking up several at once
+	Name *ListName `form:"name,omitempty" json:"name,omitempty"`
+
+	// Sort One of name, status, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Limit Items per page
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
+	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // CreateSubscriberParams defines parameters for CreateSubscriber.
@@ -1560,7 +1690,7 @@ type ClientInterface interface {
 	RedeemDeviceLogin(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHosts request
-	ListHosts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListHosts(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnrollmentTokens request
 	ListEnrollmentTokens(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1636,7 +1766,7 @@ type ClientInterface interface {
 	UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListNodes request
-	ListNodes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListNodes(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateNodeWithBody request with any body
 	CreateNodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1722,7 +1852,7 @@ type ClientInterface interface {
 	GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSubscribers request
-	ListSubscribers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListSubscribers(ctx context.Context, params *ListSubscribersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateSubscriberWithBody request with any body
 	CreateSubscriberWithBody(ctx context.Context, params *CreateSubscriberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1981,8 +2111,8 @@ func (c *Client) RedeemDeviceLogin(ctx context.Context, body RedeemDeviceLoginJS
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListHosts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListHostsRequest(c.Server)
+func (c *Client) ListHosts(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHostsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2317,8 +2447,8 @@ func (c *Client) UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONR
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListNodes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListNodesRequest(c.Server)
+func (c *Client) ListNodes(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListNodesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2689,8 +2819,8 @@ func (c *Client) GetRouteTopology(ctx context.Context, id ID, reqEditors ...Requ
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListSubscribers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListSubscribersRequest(c.Server)
+func (c *Client) ListSubscribers(ctx context.Context, params *ListSubscribersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSubscribersRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3487,7 +3617,7 @@ func NewRedeemDeviceLoginRequestWithBody(server string, contentType string, body
 }
 
 // NewListHostsRequest generates requests for ListHosts
-func NewListHostsRequest(server string) (*http.Request, error) {
+func NewListHostsRequest(server string, params *ListHostsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -3503,6 +3633,140 @@ func NewListHostsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "q", runtime.ParamLocationQuery, *params.Q); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "status", runtime.ParamLocationQuery, *params.Status); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Stale != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "stale", runtime.ParamLocationQuery, *params.Stale); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Id != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "id", runtime.ParamLocationQuery, *params.Id); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Sort != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -4253,7 +4517,7 @@ func NewUpdateMemberRequestWithBody(server string, id ID, contentType string, bo
 }
 
 // NewListNodesRequest generates requests for ListNodes
-func NewListNodesRequest(server string) (*http.Request, error) {
+func NewListNodesRequest(server string, params *ListNodesParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -4269,6 +4533,156 @@ func NewListNodesRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "q", runtime.ParamLocationQuery, *params.Q); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "status", runtime.ParamLocationQuery, *params.Status); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "type", runtime.ParamLocationQuery, *params.Type); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.DialedFrom != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "dialed_from", runtime.ParamLocationQuery, *params.DialedFrom); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Id != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "id", runtime.ParamLocationQuery, *params.Id); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Sort != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -5107,9 +5521,137 @@ func NewListRouteInstancesRequest(server string, params *ListRouteInstancesParam
 	if params != nil {
 		queryValues := queryURL.Query()
 
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "q", runtime.ParamLocationQuery, *params.Q); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		if params.Uses != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "uses", runtime.ParamLocationQuery, *params.Uses); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Health != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "health", runtime.ParamLocationQuery, *params.Health); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Lifecycle != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "lifecycle", runtime.ParamLocationQuery, *params.Lifecycle); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Id != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "id", runtime.ParamLocationQuery, *params.Id); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Sort != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -5203,7 +5745,7 @@ func NewGetRouteTopologyRequest(server string, id ID) (*http.Request, error) {
 }
 
 // NewListSubscribersRequest generates requests for ListSubscribers
-func NewListSubscribersRequest(server string) (*http.Request, error) {
+func NewListSubscribersRequest(server string, params *ListSubscribersParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -5219,6 +5761,156 @@ func NewListSubscribersRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "q", runtime.ParamLocationQuery, *params.Q); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "status", runtime.ParamLocationQuery, *params.Status); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Route != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "route", runtime.ParamLocationQuery, *params.Route); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.ExternalId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "external_id", runtime.ParamLocationQuery, *params.ExternalId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Id != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "id", runtime.ParamLocationQuery, *params.Id); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Sort != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -6065,7 +6757,7 @@ type ClientWithResponsesInterface interface {
 	RedeemDeviceLoginWithResponse(ctx context.Context, body RedeemDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemDeviceLoginResponse, error)
 
 	// ListHostsWithResponse request
-	ListHostsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHostsResponse, error)
+	ListHostsWithResponse(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*ListHostsResponse, error)
 
 	// ListEnrollmentTokensWithResponse request
 	ListEnrollmentTokensWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListEnrollmentTokensResponse, error)
@@ -6141,7 +6833,7 @@ type ClientWithResponsesInterface interface {
 	UpdateMemberWithResponse(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
 
 	// ListNodesWithResponse request
-	ListNodesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListNodesResponse, error)
+	ListNodesWithResponse(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*ListNodesResponse, error)
 
 	// CreateNodeWithBodyWithResponse request with any body
 	CreateNodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNodeResponse, error)
@@ -6227,7 +6919,7 @@ type ClientWithResponsesInterface interface {
 	GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error)
 
 	// ListSubscribersWithResponse request
-	ListSubscribersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error)
+	ListSubscribersWithResponse(ctx context.Context, params *ListSubscribersParams, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error)
 
 	// CreateSubscriberWithBodyWithResponse request with any body
 	CreateSubscriberWithBodyWithResponse(ctx context.Context, params *CreateSubscriberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSubscriberResponse, error)
@@ -6583,7 +7275,15 @@ type ListHostsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *struct {
-		Items []Host `json:"items"`
+		// Counts Matches per status, counted with every filter but status
+		Counts *map[string]int `json:"counts,omitempty"`
+		Items  []Host          `json:"items"`
+
+		// NextCursor Pass as cursor for the next page; absent on the last page
+		NextCursor *string `json:"next_cursor,omitempty"`
+
+		// Total Everything that matches the search and filters
+		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
 }
@@ -7050,7 +7750,15 @@ type ListNodesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *struct {
-		Items []Node `json:"items"`
+		// Counts Matches per status, counted with every filter but status
+		Counts *map[string]int `json:"counts,omitempty"`
+		Items  []Node          `json:"items"`
+
+		// NextCursor Pass as cursor for the next page; absent on the last page
+		NextCursor *string `json:"next_cursor,omitempty"`
+
+		// Total Everything that matches the search and filters
+		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
 }
@@ -7540,7 +8248,15 @@ type ListRouteInstancesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *struct {
-		Items []RouteInstance `json:"items"`
+		// Counts Matches per health state, counted with every filter but health
+		Counts *map[string]int `json:"counts,omitempty"`
+		Items  []RouteInstance `json:"items"`
+
+		// NextCursor Pass as cursor for the next page; absent on the last page
+		NextCursor *string `json:"next_cursor,omitempty"`
+
+		// Total Everything that matches the search and filters
+		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
 }
@@ -7611,7 +8327,15 @@ type ListSubscribersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *struct {
-		Items []Subscriber `json:"items"`
+		// Counts Matches per status, counted with every filter but status
+		Counts *map[string]int `json:"counts,omitempty"`
+		Items  []Subscriber    `json:"items"`
+
+		// NextCursor Pass as cursor for the next page; absent on the last page
+		NextCursor *string `json:"next_cursor,omitempty"`
+
+		// Total Everything that matches the search and filters
+		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
 }
@@ -8191,8 +8915,8 @@ func (c *ClientWithResponses) RedeemDeviceLoginWithResponse(ctx context.Context,
 }
 
 // ListHostsWithResponse request returning *ListHostsResponse
-func (c *ClientWithResponses) ListHostsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHostsResponse, error) {
-	rsp, err := c.ListHosts(ctx, reqEditors...)
+func (c *ClientWithResponses) ListHostsWithResponse(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*ListHostsResponse, error) {
+	rsp, err := c.ListHosts(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -8435,8 +9159,8 @@ func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, id I
 }
 
 // ListNodesWithResponse request returning *ListNodesResponse
-func (c *ClientWithResponses) ListNodesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListNodesResponse, error) {
-	rsp, err := c.ListNodes(ctx, reqEditors...)
+func (c *ClientWithResponses) ListNodesWithResponse(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*ListNodesResponse, error) {
+	rsp, err := c.ListNodes(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -8707,8 +9431,8 @@ func (c *ClientWithResponses) GetRouteTopologyWithResponse(ctx context.Context, 
 }
 
 // ListSubscribersWithResponse request returning *ListSubscribersResponse
-func (c *ClientWithResponses) ListSubscribersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error) {
-	rsp, err := c.ListSubscribers(ctx, reqEditors...)
+func (c *ClientWithResponses) ListSubscribersWithResponse(ctx context.Context, params *ListSubscribersParams, reqEditors ...RequestEditorFn) (*ListSubscribersResponse, error) {
+	rsp, err := c.ListSubscribers(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -9356,7 +10080,15 @@ func ParseListHostsResponse(rsp *http.Response) (*ListHostsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Items []Host `json:"items"`
+			// Counts Matches per status, counted with every filter but status
+			Counts *map[string]int `json:"counts,omitempty"`
+			Items  []Host          `json:"items"`
+
+			// NextCursor Pass as cursor for the next page; absent on the last page
+			NextCursor *string `json:"next_cursor,omitempty"`
+
+			// Total Everything that matches the search and filters
+			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -10017,7 +10749,15 @@ func ParseListNodesResponse(rsp *http.Response) (*ListNodesResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Items []Node `json:"items"`
+			// Counts Matches per status, counted with every filter but status
+			Counts *map[string]int `json:"counts,omitempty"`
+			Items  []Node          `json:"items"`
+
+			// NextCursor Pass as cursor for the next page; absent on the last page
+			NextCursor *string `json:"next_cursor,omitempty"`
+
+			// Total Everything that matches the search and filters
+			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -10711,7 +11451,15 @@ func ParseListRouteInstancesResponse(rsp *http.Response) (*ListRouteInstancesRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Items []RouteInstance `json:"items"`
+			// Counts Matches per health state, counted with every filter but health
+			Counts *map[string]int `json:"counts,omitempty"`
+			Items  []RouteInstance `json:"items"`
+
+			// NextCursor Pass as cursor for the next page; absent on the last page
+			NextCursor *string `json:"next_cursor,omitempty"`
+
+			// Total Everything that matches the search and filters
+			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -10812,7 +11560,15 @@ func ParseListSubscribersResponse(rsp *http.Response) (*ListSubscribersResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Items []Subscriber `json:"items"`
+			// Counts Matches per status, counted with every filter but status
+			Counts *map[string]int `json:"counts,omitempty"`
+			Items  []Subscriber    `json:"items"`
+
+			// NextCursor Pass as cursor for the next page; absent on the last page
+			NextCursor *string `json:"next_cursor,omitempty"`
+
+			// Total Everything that matches the search and filters
+			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err

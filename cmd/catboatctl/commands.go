@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,7 +68,7 @@ func init() {
 	register("installation", "show the installation", cmdInstallation)
 
 	register("hosts token", "--name NAME [--ttl SECONDS]: create a one-time enrollment token and the one-line install command", cmdHostToken)
-	register("hosts list", "list Hosts", cmdHostList)
+	register("hosts list", "[--search T] [--status S,...] [--stale] [--sort F] [--limit N]: list Hosts", cmdHostList)
 	register("hosts get", "HOST: show a Host", cmdHostGet)
 	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
 	register("hosts engine", "HOST --version V [--wait]: install an engine version from the signed manifest", cmdHostEngine)
@@ -75,7 +76,7 @@ func init() {
 	register("hosts override", "HOST udp_outbound|ipv6_egress --state declared|false --reason: override a probe result", cmdHostOverride)
 
 	register("nodes import", "--name --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
-	register("nodes list", "list Nodes", cmdNodeList)
+	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--sort F] [--limit N]: list Nodes", cmdNodeList)
 	register("nodes get", "NODE: show a Node and its capabilities", cmdNodeGet)
 	register("nodes probe", "NODE [--wait]: probe again from the dialing Host", cmdNodeProbe)
 	register("nodes override", "NODE PROPERTY --state declared|false [--value] --reason: override a probe result", cmdNodeOverride)
@@ -84,14 +85,14 @@ func init() {
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
 	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note]: plan, apply and watch", cmdRouteApply)
-	register("routes list", "[--uses HOST|NODE]: list routes, or the routes that use a Host or Node", cmdRouteList)
+	register("routes list", "[--uses HOST|NODE] [--search T] [--health H,...] [--state S,...] [--sort F] [--limit N]: list routes, or the routes that use a Host or Node", cmdRouteList)
 	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
 
 	register("operations get", "ID: show an operation", cmdOpGet)
 	register("operations watch", "ID: follow an operation until it ends", cmdOpWatch)
 
 	register("subscribers create", "--name [--external-id]: create a subscriber", cmdSubCreate)
-	register("subscribers list", "list subscribers", cmdSubList)
+	register("subscribers list", "[--search T] [--status S,...] [--route R] [--sort F] [--limit N]: list subscribers", cmdSubList)
 	register("devices create", "--subscriber S --name N [--expires-at RFC3339]: create a device credential", cmdDeviceCreate)
 	register("devices list", "--subscriber S: list a subscriber's devices", cmdDeviceList)
 	register("assignments list", "--subscriber S: list which routes each device may use", cmdAssignList)
@@ -267,48 +268,42 @@ func resolveHost(ctx context.Context, c *client.Client, ref string) (client.Host
 	if id, err := uuid.Parse(ref); err == nil {
 		return decode[client.Host](c.GetHost(ctx, id))
 	}
-	hs, err := decode[items[client.Host]](c.ListHosts(ctx))
+	hs, err := listHosts(ctx, c, client.ListHostsParams{Name: &[]string{ref}}, 1)
 	if err != nil {
 		return client.Host{}, err
 	}
-	for _, h := range hs.Items {
-		if h.Name == ref {
-			return h, nil
-		}
+	if len(hs.Items) == 0 {
+		return client.Host{}, fmt.Errorf("no Host named %q", ref)
 	}
-	return client.Host{}, fmt.Errorf("no Host named %q", ref)
+	return hs.Items[0], nil
 }
 
 func resolveNode(ctx context.Context, c *client.Client, ref string) (client.Node, error) {
 	if id, err := uuid.Parse(ref); err == nil {
 		return decode[client.Node](c.GetNode(ctx, id))
 	}
-	ns, err := decode[items[client.Node]](c.ListNodes(ctx))
+	ns, err := listNodes(ctx, c, client.ListNodesParams{Name: &[]string{ref}}, 1)
 	if err != nil {
 		return client.Node{}, err
 	}
-	for _, n := range ns.Items {
-		if n.Name == ref {
-			return n, nil
-		}
+	if len(ns.Items) == 0 {
+		return client.Node{}, fmt.Errorf("no Node named %q", ref)
 	}
-	return client.Node{}, fmt.Errorf("no Node named %q", ref)
+	return ns.Items[0], nil
 }
 
 func resolveRoute(ctx context.Context, c *client.Client, ref string) (client.RouteInstance, error) {
 	if id, err := uuid.Parse(ref); err == nil {
 		return decode[client.RouteInstance](c.GetRouteInstance(ctx, id))
 	}
-	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx, nil))
+	rs, err := listRoutes(ctx, c, client.ListRouteInstancesParams{Name: &[]string{ref}}, 1)
 	if err != nil {
 		return client.RouteInstance{}, err
 	}
-	for _, r := range rs.Items {
-		if r.Name == ref {
-			return decode[client.RouteInstance](c.GetRouteInstance(ctx, r.Id))
-		}
+	if len(rs.Items) == 0 {
+		return client.RouteInstance{}, fmt.Errorf("no route named %q", ref)
 	}
-	return client.RouteInstance{}, fmt.Errorf("no route named %q", ref)
+	return decode[client.RouteInstance](c.GetRouteInstance(ctx, rs.Items[0].Id))
 }
 
 func resolveSubscriber(ctx context.Context, c *client.Client, ref string) (client.Subscriber, error) {
@@ -318,13 +313,18 @@ func resolveSubscriber(ctx context.Context, c *client.Client, ref string) (clien
 	if id, err := uuid.Parse(ref); err == nil {
 		return decode[client.Subscriber](c.GetSubscriber(ctx, id))
 	}
-	ss, err := decode[items[client.Subscriber]](c.ListSubscribers(ctx))
+	// A name or an external ID; names need not be unique.
+	byName, err := listSubscribers(ctx, c, client.ListSubscribersParams{Name: &[]string{ref}}, 0)
 	if err != nil {
 		return client.Subscriber{}, err
 	}
-	var found []client.Subscriber
-	for _, s := range ss.Items {
-		if s.Name == ref || deref(s.ExternalId) == ref {
+	byExt, err := listSubscribers(ctx, c, client.ListSubscribersParams{ExternalId: &ref}, 0)
+	if err != nil {
+		return client.Subscriber{}, err
+	}
+	found := byName.Items
+	for _, s := range byExt.Items {
+		if !slices.ContainsFunc(found, func(x client.Subscriber) bool { return x.Id == s.Id }) {
 			found = append(found, s)
 		}
 	}
@@ -414,16 +414,28 @@ func supportNote(s *client.HostSupport) string {
 	return "system not supported"
 }
 
-func cmdHostList(ctx context.Context, _ []string) error {
+func cmdHostList(ctx context.Context, args []string) error {
+	fs := flags("hosts list")
+	lf := addListFlags(fs, "name, status, last_seen_at or created_at")
+	status := fs.String("status", "", "only these states, comma-separated: enrolling, ready, unreachable, draining, decommissioned")
+	stale := fs.Bool("stale", false, "only the Hosts whose policy may be stale")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
-	hs, err := decode[items[client.Host]](c.ListHosts(ctx))
+	p := client.ListHostsParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status)}
+	if *stale {
+		p.Stale = stale
+	}
+	hs, err := listHosts(ctx, c, p, lf.max())
 	if err != nil || output == "json" {
 		return orJSON(hs, err)
 	}
 	printHosts(hs.Items)
+	shown(len(hs.Items), hs.Total)
 	return nil
 }
 
@@ -713,21 +725,39 @@ func printCaps(caps map[string]client.Capability, order []string) {
 	tw.Flush()
 }
 
-func cmdNodeList(ctx context.Context, _ []string) error {
+func cmdNodeList(ctx context.Context, args []string) error {
+	fs := flags("nodes list")
+	lf := addListFlags(fs, "name, status, type or created_at")
+	status := fs.String("status", "", "only these states, comma-separated: pending, probing, ready, failed")
+	typ := fs.String("type", "", "only these types, comma-separated")
+	via := fs.String("dialed-from", "", "only the Nodes this Host dials (name or ID)")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
-	ns, err := decode[items[client.Node]](c.ListNodes(ctx))
+	p := client.ListNodesParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status), Type: csv(*typ)}
+	if *via != "" {
+		h, err := resolveHost(ctx, c, *via)
+		if err != nil {
+			return err
+		}
+		p.DialedFrom = &h.Id
+	}
+	ns, err := listNodes(ctx, c, p, lf.max())
 	if err != nil || output == "json" {
 		return orJSON(ns, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS")
+	fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS\tDIALED FROM")
 	for _, n := range ns.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s\t%s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status, deref(n.Capabilities["egress_address"].Value))
+		fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s\t%s\t%s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status,
+			deref(n.Capabilities["egress_address"].Value), deref(n.DialedFromHostName))
 	}
 	tw.Flush()
+	shown(len(ns.Items), ns.Total)
 	return nil
 }
 
@@ -1128,6 +1158,9 @@ func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Dur
 func cmdRouteList(ctx context.Context, args []string) error {
 	fs := flags("routes list")
 	uses := fs.String("uses", "", "only the routes whose path includes this Host or Node (name or ID)")
+	lf := addListFlags(fs, "name, health, revision or created_at")
+	health := fs.String("health", "", "only these health states, comma-separated: healthy, degraded, down, unknown")
+	state := fs.String("state", "", "only these states, comma-separated: provisioning, active, suspended, retired")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -1135,7 +1168,7 @@ func cmdRouteList(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	var p client.ListRouteInstancesParams
+	p := client.ListRouteInstancesParams{Q: lf.q(), Sort: lf.by(), Health: csv(*health), Lifecycle: csv(*state)}
 	if *uses != "" {
 		id, err := resolveHop(ctx, c, *uses)
 		if err != nil {
@@ -1143,10 +1176,11 @@ func cmdRouteList(ctx context.Context, args []string) error {
 		}
 		p.Uses = &id
 	}
-	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx, &p))
+	rs, err := listRoutes(ctx, c, p, lf.max())
 	if err != nil || output == "json" {
 		return orJSON(rs, err)
 	}
+	defer shown(len(rs.Items), rs.Total)
 	tw := table()
 	if p.Uses == nil {
 		fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS\tPATH")
@@ -1310,21 +1344,37 @@ func cmdSubCreate(ctx context.Context, args []string) error {
 	return nil
 }
 
-func cmdSubList(ctx context.Context, _ []string) error {
+func cmdSubList(ctx context.Context, args []string) error {
+	fs := flags("subscribers list")
+	lf := addListFlags(fs, "name, status or created_at")
+	status := fs.String("status", "", "only these states, comma-separated: active, suspended, expired")
+	route := fs.String("route", "", "only the subscribers with a device that has this route assigned (name or ID)")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
-	ss, err := decode[items[client.Subscriber]](c.ListSubscribers(ctx))
+	p := client.ListSubscribersParams{Q: lf.q(), Sort: lf.by(), Status: csv(*status)}
+	if *route != "" {
+		r, err := resolveRoute(ctx, c, *route)
+		if err != nil {
+			return err
+		}
+		p.Route = &r.Id
+	}
+	ss, err := listSubscribers(ctx, c, p, lf.max())
 	if err != nil || output == "json" {
 		return orJSON(ss, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXTERNAL ID")
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXTERNAL ID\tDEVICES")
 	for _, s := range ss.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Name, s.Id, s.Status, deref(s.ExternalId))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\n", s.Name, s.Id, s.Status, deref(s.ExternalId), deref(s.DeviceCount))
 	}
 	tw.Flush()
+	shown(len(ss.Items), ss.Total)
 	return nil
 }
 
@@ -1428,14 +1478,17 @@ func printAssignments(ctx context.Context, c *client.Client, sub client.Subscrib
 		return printJSON(items[client.Assignment]{Items: as})
 	}
 	ds, _ := decode[items[client.Credential]](c.ListCredentials(ctx, sub.Id))
-	rs, _ := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx, nil))
-	dn, rn := map[uuid.UUID]string{}, map[uuid.UUID]string{}
+	dn := map[uuid.UUID]string{}
 	for _, d := range ds.Items {
 		dn[d.Id] = d.Name
 	}
-	for _, r := range rs.Items {
-		rn[r.Id] = r.Name
+	var ids []uuid.UUID
+	for _, a := range as {
+		if !slices.Contains(ids, a.RouteInstanceId) {
+			ids = append(ids, a.RouteInstanceId)
+		}
 	}
+	rn := routeNames(ctx, c, ids)
 	tw := table()
 	fmt.Fprintln(tw, "DEVICE\tROUTE\tMODE")
 	for _, a := range as {
