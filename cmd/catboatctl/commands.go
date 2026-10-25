@@ -67,7 +67,7 @@ func init() {
 	register("logout", "end this session", cmdLogout)
 	register("installation", "show the installation", cmdInstallation)
 
-	register("hosts token", "--name NAME [--ttl SECONDS]: create a one-time enrollment token and the one-line install command", cmdHostToken)
+	register("hosts token", "--name NAME [--display-name TEXT] [--ttl SECONDS]: create a one-time enrollment token and the one-line install command", cmdHostToken)
 	register("hosts list", "[--search T] [--status S,...] [--stale] [--tag T,...] [--sort F] [--limit N]: list Hosts", cmdHostList)
 	register("hosts get", "HOST: show a Host", cmdHostGet)
 	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
@@ -75,7 +75,7 @@ func init() {
 	register("hosts probe", "HOST [--wait]: probe what the Host reaches as a route's exit (UDP, IPv6)", cmdHostProbe)
 	register("hosts override", "HOST udp_outbound|ipv6_egress --state declared|false --reason: override a probe result", cmdHostOverride)
 
-	register("nodes import", "--name --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
+	register("nodes import", "--name [--display-name] --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
 	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--tag T,...] [--sort F] [--limit N]: list Nodes", cmdNodeList)
 	register("nodes get", "NODE: show a Node and its capabilities", cmdNodeGet)
 	register("nodes probe", "NODE [--wait]: probe again from the dialing Host", cmdNodeProbe)
@@ -386,6 +386,7 @@ func resolveDevice(ctx context.Context, c *client.Client, sub client.Subscriber,
 func cmdHostToken(ctx context.Context, args []string) error {
 	fs := flags("hosts token")
 	name := fs.String("name", "", "name of the new Host")
+	display := fs.String("display-name", "", "readable name the console shows, such as \"Tokyo A\" or \"东京 A\"")
 	ttl := fs.Int("ttl", 3600, "seconds the token is valid")
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -394,11 +395,15 @@ func cmdHostToken(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	t, err := decode[client.EnrollmentToken](c.CreateEnrollmentToken(ctx, client.EnrollmentTokenCreate{HostName: *name, TtlSeconds: ttl}))
+	body := client.EnrollmentTokenCreate{HostName: *name, TtlSeconds: ttl}
+	if *display != "" {
+		body.DisplayName = display
+	}
+	t, err := decode[client.EnrollmentToken](c.CreateEnrollmentToken(ctx, body))
 	if err != nil || output == "json" {
 		return orJSON(t, err)
 	}
-	fmt.Printf("token for %s (expires %s, works once):\n  %s\n\n", t.HostName, t.ExpiresAt.Local().Format(time.RFC3339), deref(t.Token))
+	fmt.Printf("token for %s (expires %s, works once):\n  %s\n\n", labelled(t.DisplayName, t.HostName), t.ExpiresAt.Local().Format(time.RFC3339), deref(t.Token))
 	if t.InstallCommand != nil {
 		fmt.Printf("install command, to run as root on the new Host (it needs curl; on Alpine, apk add curl first):\n  %s\n\n", *t.InstallCommand)
 		fmt.Printf("or, to install the Agent by hand as its README says, enroll it with:\n  %s\n", deref(t.EnrollCommand))
@@ -411,7 +416,7 @@ func cmdHostToken(ctx context.Context, args []string) error {
 
 func printHosts(hs []client.Host) {
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN\tTAGS\t")
+	fmt.Fprintln(tw, "NAME\tDISPLAY NAME\tSTATUS\tADDRESS\tENGINE\tINSTALL\tREVISION\tLAST SEEN\tTAGS\t")
 	for _, h := range hs {
 		e := h.Engine
 		seen := "-"
@@ -425,7 +430,7 @@ func printHosts(hs []client.Host) {
 		if s := supportNote(h.Support); s != "" {
 			notes = append(notes, s)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\t%s\n", h.Name, h.Status, deref(h.Address), deref(e.Version),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\t%s\n", h.Name, orDash(deref(h.DisplayName)), h.Status, deref(h.Address), deref(e.Version),
 			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, tagText(h.Tags), strings.Join(notes, "; "))
 	}
 	tw.Flush()
@@ -444,7 +449,7 @@ func supportNote(s *client.HostSupport) string {
 
 func cmdHostList(ctx context.Context, args []string) error {
 	fs := flags("hosts list")
-	lf := addListFlags(fs, "name, status, last_seen_at or created_at")
+	lf := addListFlags(fs, "name (the display name where there is one), status, last_seen_at or created_at")
 	status := fs.String("status", "", "only these states, comma-separated: enrolling, ready, unreachable, draining, decommissioned")
 	stale := fs.Bool("stale", false, "only the Hosts whose policy may be stale")
 	if _, err := parse(fs, args); err != nil {
@@ -663,6 +668,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 func cmdNodeImport(ctx context.Context, args []string) error {
 	fs := flags("nodes import")
 	name := fs.String("name", "", "Node name")
+	display := fs.String("display-name", "", "readable name the console shows, such as \"日本 SOCKS\"")
 	endpoint := fs.String("endpoint", "", "SOCKS5 address, host:port")
 	from := fs.String("dialed-from", "", "the Host that dials this Node; it runs the probes")
 	user := fs.String("username", "", "SOCKS5 username")
@@ -686,6 +692,9 @@ func cmdNodeImport(ctx context.Context, args []string) error {
 		return err
 	}
 	body := client.NodeCreate{Name: *name, Type: client.ExternalSocks, Endpoint: client.Endpoint{Host: host, Port: port}, DialedFromHostId: h.Id}
+	if *display != "" {
+		body.DisplayName = display
+	}
 	if *user != "" {
 		a := client.NodeAuth{Username: *user}
 		if *pwFile != "" || *pwEnv != "" {
@@ -730,7 +739,7 @@ func waitProbe(ctx context.Context, c *client.Client, n client.Node) (client.Nod
 var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress", "udp_relay", "ipv6_egress"}
 
 func printNode(n client.Node) {
-	fmt.Printf("%s  %s  %s:%d  status %s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
+	fmt.Printf("%s  %s  %s:%d  status %s\n", labelled(n.DisplayName, n.Name), n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
 	printCaps(n.Capabilities, capOrder)
 	printIPInfo(n.IpInfo)
 	printTags(n.Tags)
@@ -759,7 +768,7 @@ func printCaps(caps map[string]client.Capability, order []string) {
 
 func cmdNodeList(ctx context.Context, args []string) error {
 	fs := flags("nodes list")
-	lf := addListFlags(fs, "name, status, type or created_at")
+	lf := addListFlags(fs, "name (the display name where there is one), status, type or created_at")
 	status := fs.String("status", "", "only these states, comma-separated: pending, probing, ready, failed")
 	typ := fs.String("type", "", "only these types, comma-separated")
 	via := fs.String("dialed-from", "", "only the Nodes this Host dials (name or ID)")
@@ -783,9 +792,9 @@ func cmdNodeList(ctx context.Context, args []string) error {
 		return orJSON(ns, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS\tDIALED FROM\tTAGS")
+	fmt.Fprintln(tw, "NAME\tDISPLAY NAME\tTYPE\tENDPOINT\tSTATUS\tEGRESS\tDIALED FROM\tTAGS")
 	for _, n := range ns.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s\t%s\t%s\t%s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status,
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s:%d\t%s\t%s\t%s\t%s\n", n.Name, orDash(deref(n.DisplayName)), n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status,
 			deref(n.Capabilities["egress_address"].Value), deref(n.DialedFromHostName), tagText(n.Tags))
 	}
 	tw.Flush()
@@ -1190,7 +1199,7 @@ func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Dur
 func cmdRouteList(ctx context.Context, args []string) error {
 	fs := flags("routes list")
 	uses := fs.String("uses", "", "only the routes whose path includes this Host or Node (name or ID)")
-	lf := addListFlags(fs, "name, health, revision or created_at")
+	lf := addListFlags(fs, "name (the display name where there is one), health, revision or created_at")
 	health := fs.String("health", "", "only these health states, comma-separated: healthy, degraded, down, unknown")
 	state := fs.String("state", "", "only these states, comma-separated: provisioning, active, suspended, retired")
 	if _, err := parse(fs, args); err != nil {
@@ -1215,16 +1224,16 @@ func cmdRouteList(ctx context.Context, args []string) error {
 	defer shown(len(rs.Items), rs.Total)
 	tw := table()
 	if p.Uses == nil {
-		fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS\tTAGS\tPATH")
+		fmt.Fprintln(tw, "NAME\tDISPLAY NAME\tSTATE\tHEALTH\tREVISION\tEGRESS\tTAGS\tPATH")
 		for _, r := range rs.Items {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", r.Name, r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress),
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", r.Name, orDash(deref(r.DisplayName)), r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress),
 				tagText(r.Tags), pathText(r.Path))
 		}
 		return tw.Flush()
 	}
-	fmt.Fprintln(tw, "NAME\tPOSITION\tSTATE\tHEALTH\tREVISION\tEGRESS\tSUBSCRIBERS\tDEVICES")
+	fmt.Fprintln(tw, "NAME\tDISPLAY NAME\tPOSITION\tSTATE\tHEALTH\tREVISION\tEGRESS\tSUBSCRIBERS\tDEVICES")
 	for _, r := range rs.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%d\t%d\n", r.Name, position(deref(r.Path), *p.Uses), r.LifecycleState, r.HealthState, r.Revision,
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d\t%d\n", r.Name, orDash(deref(r.DisplayName)), position(deref(r.Path), *p.Uses), r.LifecycleState, r.HealthState, r.Revision,
 			deref(r.EgressAddress), deref(r.SubscriberCount), deref(r.DeviceCount))
 	}
 	return tw.Flush()
@@ -1308,7 +1317,7 @@ func cmdRouteGet(ctx context.Context, args []string) error {
 	if err != nil || output == "json" {
 		return orJSON(r, err)
 	}
-	fmt.Printf("%s  %s  revision %d  egress %s\n  id %s\n  path %s\n", r.Name, r.LifecycleState, r.Revision, deref(r.EgressAddress), r.Id, pathText(r.Path))
+	fmt.Printf("%s  %s  revision %d  egress %s\n  id %s\n  path %s\n", labelled(r.DisplayName, r.Name), r.LifecycleState, r.Revision, deref(r.EgressAddress), r.Id, pathText(r.Path))
 	if r.Hosts != nil {
 		tw := table()
 		fmt.Fprintln(tw, "  HOST\tROLE\tREVISION\tIN SYNC")

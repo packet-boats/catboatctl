@@ -88,6 +88,27 @@ It also asks you to agree to the CA's subscriber agreement.
 installation certificate. The installation's own name always keeps the
 installation certificate, so catboatctl logins that pin the CA go on working.
 
+### Display names
+
+A Host, Node or route keeps its name, which commands, route files and logs
+use. It can also have a display name: up to 64 characters, with spaces, any
+script and emoji. Catboat Console shows the display name first, and the list
+commands show it in a DISPLAY NAME column. A subscriber needs no display name:
+its name is already free text, up to 128 characters, and can be changed.
+
+```sh
+catboatctl hosts token --name vps-a --display-name "东京 A"
+catboatctl nodes set-display-name socks-c "日本 SOCKS"
+catboatctl routes set-display-name west-us "美西 · 洛杉矶"
+catboatctl hosts set-display-name vps-a ""      # clears it
+catboatctl subscribers rename alice "王小明"
+```
+
+A route's display name is the name its subscribers see in their client apps.
+Setting it makes no new revision and deploys nothing. Devices show the new
+name after they update the subscription or import the configuration again.
+Commands still take names and IDs, not display names.
+
 ### Tags and IP info
 
 Hosts, Nodes, routes and subscribers carry tags. You add and remove your own;

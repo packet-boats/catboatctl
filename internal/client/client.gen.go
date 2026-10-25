@@ -651,8 +651,9 @@ type EngineStateInstallState string
 
 // EnrollmentToken defines model for EnrollmentToken.
 type EnrollmentToken struct {
-	CaSha256  *string   `json:"ca_sha256,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	CaSha256    *string   `json:"ca_sha256,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	DisplayName *string   `json:"display_name,omitempty"`
 
 	// EnrollCommand Only in the create response: enrolls an Agent installed by hand, as root on the new Host; start the Agent's service afterwards.
 	EnrollCommand *string            `json:"enroll_command,omitempty"`
@@ -669,8 +670,10 @@ type EnrollmentToken struct {
 
 // EnrollmentTokenCreate defines model for EnrollmentTokenCreate.
 type EnrollmentTokenCreate struct {
-	HostName   string `json:"host_name"`
-	TtlSeconds *int   `json:"ttl_seconds,omitempty"`
+	// DisplayName The Host's display name once it enrolls
+	DisplayName *string `json:"display_name,omitempty"`
+	HostName    string  `json:"host_name"`
+	TtlSeconds  *int    `json:"ttl_seconds,omitempty"`
 }
 
 // EntitlementUsage defines model for EntitlementUsage.
@@ -725,18 +728,23 @@ type Host struct {
 	AgentVersion *string `json:"agent_version,omitempty"`
 
 	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them). The Agent probes them when it connects and on request; unknown counts as unsupported.
-	Capabilities    *map[string]Capability  `json:"capabilities,omitempty"`
-	DesiredRevision int64                   `json:"desired_revision"`
-	DetectedAddress *string                 `json:"detected_address,omitempty"`
-	Engine          EngineState             `json:"engine"`
-	Facts           *map[string]interface{} `json:"facts,omitempty"`
-	Id              openapi_types.UUID      `json:"id"`
+	Capabilities    *map[string]Capability `json:"capabilities,omitempty"`
+	DesiredRevision int64                  `json:"desired_revision"`
+	DetectedAddress *string                `json:"detected_address,omitempty"`
+
+	// DisplayName Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set
+	DisplayName *string                 `json:"display_name,omitempty"`
+	Engine      EngineState             `json:"engine"`
+	Facts       *map[string]interface{} `json:"facts,omitempty"`
+	Id          openapi_types.UUID      `json:"id"`
 
 	// IpInfo What the IP databases say about a Host's or Node's addresses, looked up on the control plane. Reference data, not probe results: validation, compilation and deployment never use it.
-	IpInfo           *IPInfo    `json:"ip_info,omitempty"`
-	LastSeenAt       *time.Time `json:"last_seen_at,omitempty"`
-	Name             string     `json:"name"`
-	ObservedRevision int64      `json:"observed_revision"`
+	IpInfo     *IPInfo    `json:"ip_info,omitempty"`
+	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+
+	// Name Stable name: lowercase letters, digits and hyphens; routes refer to it
+	Name             string `json:"name"`
+	ObservedRevision int64  `json:"observed_revision"`
 
 	// PolicyStale The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it
 	PolicyStale *bool `json:"policy_stale,omitempty"`
@@ -756,6 +764,7 @@ type HostStatus string
 // HostState defines model for HostState.
 type HostState struct {
 	DesiredRevision  int64              `json:"desired_revision"`
+	HostDisplayName  *string            `json:"host_display_name,omitempty"`
 	HostId           openapi_types.UUID `json:"host_id"`
 	HostName         string             `json:"host_name"`
 	InSync           *bool              `json:"in_sync,omitempty"`
@@ -779,6 +788,9 @@ type HostSupportLevel string
 type HostUpdate struct {
 	// Address IPv4 address other hops dial; empty clears the override
 	Address *string `json:"address,omitempty"`
+
+	// DisplayName Readable name; empty clears it. Nothing is deployed.
+	DisplayName *string `json:"display_name,omitempty"`
 }
 
 // IPAddressInfo defines model for IPAddressInfo.
@@ -1021,16 +1033,22 @@ type MemberUpdateRole string
 
 // Node defines model for Node.
 type Node struct {
-	Capabilities       map[string]Capability `json:"capabilities"`
-	CreatedAt          *time.Time            `json:"created_at,omitempty"`
-	DialedFromHostId   *openapi_types.UUID   `json:"dialed_from_host_id,omitempty"`
-	DialedFromHostName *string               `json:"dialed_from_host_name,omitempty"`
-	Endpoint           Endpoint              `json:"endpoint"`
-	HasAuth            bool                  `json:"has_auth"`
-	Id                 openapi_types.UUID    `json:"id"`
+	Capabilities              map[string]Capability `json:"capabilities"`
+	CreatedAt                 *time.Time            `json:"created_at,omitempty"`
+	DialedFromHostDisplayName *string               `json:"dialed_from_host_display_name,omitempty"`
+	DialedFromHostId          *openapi_types.UUID   `json:"dialed_from_host_id,omitempty"`
+	DialedFromHostName        *string               `json:"dialed_from_host_name,omitempty"`
+
+	// DisplayName Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set
+	DisplayName *string            `json:"display_name,omitempty"`
+	Endpoint    Endpoint           `json:"endpoint"`
+	HasAuth     bool               `json:"has_auth"`
+	Id          openapi_types.UUID `json:"id"`
 
 	// IpInfo What the IP databases say about a Host's or Node's addresses, looked up on the control plane. Reference data, not probe results: validation, compilation and deployment never use it.
-	IpInfo *IPInfo    `json:"ip_info,omitempty"`
+	IpInfo *IPInfo `json:"ip_info,omitempty"`
+
+	// Name Stable name: lowercase letters, digits and hyphens; routes refer to it
 	Name   string     `json:"name"`
 	Status NodeStatus `json:"status"`
 	Tags   *[]Tag     `json:"tags,omitempty"`
@@ -1052,6 +1070,7 @@ type NodeCreate struct {
 
 	// DialedFromHostId The Host that will dial this Node; it runs the probes
 	DialedFromHostId openapi_types.UUID `json:"dialed_from_host_id"`
+	DisplayName      *string            `json:"display_name,omitempty"`
 	Endpoint         Endpoint           `json:"endpoint"`
 	Name             string             `json:"name"`
 	Type             NodeCreateType     `json:"type"`
@@ -1059,6 +1078,12 @@ type NodeCreate struct {
 
 // NodeCreateType defines model for NodeCreate.Type.
 type NodeCreateType string
+
+// NodeUpdate defines model for NodeUpdate.
+type NodeUpdate struct {
+	// DisplayName Readable name; empty clears it
+	DisplayName string `json:"display_name"`
+}
 
 // Operation defines model for Operation.
 type Operation struct {
@@ -1097,10 +1122,11 @@ type Period struct {
 
 // PlanStep defines model for PlanStep.
 type PlanStep struct {
-	ConfigDigest string             `json:"config_digest"`
-	HostId       openapi_types.UUID `json:"host_id"`
-	HostName     string             `json:"host_name"`
-	Order        int                `json:"order"`
+	ConfigDigest    string             `json:"config_digest"`
+	HostDisplayName *string            `json:"host_display_name,omitempty"`
+	HostId          openapi_types.UUID `json:"host_id"`
+	HostName        string             `json:"host_name"`
+	Order           int                `json:"order"`
 
 	// Restart The engine restarts and drops its connections
 	Restart  *bool        `json:"restart,omitempty"`
@@ -1248,8 +1274,9 @@ type RealityTargetCreate struct {
 
 // RestartImpact defines model for RestartImpact.
 type RestartImpact struct {
-	HostId   openapi_types.UUID `json:"host_id"`
-	HostName string             `json:"host_name"`
+	HostDisplayName *string            `json:"host_display_name,omitempty"`
+	HostId          openapi_types.UUID `json:"host_id"`
+	HostName        string             `json:"host_name"`
 
 	// OpenConnections Unknown when the Agent is offline
 	OpenConnections *int `json:"open_connections,omitempty"`
@@ -1276,7 +1303,10 @@ type RouteDraftWrite struct {
 // RouteInstance defines model for RouteInstance.
 type RouteInstance struct {
 	// DeviceCount Devices that can use the route now
-	DeviceCount   *int    `json:"device_count,omitempty"`
+	DeviceCount *int `json:"device_count,omitempty"`
+
+	// DisplayName Readable name, shown instead of name and used as the route's name in client configurations; absent when not set
+	DisplayName   *string `json:"display_name,omitempty"`
 	EgressAddress *string `json:"egress_address,omitempty"`
 
 	// GraphIr Platform IR, not engine configuration
@@ -1285,7 +1315,9 @@ type RouteInstance struct {
 	Hosts          *[]HostState                `json:"hosts,omitempty"`
 	Id             openapi_types.UUID          `json:"id"`
 	LifecycleState RouteInstanceLifecycleState `json:"lifecycle_state"`
-	Name           string                      `json:"name"`
+
+	// Name Stable name: lowercase letters, digits and hyphens; the IR's metadata.name
+	Name string `json:"name"`
 
 	// Path The live path in order, entry first, without the addresses each hop dials. A route that leaves from its entry has one hop, the entry, which is also the exit. Any number of relays may sit between the entry and the exit.
 	Path     *[]TopologyHop `json:"path,omitempty"`
@@ -1302,12 +1334,20 @@ type RouteInstanceHealthState string
 // RouteInstanceLifecycleState defines model for RouteInstance.LifecycleState.
 type RouteInstanceLifecycleState string
 
+// RouteInstanceUpdate defines model for RouteInstanceUpdate.
+type RouteInstanceUpdate struct {
+	// DisplayName Readable name; empty clears it
+	DisplayName string `json:"display_name"`
+}
+
 // RouteTemplate Platform IR, not engine configuration
 type RouteTemplate struct {
 	ApiVersion RouteTemplateApiVersion `json:"apiVersion"`
 	Kind       RouteTemplateKind       `json:"kind"`
 	Metadata   struct {
-		Name string `json:"name"`
+		// DisplayName The route's display name. Set when the revision is published; empty clears it and absent keeps the current one. Engines never see it. Reading a route gives its current display name here.
+		DisplayName *string `json:"displayName,omitempty"`
+		Name        string  `json:"name"`
 	} `json:"metadata"`
 	Spec map[string]interface{} `json:"spec"`
 }
@@ -1320,6 +1360,7 @@ type RouteTemplateKind string
 
 // RouteTopology defines model for RouteTopology.
 type RouteTopology struct {
+	DisplayName     *string            `json:"display_name,omitempty"`
 	EgressAddress   *string            `json:"egress_address,omitempty"`
 	Hops            []TopologyHop      `json:"hops"`
 	Name            string             `json:"name"`
@@ -1346,7 +1387,14 @@ type SubscriberStatus string
 // SubscriberCreate defines model for SubscriberCreate.
 type SubscriberCreate struct {
 	ExternalId *string `json:"external_id,omitempty"`
-	Name       string  `json:"name"`
+
+	// Name Any visible text, spaces and Chinese included; need not be unique
+	Name string `json:"name"`
+}
+
+// SubscriberUpdate defines model for SubscriberUpdate.
+type SubscriberUpdate struct {
+	Name string `json:"name"`
 }
 
 // SubscriberUsage defines model for SubscriberUsage.
@@ -1451,7 +1499,8 @@ type TenantUpdate struct {
 // TopologyHop defines model for TopologyHop.
 type TopologyHop struct {
 	// Address host:port the previous hop dials (no credentials)
-	Address *string `json:"address,omitempty"`
+	Address     *string `json:"address,omitempty"`
+	DisplayName *string `json:"display_name,omitempty"`
 
 	// Encrypted The segment from the previous hop is encrypted
 	Encrypted *bool              `json:"encrypted,omitempty"`
@@ -1613,7 +1662,7 @@ type ListHostsParams struct {
 	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
 	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
 
-	// Sort One of name, status, last_seen_at, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	// Sort One of name, status, last_seen_at, created_at; a leading - sorts in descending order. name sorts by the name shown: the display name, or the name when there is none, ignoring case. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Limit Items per page
@@ -1658,7 +1707,7 @@ type ListNodesParams struct {
 	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
 	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
 
-	// Sort One of name, status, type, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	// Sort One of name, status, type, created_at; a leading - sorts in descending order. name sorts by the name shown, ignoring case. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Limit Items per page
@@ -1715,7 +1764,7 @@ type ListRouteInstancesParams struct {
 	// Tag Only resources that have every one of these tags, manual or auto (AND); q matches tag names too
 	Tag *ListTag `form:"tag,omitempty" json:"tag,omitempty"`
 
-	// Sort One of name, health, revision, created_at; a leading - sorts in descending order. Ties are broken by ID.
+	// Sort One of name, health, revision, created_at; a leading - sorts in descending order. name sorts by the name shown, ignoring case. Ties are broken by ID.
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Limit Items per page
@@ -1849,6 +1898,9 @@ type UpdateMemberJSONRequestBody = MemberUpdate
 // CreateNodeJSONRequestBody defines body for CreateNode for application/json ContentType.
 type CreateNodeJSONRequestBody = NodeCreate
 
+// UpdateNodeJSONRequestBody defines body for UpdateNode for application/json ContentType.
+type UpdateNodeJSONRequestBody = NodeUpdate
+
 // OverrideNodeCapabilityJSONRequestBody defines body for OverrideNodeCapability for application/json ContentType.
 type OverrideNodeCapabilityJSONRequestBody = CapabilityOverride
 
@@ -1867,8 +1919,14 @@ type CreateRouteDraftJSONRequestBody = RouteDraftWrite
 // UpdateRouteDraftJSONRequestBody defines body for UpdateRouteDraft for application/json ContentType.
 type UpdateRouteDraftJSONRequestBody = RouteDraftWrite
 
+// UpdateRouteInstanceJSONRequestBody defines body for UpdateRouteInstance for application/json ContentType.
+type UpdateRouteInstanceJSONRequestBody = RouteInstanceUpdate
+
 // CreateSubscriberJSONRequestBody defines body for CreateSubscriber for application/json ContentType.
 type CreateSubscriberJSONRequestBody = SubscriberCreate
+
+// UpdateSubscriberJSONRequestBody defines body for UpdateSubscriber for application/json ContentType.
+type UpdateSubscriberJSONRequestBody = SubscriberUpdate
 
 // PutAssignmentsJSONRequestBody defines body for PutAssignments for application/json ContentType.
 type PutAssignmentsJSONRequestBody = Assignments
@@ -2128,6 +2186,11 @@ type ClientInterface interface {
 	// GetNode request
 	GetNode(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UpdateNodeWithBody request with any body
+	UpdateNodeWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateNode(ctx context.Context, id ID, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// OverrideNodeCapabilityWithBody request with any body
 	OverrideNodeCapabilityWithBody(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2197,6 +2260,11 @@ type ClientInterface interface {
 	// GetRouteInstance request
 	GetRouteInstance(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UpdateRouteInstanceWithBody request with any body
+	UpdateRouteInstanceWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateRouteInstance(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRouteTopology request
 	GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2213,6 +2281,11 @@ type ClientInterface interface {
 
 	// GetSubscriber request
 	GetSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSubscriberWithBody request with any body
+	UpdateSubscriberWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateSubscriber(ctx context.Context, id ID, body UpdateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAssignments request
 	GetAssignments(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3020,6 +3093,30 @@ func (c *Client) GetNode(ctx context.Context, id ID, reqEditors ...RequestEditor
 	return c.Client.Do(req)
 }
 
+func (c *Client) UpdateNodeWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateNodeRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateNode(ctx context.Context, id ID, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateNodeRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) OverrideNodeCapabilityWithBody(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewOverrideNodeCapabilityRequestWithBody(c.Server, id, property, contentType, body)
 	if err != nil {
@@ -3320,6 +3417,30 @@ func (c *Client) GetRouteInstance(ctx context.Context, id ID, reqEditors ...Requ
 	return c.Client.Do(req)
 }
 
+func (c *Client) UpdateRouteInstanceWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRouteInstanceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateRouteInstance(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRouteInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRouteTopologyRequest(c.Server, id)
 	if err != nil {
@@ -3382,6 +3503,30 @@ func (c *Client) DeleteSubscriber(ctx context.Context, id ID, reqEditors ...Requ
 
 func (c *Client) GetSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSubscriberRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateSubscriberWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSubscriberRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateSubscriber(ctx context.Context, id ID, body UpdateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSubscriberRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5730,6 +5875,53 @@ func NewGetNodeRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewUpdateNodeRequest calls the generic UpdateNode builder with application/json body
+func NewUpdateNodeRequest(server string, id ID, body UpdateNodeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateNodeRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateNodeRequestWithBody generates requests for UpdateNode with any type of body
+func NewUpdateNodeRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewOverrideNodeCapabilityRequest calls the generic OverrideNodeCapability builder with application/json body
 func NewOverrideNodeCapabilityRequest(server string, id ID, property string, body OverrideNodeCapabilityJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -6671,6 +6863,53 @@ func NewGetRouteInstanceRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewUpdateRouteInstanceRequest calls the generic UpdateRouteInstance builder with application/json body
+func NewUpdateRouteInstanceRequest(server string, id ID, body UpdateRouteInstanceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRouteInstanceRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateRouteInstanceRequestWithBody generates requests for UpdateRouteInstance with any type of body
+func NewUpdateRouteInstanceRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetRouteTopologyRequest generates requests for GetRouteTopology
 func NewGetRouteTopologyRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -7033,6 +7272,53 @@ func NewGetSubscriberRequest(server string, id ID) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateSubscriberRequest calls the generic UpdateSubscriber builder with application/json body
+func NewUpdateSubscriberRequest(server string, id ID, body UpdateSubscriberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSubscriberRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateSubscriberRequestWithBody generates requests for UpdateSubscriber with any type of body
+func NewUpdateSubscriberRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -7960,6 +8246,11 @@ type ClientWithResponsesInterface interface {
 	// GetNodeWithResponse request
 	GetNodeWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetNodeResponse, error)
 
+	// UpdateNodeWithBodyWithResponse request with any body
+	UpdateNodeWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error)
+
+	UpdateNodeWithResponse(ctx context.Context, id ID, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error)
+
 	// OverrideNodeCapabilityWithBodyWithResponse request with any body
 	OverrideNodeCapabilityWithBodyWithResponse(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error)
 
@@ -8029,6 +8320,11 @@ type ClientWithResponsesInterface interface {
 	// GetRouteInstanceWithResponse request
 	GetRouteInstanceWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteInstanceResponse, error)
 
+	// UpdateRouteInstanceWithBodyWithResponse request with any body
+	UpdateRouteInstanceWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRouteInstanceResponse, error)
+
+	UpdateRouteInstanceWithResponse(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRouteInstanceResponse, error)
+
 	// GetRouteTopologyWithResponse request
 	GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error)
 
@@ -8045,6 +8341,11 @@ type ClientWithResponsesInterface interface {
 
 	// GetSubscriberWithResponse request
 	GetSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetSubscriberResponse, error)
+
+	// UpdateSubscriberWithBodyWithResponse request with any body
+	UpdateSubscriberWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriberResponse, error)
+
+	UpdateSubscriberWithResponse(ctx context.Context, id ID, body UpdateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriberResponse, error)
 
 	// GetAssignmentsWithResponse request
 	GetAssignmentsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetAssignmentsResponse, error)
@@ -9207,6 +9508,29 @@ func (r GetNodeResponse) StatusCode() int {
 	return 0
 }
 
+type UpdateNodeResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Node
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateNodeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateNodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type OverrideNodeCapabilityResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -9663,6 +9987,29 @@ func (r GetRouteInstanceResponse) StatusCode() int {
 	return 0
 }
 
+type UpdateRouteInstanceResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RouteInstance
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRouteInstanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRouteInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetRouteTopologyResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -9784,6 +10131,29 @@ func (r GetSubscriberResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetSubscriberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateSubscriberResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Subscriber
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSubscriberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSubscriberResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -10730,6 +11100,23 @@ func (c *ClientWithResponses) GetNodeWithResponse(ctx context.Context, id ID, re
 	return ParseGetNodeResponse(rsp)
 }
 
+// UpdateNodeWithBodyWithResponse request with arbitrary body returning *UpdateNodeResponse
+func (c *ClientWithResponses) UpdateNodeWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error) {
+	rsp, err := c.UpdateNodeWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateNodeResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateNodeWithResponse(ctx context.Context, id ID, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error) {
+	rsp, err := c.UpdateNode(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateNodeResponse(rsp)
+}
+
 // OverrideNodeCapabilityWithBodyWithResponse request with arbitrary body returning *OverrideNodeCapabilityResponse
 func (c *ClientWithResponses) OverrideNodeCapabilityWithBodyWithResponse(ctx context.Context, id ID, property string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideNodeCapabilityResponse, error) {
 	rsp, err := c.OverrideNodeCapabilityWithBody(ctx, id, property, contentType, body, reqEditors...)
@@ -10949,6 +11336,23 @@ func (c *ClientWithResponses) GetRouteInstanceWithResponse(ctx context.Context, 
 	return ParseGetRouteInstanceResponse(rsp)
 }
 
+// UpdateRouteInstanceWithBodyWithResponse request with arbitrary body returning *UpdateRouteInstanceResponse
+func (c *ClientWithResponses) UpdateRouteInstanceWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRouteInstanceResponse, error) {
+	rsp, err := c.UpdateRouteInstanceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRouteInstanceResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateRouteInstanceWithResponse(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRouteInstanceResponse, error) {
+	rsp, err := c.UpdateRouteInstance(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRouteInstanceResponse(rsp)
+}
+
 // GetRouteTopologyWithResponse request returning *GetRouteTopologyResponse
 func (c *ClientWithResponses) GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error) {
 	rsp, err := c.GetRouteTopology(ctx, id, reqEditors...)
@@ -11000,6 +11404,23 @@ func (c *ClientWithResponses) GetSubscriberWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParseGetSubscriberResponse(rsp)
+}
+
+// UpdateSubscriberWithBodyWithResponse request with arbitrary body returning *UpdateSubscriberResponse
+func (c *ClientWithResponses) UpdateSubscriberWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriberResponse, error) {
+	rsp, err := c.UpdateSubscriberWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSubscriberResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateSubscriberWithResponse(ctx context.Context, id ID, body UpdateSubscriberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriberResponse, error) {
+	rsp, err := c.UpdateSubscriber(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSubscriberResponse(rsp)
 }
 
 // GetAssignmentsWithResponse request returning *GetAssignmentsResponse
@@ -12760,6 +13181,39 @@ func ParseGetNodeResponse(rsp *http.Response) (*GetNodeResponse, error) {
 	return response, nil
 }
 
+// ParseUpdateNodeResponse parses an HTTP response from a UpdateNodeWithResponse call
+func ParseUpdateNodeResponse(rsp *http.Response) (*UpdateNodeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateNodeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Node
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseOverrideNodeCapabilityResponse parses an HTTP response from a OverrideNodeCapabilityWithResponse call
 func ParseOverrideNodeCapabilityResponse(rsp *http.Response) (*OverrideNodeCapabilityResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13406,6 +13860,39 @@ func ParseGetRouteInstanceResponse(rsp *http.Response) (*GetRouteInstanceRespons
 	return response, nil
 }
 
+// ParseUpdateRouteInstanceResponse parses an HTTP response from a UpdateRouteInstanceWithResponse call
+func ParseUpdateRouteInstanceResponse(rsp *http.Response) (*UpdateRouteInstanceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRouteInstanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RouteInstance
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetRouteTopologyResponse parses an HTTP response from a GetRouteTopologyWithResponse call
 func ParseGetRouteTopologyResponse(rsp *http.Response) (*GetRouteTopologyResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13553,6 +14040,39 @@ func ParseGetSubscriberResponse(rsp *http.Response) (*GetSubscriberResponse, err
 	}
 
 	response := &GetSubscriberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Subscriber
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSubscriberResponse parses an HTTP response from a UpdateSubscriberWithResponse call
+func ParseUpdateSubscriberResponse(rsp *http.Response) (*UpdateSubscriberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSubscriberResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

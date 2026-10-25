@@ -204,9 +204,9 @@ paths:
       operationId: listHosts
       summary: Hosts and their enrollment state, a page at a time
       description: >-
-        q matches any part of the name, the address other hops dial, the
-        detected address and the source address, ignoring case; a whole ID
-        matches that Host. Filters of different names must all match; the
+        q matches any part of the name, the display name, the address other
+        hops dial, the detected address and the source address, ignoring
+        case; a whole ID matches that Host. Filters of different names must all match; the
         values of one filter are alternatives.
       parameters:
         - $ref: '#/components/parameters/ListQuery'
@@ -227,7 +227,7 @@ paths:
         - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
-          description: 'One of name, status, last_seen_at, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          description: 'One of name, status, last_seen_at, created_at; a leading - sorts in descending order. name sorts by the name shown: the display name, or the name when there is none, ignoring case. Ties are broken by ID.'
           schema: { type: string, maxLength: 20, default: name }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
@@ -266,7 +266,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     patch:
       operationId: updateHost
-      summary: Override the address other hops use to reach this Host
+      summary: Override the address other hops use to reach this Host, or set its display name
       parameters:
         - $ref: '#/components/parameters/ID'
       requestBody:
@@ -339,8 +339,9 @@ paths:
       operationId: listNodes
       summary: External Nodes, a page at a time
       description: >-
-        q matches any part of the name, the endpoint's host and the probed
-        egress address, ignoring case; a whole ID matches that Node. Filters
+        q matches any part of the name, the display name, the endpoint's host
+        and the probed egress address, ignoring case; a whole ID matches that
+        Node. Filters
         of different names must all match; the values of one filter are
         alternatives.
       parameters:
@@ -370,7 +371,7 @@ paths:
         - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
-          description: 'One of name, status, type, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          description: 'One of name, status, type, created_at; a leading - sorts in descending order. name sorts by the name shown, ignoring case. Ties are broken by ID.'
           schema: { type: string, maxLength: 20, default: name }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
@@ -415,6 +416,23 @@ paths:
       operationId: getNode
       parameters:
         - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Node
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateNode
+      summary: Set the Node's display name; nothing is deployed
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NodeUpdate' }
       responses:
         '200':
           description: Node
@@ -699,8 +717,8 @@ paths:
       operationId: listRouteInstances
       summary: Route instances, a page at a time
       description: >-
-        q matches any part of the name, ignoring case; a whole ID matches
-        that route. Filters of different names must all match; the values
+        q matches any part of the name and the display name, ignoring case;
+        a whole ID matches that route. Filters of different names must all match; the values
         of one filter are alternatives.
       parameters:
         - $ref: '#/components/parameters/ListQuery'
@@ -729,7 +747,7 @@ paths:
         - $ref: '#/components/parameters/ListTag'
         - name: sort
           in: query
-          description: 'One of name, health, revision, created_at; a leading - sorts in descending order. Ties are broken by ID.'
+          description: 'One of name, health, revision, created_at; a leading - sorts in descending order. name sorts by the name shown, ignoring case. Ties are broken by ID.'
           schema: { type: string, maxLength: 20, default: name }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
@@ -762,6 +780,25 @@ paths:
       responses:
         '200':
           description: Route instance with desired and observed state per Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteInstance' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateRouteInstance
+      summary: >-
+        Set the route's display name, which is also its name in client
+        configurations; no new revision, nothing is deployed
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteInstanceUpdate' }
+      responses:
+        '200':
+          description: Route instance
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RouteInstance' }
@@ -857,6 +894,23 @@ paths:
       operationId: getSubscriber
       parameters:
         - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Subscriber
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscriber' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateSubscriber
+      summary: Rename a subscriber
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriberUpdate' }
       responses:
         '200':
           description: Subscriber
@@ -1714,6 +1768,7 @@ components:
       required: [host_name]
       properties:
         host_name: { type: string, minLength: 1, maxLength: 63 }
+        display_name: { type: string, maxLength: 64, description: The Host's display name once it enrolls }
         ttl_seconds: { type: integer, minimum: 60, maximum: 86400, default: 3600 }
     EnrollmentToken:
       type: object
@@ -1721,6 +1776,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         host_name: { type: string }
+        display_name: { type: string }
         token: { type: string, description: Only in the create response }
         install_command:
           type: string
@@ -1742,6 +1798,7 @@ components:
       type: object
       properties:
         address: { type: string, description: IPv4 address other hops dial; empty clears the override }
+        display_name: { type: string, maxLength: 64, description: 'Readable name; empty clears it. Nothing is deployed.' }
     EngineRequest:
       type: object
       required: [engine, version]
@@ -1768,7 +1825,8 @@ components:
       required: [id, name, status, desired_revision, observed_revision, engine]
       properties:
         id: { type: string, format: uuid }
-        name: { type: string }
+        name: { type: string, description: 'Stable name: lowercase letters, digits and hyphens; routes refer to it' }
+        display_name: { type: string, maxLength: 64, description: 'Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set' }
         status: { type: string, enum: [enrolling, ready, unreachable, draining, decommissioned] }
         address: { type: string, description: Address other hops dial (override or detected) }
         detected_address: { type: string }
@@ -1814,6 +1872,7 @@ components:
       required: [name, type, endpoint, dialed_from_host_id]
       properties:
         name: { type: string, minLength: 1, maxLength: 63 }
+        display_name: { type: string, maxLength: 64 }
         type: { type: string, enum: [external.socks] }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         auth: { $ref: '#/components/schemas/NodeAuth' }
@@ -1821,6 +1880,11 @@ components:
           type: string
           format: uuid
           description: The Host that will dial this Node; it runs the probes
+    NodeUpdate:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: { type: string, maxLength: 64, description: 'Readable name; empty clears it' }
     Endpoint:
       type: object
       required: [host, port]
@@ -1857,12 +1921,14 @@ components:
       required: [id, name, type, endpoint, status, capabilities, has_auth]
       properties:
         id: { type: string, format: uuid }
-        name: { type: string }
+        name: { type: string, description: 'Stable name: lowercase letters, digits and hyphens; routes refer to it' }
+        display_name: { type: string, maxLength: 64, description: 'Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set' }
         type: { type: string }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         has_auth: { type: boolean }
         dialed_from_host_id: { type: string, format: uuid }
         dialed_from_host_name: { type: string }
+        dialed_from_host_display_name: { type: string }
         status: { type: string, enum: [pending, probing, ready, failed] }
         capabilities:
           type: object
@@ -1899,6 +1965,13 @@ components:
           required: [name]
           properties:
             name: { type: string }
+            displayName:
+              type: string
+              maxLength: 64
+              description: >-
+                The route's display name. Set when the revision is published; empty
+                clears it and absent keeps the current one. Engines never see it. Reading a route
+                gives its current display name here.
         spec:
           type: object
           additionalProperties: true
@@ -1932,6 +2005,7 @@ components:
         order: { type: integer }
         host_id: { type: string, format: uuid }
         host_name: { type: string }
+        host_display_name: { type: string }
         role: { type: string, enum: [ingress, relay, egress] }
         revision: { type: integer, format: int64 }
         config_digest: { type: string }
@@ -1973,6 +2047,7 @@ components:
       properties:
         host_id: { type: string, format: uuid }
         host_name: { type: string }
+        host_display_name: { type: string }
         open_connections: { type: integer, description: Unknown when the Agent is offline }
     DeploymentPlan:
       type: object
@@ -2040,6 +2115,7 @@ components:
       properties:
         host_id: { type: string, format: uuid }
         host_name: { type: string }
+        host_display_name: { type: string }
         role: { type: string }
         desired_revision: { type: integer, format: int64 }
         observed_revision: { type: integer, format: int64 }
@@ -2049,7 +2125,8 @@ components:
       required: [id, name, lifecycle_state, health_state, revision]
       properties:
         id: { type: string, format: uuid }
-        name: { type: string }
+        name: { type: string, description: 'Stable name: lowercase letters, digits and hyphens; the IR''s metadata.name' }
+        display_name: { type: string, maxLength: 64, description: 'Readable name, shown instead of name and used as the route''s name in client configurations; absent when not set' }
         lifecycle_state: { type: string, enum: [provisioning, active, suspended, retired] }
         health_state: { type: string, enum: [healthy, degraded, down, unknown] }
         revision: { type: integer, format: int64 }
@@ -2074,8 +2151,18 @@ components:
       type: object
       required: [name]
       properties:
-        name: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, minLength: 1, maxLength: 128, description: 'Any visible text, spaces and Chinese included; need not be unique' }
         external_id: { type: string, maxLength: 128 }
+    SubscriberUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+    RouteInstanceUpdate:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: { type: string, maxLength: 64, description: 'Readable name; empty clears it' }
     Subscriber:
       type: object
       required: [id, name, status, created_at]
@@ -2286,6 +2373,7 @@ components:
       properties:
         route_instance_id: { type: string, format: uuid }
         name: { type: string }
+        display_name: { type: string }
         revision: { type: integer, format: int64 }
         egress_address: { type: string }
         hops:
@@ -2300,6 +2388,7 @@ components:
         kind: { type: string, description: 'host, or the external Node type' }
         id: { type: string, format: uuid }
         name: { type: string }
+        display_name: { type: string }
         address: { type: string, description: 'host:port the previous hop dials (no credentials)' }
         link_protocol: { type: string, description: Protocol from the previous hop }
         encrypted: { type: boolean, description: The segment from the previous hop is encrypted }
