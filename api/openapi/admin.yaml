@@ -230,6 +230,7 @@ paths:
           schema: { type: string, maxLength: 20, default: name }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
+        - $ref: '#/components/parameters/ListPage'
       responses:
         '200':
           description: Hosts
@@ -237,12 +238,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, offset]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Host' }
                   total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
                     type: object
@@ -370,6 +372,7 @@ paths:
           schema: { type: string, maxLength: 20, default: name }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
+        - $ref: '#/components/parameters/ListPage'
       responses:
         '200':
           description: Nodes
@@ -377,12 +380,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, offset]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Node' }
                   total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
                     type: object
@@ -726,6 +730,7 @@ paths:
           schema: { type: string, maxLength: 20, default: name }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
+        - $ref: '#/components/parameters/ListPage'
       responses:
         '200':
           description: Route instances
@@ -733,12 +738,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, offset]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/RouteInstance' }
                   total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
                     type: object
@@ -805,6 +811,7 @@ paths:
           schema: { type: string, maxLength: 20, default: created_at }
         - $ref: '#/components/parameters/ListLimit'
         - $ref: '#/components/parameters/ListCursor'
+        - $ref: '#/components/parameters/ListPage'
       responses:
         '200':
           description: Subscribers
@@ -812,12 +819,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, offset]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Subscriber' }
                   total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
                     type: object
@@ -1389,6 +1397,11 @@ components:
       in: query
       description: next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
       schema: { type: string, maxLength: 200 }
+    ListPage:
+      name: page
+      in: query
+      description: 'Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.'
+      schema: { type: integer, minimum: 1, maximum: 100000 }
     IdempotencyKey:
       name: Idempotency-Key
       in: header

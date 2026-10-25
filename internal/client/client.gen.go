@@ -1295,6 +1295,9 @@ type ListLimit = int
 // ListName defines model for ListName.
 type ListName = []string
 
+// ListPage defines model for ListPage.
+type ListPage = int
+
 // ListQuery defines model for ListQuery.
 type ListQuery = string
 
@@ -1347,6 +1350,9 @@ type ListHostsParams struct {
 
 	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
 	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
+	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // OverrideHostCapabilityParamsProperty defines parameters for OverrideHostCapability.
@@ -1386,6 +1392,9 @@ type ListNodesParams struct {
 
 	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
 	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
+	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // ListQuotasParams defines parameters for ListQuotas.
@@ -1437,6 +1446,9 @@ type ListRouteInstancesParams struct {
 
 	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
 	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
+	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // ListSubscribersParams defines parameters for ListSubscribers.
@@ -1467,6 +1479,9 @@ type ListSubscribersParams struct {
 
 	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
 	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
+	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // CreateSubscriberParams defines parameters for CreateSubscriber.
@@ -3766,6 +3781,22 @@ func NewListHostsRequest(server string, params *ListHostsParams) (*http.Request,
 
 		}
 
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		queryURL.RawQuery = queryValues.Encode()
 	}
 
@@ -4669,6 +4700,22 @@ func NewListNodesRequest(server string, params *ListNodesParams) (*http.Request,
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -5665,6 +5712,22 @@ func NewListRouteInstancesRequest(server string, params *ListRouteInstancesParam
 
 		}
 
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		queryURL.RawQuery = queryValues.Encode()
 	}
 
@@ -5897,6 +5960,22 @@ func NewListSubscribersRequest(server string, params *ListSubscribersParams) (*h
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -7282,6 +7361,9 @@ type ListHostsResponse struct {
 		// NextCursor Pass as cursor for the next page; absent on the last page
 		NextCursor *string `json:"next_cursor,omitempty"`
 
+		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+		Offset int `json:"offset"`
+
 		// Total Everything that matches the search and filters
 		Total int `json:"total"`
 	}
@@ -7756,6 +7838,9 @@ type ListNodesResponse struct {
 
 		// NextCursor Pass as cursor for the next page; absent on the last page
 		NextCursor *string `json:"next_cursor,omitempty"`
+
+		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+		Offset int `json:"offset"`
 
 		// Total Everything that matches the search and filters
 		Total int `json:"total"`
@@ -8255,6 +8340,9 @@ type ListRouteInstancesResponse struct {
 		// NextCursor Pass as cursor for the next page; absent on the last page
 		NextCursor *string `json:"next_cursor,omitempty"`
 
+		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+		Offset int `json:"offset"`
+
 		// Total Everything that matches the search and filters
 		Total int `json:"total"`
 	}
@@ -8333,6 +8421,9 @@ type ListSubscribersResponse struct {
 
 		// NextCursor Pass as cursor for the next page; absent on the last page
 		NextCursor *string `json:"next_cursor,omitempty"`
+
+		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+		Offset int `json:"offset"`
 
 		// Total Everything that matches the search and filters
 		Total int `json:"total"`
@@ -10087,6 +10178,9 @@ func ParseListHostsResponse(rsp *http.Response) (*ListHostsResponse, error) {
 			// NextCursor Pass as cursor for the next page; absent on the last page
 			NextCursor *string `json:"next_cursor,omitempty"`
 
+			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+			Offset int `json:"offset"`
+
 			// Total Everything that matches the search and filters
 			Total int `json:"total"`
 		}
@@ -10755,6 +10849,9 @@ func ParseListNodesResponse(rsp *http.Response) (*ListNodesResponse, error) {
 
 			// NextCursor Pass as cursor for the next page; absent on the last page
 			NextCursor *string `json:"next_cursor,omitempty"`
+
+			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+			Offset int `json:"offset"`
 
 			// Total Everything that matches the search and filters
 			Total int `json:"total"`
@@ -11458,6 +11555,9 @@ func ParseListRouteInstancesResponse(rsp *http.Response) (*ListRouteInstancesRes
 			// NextCursor Pass as cursor for the next page; absent on the last page
 			NextCursor *string `json:"next_cursor,omitempty"`
 
+			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+			Offset int `json:"offset"`
+
 			// Total Everything that matches the search and filters
 			Total int `json:"total"`
 		}
@@ -11566,6 +11666,9 @@ func ParseListSubscribersResponse(rsp *http.Response) (*ListSubscribersResponse,
 
 			// NextCursor Pass as cursor for the next page; absent on the last page
 			NextCursor *string `json:"next_cursor,omitempty"`
+
+			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
+			Offset int `json:"offset"`
 
 			// Total Everything that matches the search and filters
 			Total int `json:"total"`
