@@ -245,6 +245,41 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Host' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}:probe:
+    post:
+      operationId: probeHost
+      summary: Probe what the Host reaches as a route's exit (UDP out, IPv6 out)
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '202':
+          description: Probe sent; the results appear in the Host's capabilities
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/capabilities/{property}:
+    put:
+      operationId: overrideHostCapability
+      summary: Operator override of one of the Host's capabilities; shown as declared and audited
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: property
+          in: path
+          required: true
+          schema: { type: string, enum: [udp_outbound, ipv6_egress] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CapabilityOverride' }
+      responses:
+        '200':
+          description: Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/hosts/{id}/engine:
     put:
       operationId: setHostEngine
@@ -1339,6 +1374,15 @@ components:
         engine: { $ref: '#/components/schemas/EngineState' }
         policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it' }
         support: { $ref: '#/components/schemas/HostSupport' }
+        capabilities:
+          type: object
+          description: >-
+            What the Host reaches when a route leaves from it: udp_outbound
+            (UDP to destinations, needed by routes that forward UDP) and
+            ipv6_egress (IPv6 destinations, needed by routes that reach
+            them). The Agent probes them when it connects and on request;
+            unknown counts as unsupported.
+          additionalProperties: { $ref: '#/components/schemas/Capability' }
         facts:
           type: object
           additionalProperties: true

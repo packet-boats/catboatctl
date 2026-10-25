@@ -71,6 +71,8 @@ func init() {
 	register("hosts get", "HOST: show a Host", cmdHostGet)
 	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
 	register("hosts engine", "HOST --version V [--wait]: install an engine version from the signed manifest", cmdHostEngine)
+	register("hosts probe", "HOST [--wait]: probe what the Host reaches as a route's exit (UDP, IPv6)", cmdHostProbe)
+	register("hosts override", "HOST udp_outbound|ipv6_egress --state declared|false --reason: override a probe result", cmdHostOverride)
 
 	register("nodes import", "--name --endpoint HOST:PORT --dialed-from HOST [--username --password-file] [--wait]: import a SOCKS5 Node", cmdNodeImport)
 	register("nodes list", "list Nodes", cmdNodeList)
@@ -437,6 +439,14 @@ func cmdHostGet(ctx context.Context, args []string) error {
 	if err != nil || output == "json" {
 		return orJSON(h, err)
 	}
+	printHost(h)
+	return nil
+}
+
+// hostCapOrder lists what a Host reaches as a route's exit.
+var hostCapOrder = []string{"udp_outbound", "ipv6_egress"}
+
+func printHost(h client.Host) {
 	printHosts([]client.Host{h})
 	if s := h.Support; s != nil && s.Level != client.Supported {
 		fmt.Printf("\n%s: %s\n", supportNote(s), deref(s.Reason))
@@ -445,6 +455,89 @@ func cmdHostGet(ctx context.Context, args []string) error {
 	if deref(e.InstallState) == client.EngineStateInstallStateFailed {
 		fmt.Printf("\nengine install failed: %s: %s\n", deref(e.InstallErrorCode), deref(e.InstallErrorDetail))
 	}
+	if h.Capabilities != nil && len(*h.Capabilities) > 0 {
+		fmt.Println("\nas an exit:")
+		printCaps(*h.Capabilities, hostCapOrder)
+	}
+}
+
+func cmdHostProbe(ctx context.Context, args []string) error {
+	fs := flags("hosts probe")
+	wait := fs.Bool("wait", false, "wait for the result")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New("usage: hosts probe HOST [--wait]")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	h, err := resolveHost(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	before := lastChecked(h)
+	if h, err = decode[client.Host](c.ProbeHost(ctx, h.Id)); err != nil {
+		return err
+	}
+	// The results arrive in the Host's capabilities; a probe takes a few
+	// seconds, and up to a minute when the echo endpoint doesn't answer.
+	for deadline := time.Now().Add(90 * time.Second); *wait && !lastChecked(h).After(before) && time.Now().Before(deadline); {
+		if err := sleep(ctx, time.Second); err != nil {
+			return err
+		}
+		if h, err = decode[client.Host](c.GetHost(ctx, h.Id)); err != nil {
+			return err
+		}
+	}
+	if output == "json" {
+		return printJSON(h)
+	}
+	printHost(h)
+	return nil
+}
+
+// lastChecked is when the Host's capabilities were last probed.
+func lastChecked(h client.Host) time.Time {
+	var t time.Time
+	if h.Capabilities != nil {
+		for _, cp := range *h.Capabilities {
+			if cp.CheckedAt != nil && cp.CheckedAt.After(t) {
+				t = *cp.CheckedAt
+			}
+		}
+	}
+	return t
+}
+
+func cmdHostOverride(ctx context.Context, args []string) error {
+	fs := flags("hosts override")
+	state := fs.String("state", "", "declared or false")
+	reason := fs.String("reason", "", "why the probe result is overridden (audited)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return errors.New("usage: hosts override HOST udp_outbound|ipv6_egress --state declared|false --reason R")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	h, err := resolveHost(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	body := client.CapabilityOverride{State: client.CapabilityOverrideState(*state), Reason: *reason}
+	h, err = decode[client.Host](c.OverrideHostCapability(ctx, h.Id, client.OverrideHostCapabilityParamsProperty(pos[1]), body))
+	if err != nil || output == "json" {
+		return orJSON(h, err)
+	}
+	printHost(h)
 	return nil
 }
 
@@ -596,10 +689,15 @@ var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress",
 
 func printNode(n client.Node) {
 	fmt.Printf("%s  %s  %s:%d  status %s\n", n.Name, n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
+	printCaps(n.Capabilities, capOrder)
+}
+
+// printCaps prints capabilities in order, with who overrode them and why.
+func printCaps(caps map[string]client.Capability, order []string) {
 	tw := table()
 	fmt.Fprintln(tw, "  PROPERTY\tSTATE\tVALUE\tNOTE")
-	for _, k := range capOrder {
-		cp, ok := n.Capabilities[k]
+	for _, k := range order {
+		cp, ok := caps[k]
 		if !ok {
 			continue
 		}

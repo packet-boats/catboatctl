@@ -277,6 +277,12 @@ const (
 	ListAlertsParamsStateResolved ListAlertsParamsState = "resolved"
 )
 
+// Defines values for OverrideHostCapabilityParamsProperty.
+const (
+	Ipv6Egress  OverrideHostCapabilityParamsProperty = "ipv6_egress"
+	UdpOutbound OverrideHostCapabilityParamsProperty = "udp_outbound"
+)
+
 // Defines values for ExportCredentialConfigParamsFormat.
 const (
 	ExportCredentialConfigParamsFormatSingbox ExportCredentialConfigParamsFormat = "singbox"
@@ -609,8 +615,11 @@ type FieldError struct {
 // Host defines model for Host.
 type Host struct {
 	// Address Address other hops dial (override or detected)
-	Address          *string                 `json:"address,omitempty"`
-	AgentVersion     *string                 `json:"agent_version,omitempty"`
+	Address      *string `json:"address,omitempty"`
+	AgentVersion *string `json:"agent_version,omitempty"`
+
+	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them). The Agent probes them when it connects and on request; unknown counts as unsupported.
+	Capabilities     *map[string]Capability  `json:"capabilities,omitempty"`
 	DesiredRevision  int64                   `json:"desired_revision"`
 	DetectedAddress  *string                 `json:"detected_address,omitempty"`
 	Engine           EngineState             `json:"engine"`
@@ -1286,6 +1295,9 @@ type ApplyDeploymentPlanParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// OverrideHostCapabilityParamsProperty defines parameters for OverrideHostCapability.
+type OverrideHostCapabilityParamsProperty string
+
 // GetHostInterfaceUsageParams defines parameters for GetHostInterfaceUsage.
 type GetHostInterfaceUsageParams struct {
 	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
@@ -1361,6 +1373,9 @@ type CreateEnrollmentTokenJSONRequestBody = EnrollmentTokenCreate
 
 // UpdateHostJSONRequestBody defines body for UpdateHost for application/json ContentType.
 type UpdateHostJSONRequestBody = HostUpdate
+
+// OverrideHostCapabilityJSONRequestBody defines body for OverrideHostCapability for application/json ContentType.
+type OverrideHostCapabilityJSONRequestBody = CapabilityOverride
 
 // SetHostEngineJSONRequestBody defines body for SetHostEngine for application/json ContentType.
 type SetHostEngineJSONRequestBody = EngineRequest
@@ -1552,6 +1567,11 @@ type ClientInterface interface {
 
 	UpdateHost(ctx context.Context, id ID, body UpdateHostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// OverrideHostCapabilityWithBody request with any body
+	OverrideHostCapabilityWithBody(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	OverrideHostCapability(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetHostEngineWithBody request with any body
 	SetHostEngineWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1567,6 +1587,9 @@ type ClientInterface interface {
 	ProbeRealityTargetsWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ProbeRealityTargets(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProbeHost request
+	ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetInstallation request
 	GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2040,6 +2063,30 @@ func (c *Client) UpdateHost(ctx context.Context, id ID, body UpdateHostJSONReque
 	return c.Client.Do(req)
 }
 
+func (c *Client) OverrideHostCapabilityWithBody(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverrideHostCapabilityRequestWithBody(c.Server, id, property, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) OverrideHostCapability(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverrideHostCapabilityRequest(c.Server, id, property, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) SetHostEngineWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetHostEngineRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
@@ -2102,6 +2149,18 @@ func (c *Client) ProbeRealityTargetsWithBody(ctx context.Context, id ID, content
 
 func (c *Client) ProbeRealityTargets(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProbeRealityTargetsRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProbeHostRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3622,6 +3681,60 @@ func NewUpdateHostRequestWithBody(server string, id ID, contentType string, body
 	return req, nil
 }
 
+// NewOverrideHostCapabilityRequest calls the generic OverrideHostCapability builder with application/json body
+func NewOverrideHostCapabilityRequest(server string, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOverrideHostCapabilityRequestWithBody(server, id, property, "application/json", bodyReader)
+}
+
+// NewOverrideHostCapabilityRequestWithBody generates requests for OverrideHostCapability with any type of body
+func NewOverrideHostCapabilityRequestWithBody(server string, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "property", runtime.ParamLocationPath, property)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/capabilities/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSetHostEngineRequest calls the generic SetHostEngine builder with application/json body
 func NewSetHostEngineRequest(server string, id ID, body SetHostEngineJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -3818,6 +3931,40 @@ func NewProbeRealityTargetsRequestWithBody(server string, id ID, contentType str
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewProbeHostRequest generates requests for ProbeHost
+func NewProbeHostRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s:probe", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -5903,6 +6050,11 @@ type ClientWithResponsesInterface interface {
 
 	UpdateHostWithResponse(ctx context.Context, id ID, body UpdateHostJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHostResponse, error)
 
+	// OverrideHostCapabilityWithBodyWithResponse request with any body
+	OverrideHostCapabilityWithBodyWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error)
+
+	OverrideHostCapabilityWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error)
+
 	// SetHostEngineWithBodyWithResponse request with any body
 	SetHostEngineWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostEngineResponse, error)
 
@@ -5918,6 +6070,9 @@ type ClientWithResponsesInterface interface {
 	ProbeRealityTargetsWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error)
 
 	ProbeRealityTargetsWithResponse(ctx context.Context, id ID, body ProbeRealityTargetsJSONRequestBody, reqEditors ...RequestEditorFn) (*ProbeRealityTargetsResponse, error)
+
+	// ProbeHostWithResponse request
+	ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error)
 
 	// GetInstallationWithResponse request
 	GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error)
@@ -6529,6 +6684,29 @@ func (r UpdateHostResponse) StatusCode() int {
 	return 0
 }
 
+type OverrideHostCapabilityResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Host
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r OverrideHostCapabilityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverrideHostCapabilityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type SetHostEngineResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -6617,6 +6795,29 @@ func (r ProbeRealityTargetsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ProbeRealityTargetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ProbeHostResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *Host
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ProbeHostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProbeHostResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -8023,6 +8224,23 @@ func (c *ClientWithResponses) UpdateHostWithResponse(ctx context.Context, id ID,
 	return ParseUpdateHostResponse(rsp)
 }
 
+// OverrideHostCapabilityWithBodyWithResponse request with arbitrary body returning *OverrideHostCapabilityResponse
+func (c *ClientWithResponses) OverrideHostCapabilityWithBodyWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error) {
+	rsp, err := c.OverrideHostCapabilityWithBody(ctx, id, property, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverrideHostCapabilityResponse(rsp)
+}
+
+func (c *ClientWithResponses) OverrideHostCapabilityWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error) {
+	rsp, err := c.OverrideHostCapability(ctx, id, property, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverrideHostCapabilityResponse(rsp)
+}
+
 // SetHostEngineWithBodyWithResponse request with arbitrary body returning *SetHostEngineResponse
 func (c *ClientWithResponses) SetHostEngineWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostEngineResponse, error) {
 	rsp, err := c.SetHostEngineWithBody(ctx, id, contentType, body, reqEditors...)
@@ -8073,6 +8291,15 @@ func (c *ClientWithResponses) ProbeRealityTargetsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseProbeRealityTargetsResponse(rsp)
+}
+
+// ProbeHostWithResponse request returning *ProbeHostResponse
+func (c *ClientWithResponses) ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error) {
+	rsp, err := c.ProbeHost(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProbeHostResponse(rsp)
 }
 
 // GetInstallationWithResponse request returning *GetInstallationResponse
@@ -9272,6 +9499,39 @@ func ParseUpdateHostResponse(rsp *http.Response) (*UpdateHostResponse, error) {
 	return response, nil
 }
 
+// ParseOverrideHostCapabilityResponse parses an HTTP response from a OverrideHostCapabilityWithResponse call
+func ParseOverrideHostCapabilityResponse(rsp *http.Response) (*OverrideHostCapabilityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverrideHostCapabilityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Host
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSetHostEngineResponse parses an HTTP response from a SetHostEngineWithResponse call
 func ParseSetHostEngineResponse(rsp *http.Response) (*SetHostEngineResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -9393,6 +9653,39 @@ func ParseProbeRealityTargetsResponse(rsp *http.Response) (*ProbeRealityTargetsR
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseProbeHostResponse parses an HTTP response from a ProbeHostWithResponse call
+func ParseProbeHostResponse(rsp *http.Response) (*ProbeHostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProbeHostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Host
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
