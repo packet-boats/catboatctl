@@ -616,6 +616,11 @@ paths:
   /v1/route-instances:
     get:
       operationId: listRouteInstances
+      parameters:
+        - name: uses
+          in: query
+          description: Only the routes that are not retired and whose path includes this Host or external Node
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: Route instances
@@ -1643,6 +1648,15 @@ components:
           type: array
           items: { $ref: '#/components/schemas/HostState' }
         egress_address: { type: string }
+        path:
+          type: array
+          description: >-
+            The live path in order, entry first, without the addresses each hop dials. A route that
+            leaves from its entry has one hop, the entry, which is also the exit. Any number of relays
+            may sit between the entry and the exit.
+          items: { $ref: '#/components/schemas/TopologyHop' }
+        subscriber_count: { type: integer, description: Subscribers with a device that can use the route now }
+        device_count: { type: integer, description: Devices that can use the route now }
     SubscriberCreate:
       type: object
       required: [name]

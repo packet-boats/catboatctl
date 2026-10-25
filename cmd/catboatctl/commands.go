@@ -84,7 +84,7 @@ func init() {
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
 	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note]: plan, apply and watch", cmdRouteApply)
-	register("routes list", "list routes", cmdRouteList)
+	register("routes list", "[--uses HOST|NODE]: list routes, or the routes that use a Host or Node", cmdRouteList)
 	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
 
 	register("operations get", "ID: show an operation", cmdOpGet)
@@ -299,7 +299,7 @@ func resolveRoute(ctx context.Context, c *client.Client, ref string) (client.Rou
 	if id, err := uuid.Parse(ref); err == nil {
 		return decode[client.RouteInstance](c.GetRouteInstance(ctx, id))
 	}
-	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx))
+	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx, nil))
 	if err != nil {
 		return client.RouteInstance{}, err
 	}
@@ -1125,22 +1125,108 @@ func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Dur
 	}
 }
 
-func cmdRouteList(ctx context.Context, _ []string) error {
+func cmdRouteList(ctx context.Context, args []string) error {
+	fs := flags("routes list")
+	uses := fs.String("uses", "", "only the routes whose path includes this Host or Node (name or ID)")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
-	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx))
+	var p client.ListRouteInstancesParams
+	if *uses != "" {
+		id, err := resolveHop(ctx, c, *uses)
+		if err != nil {
+			return err
+		}
+		p.Uses = &id
+	}
+	rs, err := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx, &p))
 	if err != nil || output == "json" {
 		return orJSON(rs, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS")
-	for _, r := range rs.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n", r.Name, r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress))
+	if p.Uses == nil {
+		fmt.Fprintln(tw, "NAME\tSTATE\tHEALTH\tREVISION\tEGRESS\tPATH")
+		for _, r := range rs.Items {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", r.Name, r.LifecycleState, r.HealthState, r.Revision, deref(r.EgressAddress), pathText(r.Path))
+		}
+		return tw.Flush()
 	}
-	tw.Flush()
-	return nil
+	fmt.Fprintln(tw, "NAME\tPOSITION\tSTATE\tHEALTH\tREVISION\tEGRESS\tSUBSCRIBERS\tDEVICES")
+	for _, r := range rs.Items {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%d\t%d\n", r.Name, position(deref(r.Path), *p.Uses), r.LifecycleState, r.HealthState, r.Revision,
+			deref(r.EgressAddress), deref(r.SubscriberCount), deref(r.DeviceCount))
+	}
+	return tw.Flush()
+}
+
+// resolveHop finds the Host or external Node a route may pass through.
+func resolveHop(ctx context.Context, c *client.Client, ref string) (uuid.UUID, error) {
+	if id, err := uuid.Parse(ref); err == nil {
+		return id, nil
+	}
+	h, herr := resolveHost(ctx, c, ref)
+	n, nerr := resolveNode(ctx, c, ref)
+	switch {
+	case herr == nil && nerr == nil:
+		return uuid.Nil, fmt.Errorf("a Host and a Node are both named %q; give its ID", ref)
+	case herr == nil:
+		return h.Id, nil
+	case nerr == nil:
+		return n.Id, nil
+	}
+	return uuid.Nil, fmt.Errorf("no Host or Node named %q", ref)
+}
+
+// pathText is a route's path, entry first.
+func pathText(path *[]client.TopologyHop) string {
+	if path == nil || len(*path) == 0 {
+		return "-"
+	}
+	names := []string{}
+	for _, h := range *path {
+		names = append(names, h.Name)
+	}
+	return strings.Join(names, " > ")
+}
+
+// position says where a Host or Node sits on a route's path: entry, relay k
+// of n, or exit, and entry and exit on a route that leaves from its entry.
+// A route may have any number of relays, so the same Host could sit at more
+// than one position.
+func position(path []client.TopologyHop, id uuid.UUID) string {
+	relays := 0
+	for _, h := range path {
+		if h.Role == client.Relay {
+			relays++
+		}
+	}
+	at, k := []string{}, 0
+	for _, h := range path {
+		if h.Role == client.Relay {
+			k++
+		}
+		if h.Id != id {
+			continue
+		}
+		switch {
+		case h.Role == client.Ingress && len(path) == 1:
+			at = append(at, "entry and exit")
+		case h.Role == client.Ingress:
+			at = append(at, "entry")
+		case h.Role == client.Relay:
+			at = append(at, fmt.Sprintf("relay %d of %d", k, relays))
+		default:
+			at = append(at, "exit")
+		}
+	}
+	if len(at) == 0 {
+		return "-"
+	}
+	return strings.Join(at, ", ")
 }
 
 func cmdRouteGet(ctx context.Context, args []string) error {
@@ -1155,7 +1241,7 @@ func cmdRouteGet(ctx context.Context, args []string) error {
 	if err != nil || output == "json" {
 		return orJSON(r, err)
 	}
-	fmt.Printf("%s  %s  revision %d  egress %s\n  id %s\n", r.Name, r.LifecycleState, r.Revision, deref(r.EgressAddress), r.Id)
+	fmt.Printf("%s  %s  revision %d  egress %s\n  id %s\n  path %s\n", r.Name, r.LifecycleState, r.Revision, deref(r.EgressAddress), r.Id, pathText(r.Path))
 	if r.Hosts != nil {
 		tw := table()
 		fmt.Fprintln(tw, "  HOST\tROLE\tREVISION\tIN SYNC")
@@ -1342,7 +1428,7 @@ func printAssignments(ctx context.Context, c *client.Client, sub client.Subscrib
 		return printJSON(items[client.Assignment]{Items: as})
 	}
 	ds, _ := decode[items[client.Credential]](c.ListCredentials(ctx, sub.Id))
-	rs, _ := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx))
+	rs, _ := decode[items[client.RouteInstance]](c.ListRouteInstances(ctx, nil))
 	dn, rn := map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	for _, d := range ds.Items {
 		dn[d.Id] = d.Name

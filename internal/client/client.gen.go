@@ -1051,6 +1051,8 @@ type RouteDraftWrite struct {
 
 // RouteInstance defines model for RouteInstance.
 type RouteInstance struct {
+	// DeviceCount Devices that can use the route now
+	DeviceCount   *int    `json:"device_count,omitempty"`
 	EgressAddress *string `json:"egress_address,omitempty"`
 
 	// GraphIr Platform IR, not engine configuration
@@ -1060,7 +1062,13 @@ type RouteInstance struct {
 	Id             openapi_types.UUID          `json:"id"`
 	LifecycleState RouteInstanceLifecycleState `json:"lifecycle_state"`
 	Name           string                      `json:"name"`
-	Revision       int64                       `json:"revision"`
+
+	// Path The live path in order, entry first, without the addresses each hop dials. A route that leaves from its entry has one hop, the entry, which is also the exit. Any number of relays may sit between the entry and the exit.
+	Path     *[]TopologyHop `json:"path,omitempty"`
+	Revision int64          `json:"revision"`
+
+	// SubscriberCount Subscribers with a device that can use the route now
+	SubscriberCount *int `json:"subscriber_count,omitempty"`
 }
 
 // RouteInstanceHealthState defines model for RouteInstance.HealthState.
@@ -1323,6 +1331,12 @@ type ListRealityTargetsParams struct {
 type UpdateRouteDraftParams struct {
 	// IfMatch The draft version being edited
 	IfMatch string `json:"If-Match"`
+}
+
+// ListRouteInstancesParams defines parameters for ListRouteInstances.
+type ListRouteInstancesParams struct {
+	// Uses Only the routes whose live path includes this Host or external Node
+	Uses *openapi_types.UUID `form:"uses,omitempty" json:"uses,omitempty"`
 }
 
 // CreateSubscriberParams defines parameters for CreateSubscriber.
@@ -1699,7 +1713,7 @@ type ClientInterface interface {
 	ValidateRouteDraft(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRouteInstances request
-	ListRouteInstances(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListRouteInstances(ctx context.Context, params *ListRouteInstancesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRouteInstance request
 	GetRouteInstance(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2639,8 +2653,8 @@ func (c *Client) ValidateRouteDraft(ctx context.Context, id ID, reqEditors ...Re
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListRouteInstances(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListRouteInstancesRequest(c.Server)
+func (c *Client) ListRouteInstances(ctx context.Context, params *ListRouteInstancesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRouteInstancesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5072,7 +5086,7 @@ func NewValidateRouteDraftRequest(server string, id ID) (*http.Request, error) {
 }
 
 // NewListRouteInstancesRequest generates requests for ListRouteInstances
-func NewListRouteInstancesRequest(server string) (*http.Request, error) {
+func NewListRouteInstancesRequest(server string, params *ListRouteInstancesParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -5088,6 +5102,28 @@ func NewListRouteInstancesRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Uses != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "uses", runtime.ParamLocationQuery, *params.Uses); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -6182,7 +6218,7 @@ type ClientWithResponsesInterface interface {
 	ValidateRouteDraftWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ValidateRouteDraftResponse, error)
 
 	// ListRouteInstancesWithResponse request
-	ListRouteInstancesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRouteInstancesResponse, error)
+	ListRouteInstancesWithResponse(ctx context.Context, params *ListRouteInstancesParams, reqEditors ...RequestEditorFn) (*ListRouteInstancesResponse, error)
 
 	// GetRouteInstanceWithResponse request
 	GetRouteInstanceWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteInstanceResponse, error)
@@ -8644,8 +8680,8 @@ func (c *ClientWithResponses) ValidateRouteDraftWithResponse(ctx context.Context
 }
 
 // ListRouteInstancesWithResponse request returning *ListRouteInstancesResponse
-func (c *ClientWithResponses) ListRouteInstancesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRouteInstancesResponse, error) {
-	rsp, err := c.ListRouteInstances(ctx, reqEditors...)
+func (c *ClientWithResponses) ListRouteInstancesWithResponse(ctx context.Context, params *ListRouteInstancesParams, reqEditors ...RequestEditorFn) (*ListRouteInstancesResponse, error) {
+	rsp, err := c.ListRouteInstances(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
