@@ -60,6 +60,34 @@ file, and is never printed; `$CATBOAT_ACCESS_CLIENT_ID` and
 current token. `--no-access` forgets either. Cloudflare decrypts what passes
 through it, catboatctl's token included.
 
+### A certificate browsers trust for the console
+
+Catboat Console serves the installation certificate, which only catboatctl and
+Agents trust. A platform admin can have the control plane get one from an ACME
+CA (Let's Encrypt by default) and renew it. It answers the DNS-01 challenge
+itself through a DNS credential, so the console can stay on 127.0.0.1:
+
+```sh
+catboatctl dns-credentials add --name lab --provider cloudflare --zone example.com \
+  --credentials-file cloudflare.json            # {"api_token": "..."}
+catboatctl console-cert acme --name console.example.com --dns-credential lab
+catboatctl console-cert get
+```
+
+The providers are `cloudflare`, `alidns`, `tencentcloud`, `acme-dns` and
+`rfc2136`; `catboatctl dns-credentials add` without a file asks for each value.
+The values are sealed on the control plane and never shown again, and only
+`_acme-challenge` TXT records are written with them.
+
+Before anything is sent to the CA, `console-cert acme` shows that the names
+will be public: a certificate from a public CA goes into the Certificate
+Transparency logs, which anyone can search, and the records can't be removed.
+It also asks you to agree to the CA's subscriber agreement.
+`--acknowledge-public-hostname` and `--agree-to-terms` answer both in scripts.
+`console-cert renew` renews now; `console-cert off` goes back to the
+installation certificate. The installation's own name always keeps the
+installation certificate, so catboatctl logins that pin the CA go on working.
+
 ### Tags and IP info
 
 Hosts, Nodes, routes and subscribers carry tags. You add and remove your own;
