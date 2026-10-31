@@ -6,6 +6,21 @@ contributions need a DCO sign-off (see `packet-boats/.github`).
 `api/openapi/admin.yaml` is the Admin API contract. The client in
 `internal/client` is generated from it (`go generate ./internal/client`).
 
+## Build
+
+```sh
+go build ./cmd/catboatctl
+release/build.sh -v 1.0.0-alpha.1 -o dist     # release archives
+```
+
+`release/build.sh` writes `catboatctl-<version>-<os>-<arch>.tar.gz` for
+Linux and macOS on amd64 and arm64, each with the binary and `LICENSE`, and
+their `SHA256SUMS`. The same commit and version give the same bytes: the Go
+toolchain named in `go.mod`, no cgo, `-trimpath`, no VCS stamp, symbol table
+or build ID, and archives packed with GNU tar (sorted names, owner 0, fixed
+modes, every time set to `SOURCE_DATE_EPOCH`, by default the commit time) and
+`gzip -n`.
+
 ## Use
 
 ```sh
