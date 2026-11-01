@@ -363,6 +363,106 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Host' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/upgrade-preview:
+    get:
+      operationId: getHostUpgradePreview
+      summary: What upgrading the Host would do, and what stops it
+      description: >-
+        The Agent is upgraded to the release this control plane ships when
+        the Host runs an older one. With engine (the default) the engine is
+        upgraded too, after the Agent, when the signed engine manifest has a
+        newer version than the Host has installed; engine_restart says the
+        engine runs a configuration and restarts, which closes the Host's
+        connections (open_connections at the last heartbeat) on the routes
+        listed. Upgrading only the Agent restarts nothing. blockers lists why
+        the Host cannot be upgraded now; upgrading it then answers 409 with
+        the first one's code.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: engine
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostUpgradePreview' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}:upgrade:
+    post:
+      operationId: upgradeHost
+      summary: Upgrade the Host's Agent to the release this control plane ships, then its engine
+      description: >-
+        Returns the request at once; GET /v1/hosts/{id}/agent-upgrades
+        follows it. The Agent checks the release's signed manifest, the
+        revoked builds and the archive's SHA-256, refuses a version that is
+        not newer than its own or is newer than the control plane, stages
+        it and switches to it; the engine keeps running and so does every
+        connection. The new Agent runs on probation (probation_seconds, 300
+        by default) and is kept once the control plane sees it report the
+        new version, the engine running and the path checks of the Host's
+        routes passing. Otherwise it switches back to the release before
+        and the request ends rolled_back, with the alert
+        agent.upgrade.rolled_back. The engine, when upgraded too, follows a
+        confirmed Agent: the version is installed, then the Host's running
+        configuration goes out again with it under a new revision (prepare,
+        activate, path check, commit), restarting the engine. 409 with the
+        code of the first of the preview's blockers.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostUpgradeRequest' }
+      responses:
+        '202':
+          description: Upgrade started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentUpgrade' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}:rollback-agent:
+    post:
+      operationId: rollbackHostAgent
+      summary: Send the Host back to the Agent release it kept at its last upgrade
+      description: >-
+        The engine keeps running. 409 no_previous_version when the Host
+        keeps no other release (agent_release.previous_version),
+        build_revoked when that release has been revoked since,
+        upgrade_in_progress, host_offline, or agent_upgrade_unsupported for
+        an Agent that cannot.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '202':
+          description: Rollback started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentUpgrade' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/agent-upgrades:
+    get:
+      operationId: listHostAgentUpgrades
+      summary: The Host's Agent upgrades and rollbacks, newest first
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Upgrades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AgentUpgrade' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/nodes:
     get:
       operationId: listNodes
@@ -2015,6 +2115,7 @@ components:
         ca_sha256: { type: string }
         agent_endpoint: { type: string, description: host:port Agents connect to }
         default_engine_version: { type: string }
+        agent_version: { type: string, description: 'The Agent release this control plane installs and upgrades Hosts to; absent without Agent releases' }
     EnrollmentTokenCreate:
       type: object
       required: [host_name]
@@ -2085,6 +2186,7 @@ components:
         detected_address: { type: string }
         source_address: { type: string, description: Local address the Host dials from, if the Agent pins one }
         agent_version: { type: string }
+        agent_release: { $ref: '#/components/schemas/AgentRelease' }
         last_seen_at: { type: string, format: date-time }
         desired_revision: { type: integer, format: int64 }
         observed_revision: { type: integer, format: int64 }
@@ -2109,6 +2211,92 @@ components:
         tags:
           type: array
           items: { $ref: '#/components/schemas/Tag' }
+    AgentRelease:
+      type: object
+      description: What the Host's Agent keeps of its own releases, from its last heartbeat; absent before an Agent that upgrades itself
+      properties:
+        previous_version: { type: string, description: 'The release a rollback goes back to; absent when the Host keeps none' }
+        probation_version: { type: string, description: 'The running release while it is on probation' }
+        probation_until: { type: string, format: date-time, description: 'The Agent switches back unless the control plane keeps the release by then' }
+    HostUpgradeRequest:
+      type: object
+      properties:
+        engine: { type: boolean, default: true, description: 'Upgrade the engine too, after the Agent, when the signed manifest has a newer version; it restarts the engine' }
+        probation_seconds: { type: integer, minimum: 60, maximum: 3600, default: 300, description: How long the new Agent has to be confirmed }
+    UpgradeBlocker:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: >-
+            upgrade_in_progress, no_agent_release, agent_newer,
+            agent_newer_than_control_plane, agent_upgrade_unsupported (an
+            Agent too old to upgrade itself: install the new one by hand
+            once), host_decommissioned, host_offline,
+            deployment_in_progress (only when the engine restarts),
+            up_to_date
+        message: { type: string }
+    HostUpgradePreview:
+      type: object
+      required: [target_agent_version, agent, engine, engine_restart, routes, open_connections, blockers]
+      properties:
+        agent_version: { type: string }
+        target_agent_version: { type: string, description: The release this control plane ships; empty without Agent releases }
+        previous_agent_version: { type: string }
+        agent: { type: boolean, description: The Agent is upgraded }
+        engine_version: { type: string }
+        target_engine_version: { type: string }
+        engine: { type: boolean, description: The engine is upgraded }
+        engine_restart: { type: boolean, description: "The engine restarts, closing the Host's connections" }
+        routes:
+          type: array
+          items: { type: string }
+          description: Names of the routes that use the Host
+        open_connections: { type: integer }
+        blockers:
+          type: array
+          items: { $ref: '#/components/schemas/UpgradeBlocker' }
+        open_upgrade: { $ref: '#/components/schemas/AgentUpgrade' }
+    AgentUpgrade:
+      type: object
+      required: [id, host_id, kind, from_version, to_version, state, engine_state, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        host_id: { type: string, format: uuid }
+        kind: { type: string, enum: [upgrade, rollback] }
+        from_version: { type: string }
+        to_version: { type: string }
+        state:
+          type: string
+          enum: [pending, staged, restarting, probation, confirmed, current, rolled_back, rejected, failed]
+          description: >-
+            The Agent's part. current: the Host ran to_version already and
+            only the engine is upgraded. confirmed ends an upgrade's Agent
+            part, rolled_back a rollback; rolled_back after an upgrade, and
+            rejected and failed, end it unsuccessfully.
+        error_code:
+          type: string
+          description: >-
+            Why the Agent refused or switched back, as its AgentUpgradeEvent
+            says (manifest_signature_invalid, build_revoked, sha256_mismatch,
+            agent_version_not_allowed, insufficient_disk, probation_failed,
+            ...), or agent_unavailable, agent_did_not_return,
+            probation_unreported, not_confirmed (the control plane withheld
+            its confirmation; the detail says which check failed)
+        error_detail: { type: string }
+        probation_seconds: { type: integer }
+        probation_until: { type: string, format: date-time }
+        engine_from_version: { type: string }
+        engine_to_version: { type: string, description: Empty when the engine is left as it is }
+        engine_state: { type: string, enum: [none, pending, installing, deploying, succeeded, failed] }
+        engine_revision: { type: integer, format: int64, description: The revision that runs the new engine }
+        engine_error_code: { type: string }
+        engine_error_detail: { type: string }
+        actor_id: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
     HostSystem:
       type: object
       required: [at]

@@ -495,6 +495,18 @@ var hostCapOrder = []string{"udp_outbound", "ipv6_egress"}
 
 func printHost(h client.Host) {
 	printHosts([]client.Host{h})
+	if v := deref(h.AgentVersion); v != "" {
+		fmt.Printf("\nagent %s", v)
+		if r := h.AgentRelease; r != nil {
+			if deref(r.ProbationVersion) != "" && r.ProbationUntil != nil {
+				fmt.Printf(", on trial until %s", r.ProbationUntil.Local().Format(time.DateTime))
+			}
+			if p := deref(r.PreviousVersion); p != "" {
+				fmt.Printf("; keeps %s for a rollback", p)
+			}
+		}
+		fmt.Println()
+	}
 	if h.DecommissionedAt != nil {
 		fmt.Printf("\nremoved %s; its usage and history are kept\n", h.DecommissionedAt.Local().Format(time.DateTime))
 	}

@@ -22,6 +22,35 @@ const (
 	BearerAuthScopes = "bearerAuth.Scopes"
 )
 
+// Defines values for AgentUpgradeEngineState.
+const (
+	AgentUpgradeEngineStateDeploying  AgentUpgradeEngineState = "deploying"
+	AgentUpgradeEngineStateFailed     AgentUpgradeEngineState = "failed"
+	AgentUpgradeEngineStateInstalling AgentUpgradeEngineState = "installing"
+	AgentUpgradeEngineStateNone       AgentUpgradeEngineState = "none"
+	AgentUpgradeEngineStatePending    AgentUpgradeEngineState = "pending"
+	AgentUpgradeEngineStateSucceeded  AgentUpgradeEngineState = "succeeded"
+)
+
+// Defines values for AgentUpgradeKind.
+const (
+	Rollback AgentUpgradeKind = "rollback"
+	Upgrade  AgentUpgradeKind = "upgrade"
+)
+
+// Defines values for AgentUpgradeState.
+const (
+	AgentUpgradeStateConfirmed  AgentUpgradeState = "confirmed"
+	AgentUpgradeStateCurrent    AgentUpgradeState = "current"
+	AgentUpgradeStateFailed     AgentUpgradeState = "failed"
+	AgentUpgradeStatePending    AgentUpgradeState = "pending"
+	AgentUpgradeStateProbation  AgentUpgradeState = "probation"
+	AgentUpgradeStateRejected   AgentUpgradeState = "rejected"
+	AgentUpgradeStateRestarting AgentUpgradeState = "restarting"
+	AgentUpgradeStateRolledBack AgentUpgradeState = "rolled_back"
+	AgentUpgradeStateStaged     AgentUpgradeState = "staged"
+)
+
 // Defines values for AlertState.
 const (
 	AlertStateOpen     AlertState = "open"
@@ -369,6 +398,59 @@ const (
 	GetUsageParamsWindowN7d    GetUsageParamsWindow = "7d"
 	GetUsageParamsWindowPeriod GetUsageParamsWindow = "period"
 )
+
+// AgentRelease What the Host's Agent keeps of its own releases, from its last heartbeat; absent before an Agent that upgrades itself
+type AgentRelease struct {
+	// PreviousVersion The release a rollback goes back to; absent when the Host keeps none
+	PreviousVersion *string `json:"previous_version,omitempty"`
+
+	// ProbationUntil The Agent switches back unless the control plane keeps the release by then
+	ProbationUntil *time.Time `json:"probation_until,omitempty"`
+
+	// ProbationVersion The running release while it is on probation
+	ProbationVersion *string `json:"probation_version,omitempty"`
+}
+
+// AgentUpgrade defines model for AgentUpgrade.
+type AgentUpgrade struct {
+	ActorId           *string   `json:"actor_id,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
+	EngineErrorCode   *string   `json:"engine_error_code,omitempty"`
+	EngineErrorDetail *string   `json:"engine_error_detail,omitempty"`
+	EngineFromVersion *string   `json:"engine_from_version,omitempty"`
+
+	// EngineRevision The revision that runs the new engine
+	EngineRevision *int64                  `json:"engine_revision,omitempty"`
+	EngineState    AgentUpgradeEngineState `json:"engine_state"`
+
+	// EngineToVersion Empty when the engine is left as it is
+	EngineToVersion *string `json:"engine_to_version,omitempty"`
+
+	// ErrorCode Why the Agent refused or switched back, as its AgentUpgradeEvent says (manifest_signature_invalid, build_revoked, sha256_mismatch, agent_version_not_allowed, insufficient_disk, probation_failed, ...), or agent_unavailable, agent_did_not_return, probation_unreported, not_confirmed (the control plane withheld its confirmation; the detail says which check failed)
+	ErrorCode        *string            `json:"error_code,omitempty"`
+	ErrorDetail      *string            `json:"error_detail,omitempty"`
+	FinishedAt       *time.Time         `json:"finished_at,omitempty"`
+	FromVersion      string             `json:"from_version"`
+	HostId           openapi_types.UUID `json:"host_id"`
+	Id               openapi_types.UUID `json:"id"`
+	Kind             AgentUpgradeKind   `json:"kind"`
+	ProbationSeconds *int               `json:"probation_seconds,omitempty"`
+	ProbationUntil   *time.Time         `json:"probation_until,omitempty"`
+
+	// State The Agent's part. current: the Host ran to_version already and only the engine is upgraded. confirmed ends an upgrade's Agent part, rolled_back a rollback; rolled_back after an upgrade, and rejected and failed, end it unsuccessfully.
+	State     AgentUpgradeState `json:"state"`
+	ToVersion string            `json:"to_version"`
+	UpdatedAt time.Time         `json:"updated_at"`
+}
+
+// AgentUpgradeEngineState defines model for AgentUpgrade.EngineState.
+type AgentUpgradeEngineState string
+
+// AgentUpgradeKind defines model for AgentUpgrade.Kind.
+type AgentUpgradeKind string
+
+// AgentUpgradeState The Agent's part. current: the Host ran to_version already and only the engine is upgraded. confirmed ends an upgrade's Agent part, rolled_back a rollback; rolled_back after an upgrade, and rejected and failed, end it unsuccessfully.
+type AgentUpgradeState string
 
 // Alert defines model for Alert.
 type Alert struct {
@@ -816,8 +898,11 @@ type FieldError struct {
 // Host defines model for Host.
 type Host struct {
 	// Address Address other hops dial (override or detected)
-	Address      *string `json:"address,omitempty"`
-	AgentVersion *string `json:"agent_version,omitempty"`
+	Address *string `json:"address,omitempty"`
+
+	// AgentRelease What the Host's Agent keeps of its own releases, from its last heartbeat; absent before an Agent that upgrades itself
+	AgentRelease *AgentRelease `json:"agent_release,omitempty"`
+	AgentVersion *string       `json:"agent_version,omitempty"`
 
 	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them). The Agent probes them when it connects and on request; unknown counts as unsupported.
 	Capabilities *map[string]Capability `json:"capabilities,omitempty"`
@@ -991,6 +1076,40 @@ type HostUpdate struct {
 	DisplayName *string `json:"display_name,omitempty"`
 }
 
+// HostUpgradePreview defines model for HostUpgradePreview.
+type HostUpgradePreview struct {
+	// Agent The Agent is upgraded
+	Agent        bool             `json:"agent"`
+	AgentVersion *string          `json:"agent_version,omitempty"`
+	Blockers     []UpgradeBlocker `json:"blockers"`
+
+	// Engine The engine is upgraded
+	Engine bool `json:"engine"`
+
+	// EngineRestart The engine restarts, closing the Host's connections
+	EngineRestart        bool          `json:"engine_restart"`
+	EngineVersion        *string       `json:"engine_version,omitempty"`
+	OpenConnections      int           `json:"open_connections"`
+	OpenUpgrade          *AgentUpgrade `json:"open_upgrade,omitempty"`
+	PreviousAgentVersion *string       `json:"previous_agent_version,omitempty"`
+
+	// Routes Names of the routes that use the Host
+	Routes []string `json:"routes"`
+
+	// TargetAgentVersion The release this control plane ships; empty without Agent releases
+	TargetAgentVersion  string  `json:"target_agent_version"`
+	TargetEngineVersion *string `json:"target_engine_version,omitempty"`
+}
+
+// HostUpgradeRequest defines model for HostUpgradeRequest.
+type HostUpgradeRequest struct {
+	// Engine Upgrade the engine too, after the Agent, when the signed manifest has a newer version; it restarts the engine
+	Engine *bool `json:"engine,omitempty"`
+
+	// ProbationSeconds How long the new Agent has to be confirmed
+	ProbationSeconds *int `json:"probation_seconds,omitempty"`
+}
+
 // IPAddressInfo defines model for IPAddressInfo.
 type IPAddressInfo struct {
 	Address  string  `json:"address"`
@@ -1137,7 +1256,10 @@ type ImpactSummaryRequiredConfirmations string
 // Installation defines model for Installation.
 type Installation struct {
 	// AgentEndpoint host:port Agents connect to
-	AgentEndpoint        string             `json:"agent_endpoint"`
+	AgentEndpoint string `json:"agent_endpoint"`
+
+	// AgentVersion The Agent release this control plane installs and upgrades Hosts to; absent without Agent releases
+	AgentVersion         *string            `json:"agent_version,omitempty"`
 	CaSha256             string             `json:"ca_sha256"`
 	DefaultEngineVersion string             `json:"default_engine_version"`
 	Id                   openapi_types.UUID `json:"id"`
@@ -1903,6 +2025,13 @@ type TopologyHop struct {
 // TopologyHopRole defines model for TopologyHop.Role.
 type TopologyHopRole string
 
+// UpgradeBlocker defines model for UpgradeBlocker.
+type UpgradeBlocker struct {
+	// Code upgrade_in_progress, no_agent_release, agent_newer, agent_newer_than_control_plane, agent_upgrade_unsupported (an Agent too old to upgrade itself: install the new one by hand once), host_decommissioned, host_offline, deployment_in_progress (only when the engine restarts), up_to_date
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // UsageAnomaly defines model for UsageAnomaly.
 type UsageAnomaly struct {
 	Detail *map[string]interface{} `json:"detail,omitempty"`
@@ -2155,6 +2284,11 @@ type ListHostsParams struct {
 	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// ListHostAgentUpgradesParams defines parameters for ListHostAgentUpgrades.
+type ListHostAgentUpgradesParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // OverrideHostCapabilityParamsProperty defines parameters for OverrideHostCapability.
 type OverrideHostCapabilityParamsProperty string
 
@@ -2171,6 +2305,11 @@ type GetHostStatsParams struct {
 
 // GetHostStatsParamsWindow defines parameters for GetHostStats.
 type GetHostStatsParamsWindow string
+
+// GetHostUpgradePreviewParams defines parameters for GetHostUpgradePreview.
+type GetHostUpgradePreviewParams struct {
+	Engine *bool `form:"engine,omitempty" json:"engine,omitempty"`
+}
 
 // GetLatencyMatrixParams defines parameters for GetLatencyMatrix.
 type GetLatencyMatrixParams struct {
@@ -2419,6 +2558,9 @@ type SetHostEngineJSONRequestBody = EngineRequest
 // ProbeRealityTargetsJSONRequestBody defines body for ProbeRealityTargets for application/json ContentType.
 type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
 
+// UpgradeHostJSONRequestBody defines body for UpgradeHost for application/json ContentType.
+type UpgradeHostJSONRequestBody = HostUpgradeRequest
+
 // UpdateIPDataJSONRequestBody defines body for UpdateIPData for application/json ContentType.
 type UpdateIPDataJSONRequestBody = IPDataUpdate
 
@@ -2643,6 +2785,9 @@ type ClientInterface interface {
 
 	UpdateHost(ctx context.Context, id ID, body UpdateHostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListHostAgentUpgrades request
+	ListHostAgentUpgrades(ctx context.Context, id ID, params *ListHostAgentUpgradesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// OverrideHostCapabilityWithBody request with any body
 	OverrideHostCapabilityWithBody(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2667,11 +2812,22 @@ type ClientInterface interface {
 	// GetHostStats request
 	GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHostUpgradePreview request
+	GetHostUpgradePreview(ctx context.Context, id ID, params *GetHostUpgradePreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DecommissionHost request
 	DecommissionHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProbeHost request
 	ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackHostAgent request
+	RollbackHostAgent(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpgradeHostWithBody request with any body
+	UpgradeHostWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpgradeHost(ctx context.Context, id ID, body UpgradeHostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetInstallation request
 	GetInstallation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3301,6 +3457,18 @@ func (c *Client) UpdateHost(ctx context.Context, id ID, body UpdateHostJSONReque
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListHostAgentUpgrades(ctx context.Context, id ID, params *ListHostAgentUpgradesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHostAgentUpgradesRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) OverrideHostCapabilityWithBody(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewOverrideHostCapabilityRequestWithBody(c.Server, id, property, contentType, body)
 	if err != nil {
@@ -3409,6 +3577,18 @@ func (c *Client) GetHostStats(ctx context.Context, id ID, params *GetHostStatsPa
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetHostUpgradePreview(ctx context.Context, id ID, params *GetHostUpgradePreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHostUpgradePreviewRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) DecommissionHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDecommissionHostRequest(c.Server, id)
 	if err != nil {
@@ -3423,6 +3603,42 @@ func (c *Client) DecommissionHost(ctx context.Context, id ID, reqEditors ...Requ
 
 func (c *Client) ProbeHost(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProbeHostRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RollbackHostAgent(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackHostAgentRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpgradeHostWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpgradeHostRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpgradeHost(ctx context.Context, id ID, body UpgradeHostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpgradeHostRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5568,6 +5784,62 @@ func NewUpdateHostRequestWithBody(server string, id ID, contentType string, body
 	return req, nil
 }
 
+// NewListHostAgentUpgradesRequest generates requests for ListHostAgentUpgrades
+func NewListHostAgentUpgradesRequest(server string, id ID, params *ListHostAgentUpgradesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/agent-upgrades", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewOverrideHostCapabilityRequest calls the generic OverrideHostCapability builder with application/json body
 func NewOverrideHostCapabilityRequest(server string, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5878,6 +6150,62 @@ func NewGetHostStatsRequest(server string, id ID, params *GetHostStatsParams) (*
 	return req, nil
 }
 
+// NewGetHostUpgradePreviewRequest generates requests for GetHostUpgradePreview
+func NewGetHostUpgradePreviewRequest(server string, id ID, params *GetHostUpgradePreviewParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/upgrade-preview", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Engine != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "engine", runtime.ParamLocationQuery, *params.Engine); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDecommissionHostRequest generates requests for DecommissionHost
 func NewDecommissionHostRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -5942,6 +6270,87 @@ func NewProbeHostRequest(server string, id ID) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewRollbackHostAgentRequest generates requests for RollbackHostAgent
+func NewRollbackHostAgentRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s:rollback-agent", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpgradeHostRequest calls the generic UpgradeHost builder with application/json body
+func NewUpgradeHostRequest(server string, id ID, body UpgradeHostJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpgradeHostRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpgradeHostRequestWithBody generates requests for UpgradeHost with any type of body
+func NewUpgradeHostRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s:upgrade", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -9365,6 +9774,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateHostWithResponse(ctx context.Context, id ID, body UpdateHostJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHostResponse, error)
 
+	// ListHostAgentUpgradesWithResponse request
+	ListHostAgentUpgradesWithResponse(ctx context.Context, id ID, params *ListHostAgentUpgradesParams, reqEditors ...RequestEditorFn) (*ListHostAgentUpgradesResponse, error)
+
 	// OverrideHostCapabilityWithBodyWithResponse request with any body
 	OverrideHostCapabilityWithBodyWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error)
 
@@ -9389,11 +9801,22 @@ type ClientWithResponsesInterface interface {
 	// GetHostStatsWithResponse request
 	GetHostStatsWithResponse(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*GetHostStatsResponse, error)
 
+	// GetHostUpgradePreviewWithResponse request
+	GetHostUpgradePreviewWithResponse(ctx context.Context, id ID, params *GetHostUpgradePreviewParams, reqEditors ...RequestEditorFn) (*GetHostUpgradePreviewResponse, error)
+
 	// DecommissionHostWithResponse request
 	DecommissionHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DecommissionHostResponse, error)
 
 	// ProbeHostWithResponse request
 	ProbeHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ProbeHostResponse, error)
+
+	// RollbackHostAgentWithResponse request
+	RollbackHostAgentWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RollbackHostAgentResponse, error)
+
+	// UpgradeHostWithBodyWithResponse request with any body
+	UpgradeHostWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpgradeHostResponse, error)
+
+	UpgradeHostWithResponse(ctx context.Context, id ID, body UpgradeHostJSONRequestBody, reqEditors ...RequestEditorFn) (*UpgradeHostResponse, error)
 
 	// GetInstallationWithResponse request
 	GetInstallationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstallationResponse, error)
@@ -10216,6 +10639,31 @@ func (r UpdateHostResponse) StatusCode() int {
 	return 0
 }
 
+type ListHostAgentUpgradesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []AgentUpgrade `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHostAgentUpgradesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHostAgentUpgradesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type OverrideHostCapabilityResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -10356,6 +10804,29 @@ func (r GetHostStatsResponse) StatusCode() int {
 	return 0
 }
 
+type GetHostUpgradePreviewResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostUpgradePreview
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHostUpgradePreviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHostUpgradePreviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type DecommissionHostResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -10396,6 +10867,52 @@ func (r ProbeHostResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ProbeHostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RollbackHostAgentResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *AgentUpgrade
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackHostAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackHostAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpgradeHostResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *AgentUpgrade
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpgradeHostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpgradeHostResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -12277,6 +12794,15 @@ func (c *ClientWithResponses) UpdateHostWithResponse(ctx context.Context, id ID,
 	return ParseUpdateHostResponse(rsp)
 }
 
+// ListHostAgentUpgradesWithResponse request returning *ListHostAgentUpgradesResponse
+func (c *ClientWithResponses) ListHostAgentUpgradesWithResponse(ctx context.Context, id ID, params *ListHostAgentUpgradesParams, reqEditors ...RequestEditorFn) (*ListHostAgentUpgradesResponse, error) {
+	rsp, err := c.ListHostAgentUpgrades(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHostAgentUpgradesResponse(rsp)
+}
+
 // OverrideHostCapabilityWithBodyWithResponse request with arbitrary body returning *OverrideHostCapabilityResponse
 func (c *ClientWithResponses) OverrideHostCapabilityWithBodyWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error) {
 	rsp, err := c.OverrideHostCapabilityWithBody(ctx, id, property, contentType, body, reqEditors...)
@@ -12355,6 +12881,15 @@ func (c *ClientWithResponses) GetHostStatsWithResponse(ctx context.Context, id I
 	return ParseGetHostStatsResponse(rsp)
 }
 
+// GetHostUpgradePreviewWithResponse request returning *GetHostUpgradePreviewResponse
+func (c *ClientWithResponses) GetHostUpgradePreviewWithResponse(ctx context.Context, id ID, params *GetHostUpgradePreviewParams, reqEditors ...RequestEditorFn) (*GetHostUpgradePreviewResponse, error) {
+	rsp, err := c.GetHostUpgradePreview(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHostUpgradePreviewResponse(rsp)
+}
+
 // DecommissionHostWithResponse request returning *DecommissionHostResponse
 func (c *ClientWithResponses) DecommissionHostWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DecommissionHostResponse, error) {
 	rsp, err := c.DecommissionHost(ctx, id, reqEditors...)
@@ -12371,6 +12906,32 @@ func (c *ClientWithResponses) ProbeHostWithResponse(ctx context.Context, id ID, 
 		return nil, err
 	}
 	return ParseProbeHostResponse(rsp)
+}
+
+// RollbackHostAgentWithResponse request returning *RollbackHostAgentResponse
+func (c *ClientWithResponses) RollbackHostAgentWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RollbackHostAgentResponse, error) {
+	rsp, err := c.RollbackHostAgent(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackHostAgentResponse(rsp)
+}
+
+// UpgradeHostWithBodyWithResponse request with arbitrary body returning *UpgradeHostResponse
+func (c *ClientWithResponses) UpgradeHostWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpgradeHostResponse, error) {
+	rsp, err := c.UpgradeHostWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpgradeHostResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpgradeHostWithResponse(ctx context.Context, id ID, body UpgradeHostJSONRequestBody, reqEditors ...RequestEditorFn) (*UpgradeHostResponse, error) {
+	rsp, err := c.UpgradeHost(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpgradeHostResponse(rsp)
 }
 
 // GetInstallationWithResponse request returning *GetInstallationResponse
@@ -13973,6 +14534,41 @@ func ParseUpdateHostResponse(rsp *http.Response) (*UpdateHostResponse, error) {
 	return response, nil
 }
 
+// ParseListHostAgentUpgradesResponse parses an HTTP response from a ListHostAgentUpgradesWithResponse call
+func ParseListHostAgentUpgradesResponse(rsp *http.Response) (*ListHostAgentUpgradesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHostAgentUpgradesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []AgentUpgrade `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseOverrideHostCapabilityResponse parses an HTTP response from a OverrideHostCapabilityWithResponse call
 func ParseOverrideHostCapabilityResponse(rsp *http.Response) (*OverrideHostCapabilityResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14173,6 +14769,39 @@ func ParseGetHostStatsResponse(rsp *http.Response) (*GetHostStatsResponse, error
 	return response, nil
 }
 
+// ParseGetHostUpgradePreviewResponse parses an HTTP response from a GetHostUpgradePreviewWithResponse call
+func ParseGetHostUpgradePreviewResponse(rsp *http.Response) (*GetHostUpgradePreviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHostUpgradePreviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostUpgradePreview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDecommissionHostResponse parses an HTTP response from a DecommissionHostWithResponse call
 func ParseDecommissionHostResponse(rsp *http.Response) (*DecommissionHostResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14222,6 +14851,72 @@ func ParseProbeHostResponse(rsp *http.Response) (*ProbeHostResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
 		var dest Host
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRollbackHostAgentResponse parses an HTTP response from a RollbackHostAgentWithResponse call
+func ParseRollbackHostAgentResponse(rsp *http.Response) (*RollbackHostAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackHostAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest AgentUpgrade
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpgradeHostResponse parses an HTTP response from a UpgradeHostWithResponse call
+func ParseUpgradeHostResponse(rsp *http.Response) (*UpgradeHostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpgradeHostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest AgentUpgrade
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

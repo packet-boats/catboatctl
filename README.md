@@ -81,6 +81,31 @@ page in a browser where you are signed in to the console, check that it shows
 the same code, and approve it. catboatctl then gets a token for whoever
 approved. Only approve a code you started yourself.
 
+### Upgrading a Host's Agent
+
+```sh
+catboatctl hosts upgrade vps-a --dry-run       # what an upgrade would do, and anything in its way
+catboatctl hosts upgrade vps-a                 # Agent, then engine; asks first and follows it
+catboatctl hosts upgrade vps-a --agent-only    # leave the engine, so nothing restarts
+catboatctl hosts rollback-agent vps-a          # back to the release the Host keeps
+catboatctl hosts upgrades vps-a                # past upgrades and rollbacks
+```
+
+An upgrade brings the Host to the Agent and engine versions this control
+plane ships. The Agent checks the release's signature, revocation and
+SHA-256, restarts on it and runs it on trial, five minutes unless
+`--probation` says otherwise. The engine keeps serving while it restarts.
+The control plane keeps the new Agent once it reports and the Host passes
+its path checks; otherwise the Agent switches back to the release before it
+on its own. The engine follows when there is a newer one: its new version
+runs the Host's current configuration under a new revision, which restarts
+it and closes the Host's open connections, and a failed path check takes it
+back. The preview names the routes and connections that restart.
+
+The Host keeps the release before the current one, and `rollback-agent`
+switches back to it; the engine stays as it is. One upgrade or rollback runs
+on a Host at a time.
+
 ### Through Cloudflare Tunnel or with a public certificate
 
 When the console is reached by a public name, behind Cloudflare Tunnel or with
