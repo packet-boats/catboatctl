@@ -20,7 +20,7 @@ func init() {
 	register("license import", "FILE: import a signed License file (platform_admin)", cmdLicenseImport)
 	register("license usage", "use of each scale entitlement against its limit", cmdLicenseUsage)
 
-	register("alerts list", "[--state open|resolved]: alerts, newest first", cmdAlertList)
+	register("alerts list", "[--state open|resolved]: alerts, newest first, and when each went to the alert channels", cmdAlertList)
 
 	register("members list", "staff accounts of this tenant", cmdMemberList)
 	register("members add", "--login L --role tenant_owner|tenant_operator|tenant_auditor|platform_admin: create an account; prints its password and TOTP secret once", cmdMemberAdd)
@@ -152,7 +152,7 @@ func cmdAlertList(ctx context.Context, args []string) error {
 		return orJSON(as, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "TYPE\tSTATE\tSUBJECT\tCOUNT\tLAST SEEN\tDETAILS")
+	fmt.Fprintln(tw, "TYPE\tSTATE\tSUBJECT\tCOUNT\tLAST SEEN\tSENT\tDETAILS")
 	for _, a := range as.Items {
 		var d []string
 		if a.Details != nil {
@@ -161,11 +161,27 @@ func cmdAlertList(ctx context.Context, args []string) error {
 			}
 			sort.Strings(d)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s %s\t%d\t%s\t%s\n", a.Type, a.State, a.SubjectType, a.SubjectId.String()[:8], a.Occurrences,
-			a.LastSeenAt.Local().Format("2006-01-02 15:04"), strings.Join(d, " "))
+		fmt.Fprintf(tw, "%s\t%s\t%s %s\t%d\t%s\t%s\t%s\n", a.Type, a.State, a.SubjectType, a.SubjectId.String()[:8], a.Occurrences,
+			a.LastSeenAt.Local().Format("2006-01-02 15:04"), alertSent(a), strings.Join(d, " "))
 	}
 	tw.Flush()
 	return nil
+}
+
+// alertSent says whether an alert went to the alert channels: when, when
+// it will, or why it never will.
+func alertSent(a client.Alert) string {
+	switch {
+	case a.NotifiedAt != nil:
+		return a.NotifiedAt.Local().Format("15:04")
+	case deref(a.Quiet):
+		return "no (quiet)"
+	case a.State == "resolved":
+		return "no (ended first)"
+	case a.NotifyAfter != nil:
+		return "at " + a.NotifyAfter.Local().Format("15:04")
+	}
+	return "-"
 }
 
 // ---- members and tenants ----

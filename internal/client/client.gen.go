@@ -57,6 +57,31 @@ const (
 	AlertStateResolved AlertState = "resolved"
 )
 
+// Defines values for AlertChannelKind.
+const (
+	AlertChannelKindEmail   AlertChannelKind = "email"
+	AlertChannelKindWebhook AlertChannelKind = "webhook"
+)
+
+// Defines values for AlertChannelLastDeliveryState.
+const (
+	AlertChannelLastDeliveryStateDelivered AlertChannelLastDeliveryState = "delivered"
+	AlertChannelLastDeliveryStateFailed    AlertChannelLastDeliveryState = "failed"
+)
+
+// Defines values for AlertChannelCreateKind.
+const (
+	AlertChannelCreateKindEmail   AlertChannelCreateKind = "email"
+	AlertChannelCreateKindWebhook AlertChannelCreateKind = "webhook"
+)
+
+// Defines values for AlertDeliveryState.
+const (
+	AlertDeliveryStateDelivered AlertDeliveryState = "delivered"
+	AlertDeliveryStateFailed    AlertDeliveryState = "failed"
+	AlertDeliveryStatePending   AlertDeliveryState = "pending"
+)
+
 // Defines values for AssignmentMode.
 const (
 	Fixed AssignmentMode = "fixed"
@@ -251,6 +276,30 @@ const (
 	NodeDialHostStatusReady   NodeDialHostStatus = "ready"
 )
 
+// Defines values for NodeRefKind.
+const (
+	NodeRefKindHost NodeRefKind = "host"
+	NodeRefKindNode NodeRefKind = "node"
+)
+
+// Defines values for NodeReplacementState.
+const (
+	NodeReplacementStateFailed      NodeReplacementState = "failed"
+	NodeReplacementStateInterrupted NodeReplacementState = "interrupted"
+	NodeReplacementStatePlanned     NodeReplacementState = "planned"
+	NodeReplacementStateRunning     NodeReplacementState = "running"
+	NodeReplacementStateSucceeded   NodeReplacementState = "succeeded"
+)
+
+// Defines values for NodeReplacementRouteState.
+const (
+	NodeReplacementRouteStateFailed    NodeReplacementRouteState = "failed"
+	NodeReplacementRouteStatePlanned   NodeReplacementRouteState = "planned"
+	NodeReplacementRouteStateRunning   NodeReplacementRouteState = "running"
+	NodeReplacementRouteStateSkipped   NodeReplacementRouteState = "skipped"
+	NodeReplacementRouteStateSucceeded NodeReplacementRouteState = "succeeded"
+)
+
 // Defines values for OperationState.
 const (
 	Aborted         OperationState = "aborted"
@@ -323,12 +372,44 @@ const (
 	X25519        RealityCheckFailures = "x25519"
 )
 
+// Defines values for RouteCheckKind.
+const (
+	Hop     RouteCheckKind = "hop"
+	Path    RouteCheckKind = "path"
+	PathUdp RouteCheckKind = "path_udp"
+)
+
+// Defines values for RouteCheckProbe.
+const (
+	RouteCheckProbeHttpEcho   RouteCheckProbe = "http_echo"
+	RouteCheckProbeQuic       RouteCheckProbe = "quic"
+	RouteCheckProbeSocks5Auth RouteCheckProbe = "socks5_auth"
+	RouteCheckProbeTcp        RouteCheckProbe = "tcp"
+	RouteCheckProbeTls        RouteCheckProbe = "tls"
+	RouteCheckProbeUdpEcho    RouteCheckProbe = "udp_echo"
+)
+
+// Defines values for RouteCheckResult.
+const (
+	Failed       RouteCheckResult = "failed"
+	Inconclusive RouteCheckResult = "inconclusive"
+	Ok           RouteCheckResult = "ok"
+)
+
+// Defines values for RouteHealthState.
+const (
+	RouteHealthStateDegraded RouteHealthState = "degraded"
+	RouteHealthStateDown     RouteHealthState = "down"
+	RouteHealthStateHealthy  RouteHealthState = "healthy"
+	RouteHealthStateUnknown  RouteHealthState = "unknown"
+)
+
 // Defines values for RouteInstanceHealthState.
 const (
-	Degraded RouteInstanceHealthState = "degraded"
-	Down     RouteInstanceHealthState = "down"
-	Healthy  RouteInstanceHealthState = "healthy"
-	Unknown  RouteInstanceHealthState = "unknown"
+	RouteInstanceHealthStateDegraded RouteInstanceHealthState = "degraded"
+	RouteInstanceHealthStateDown     RouteInstanceHealthState = "down"
+	RouteInstanceHealthStateHealthy  RouteInstanceHealthState = "healthy"
+	RouteInstanceHealthStateUnknown  RouteInstanceHealthState = "unknown"
 )
 
 // Defines values for RouteInstanceLifecycleState.
@@ -347,6 +428,12 @@ const (
 // Defines values for RouteTemplateKind.
 const (
 	RouteTemplateKindRouteTemplate RouteTemplateKind = "RouteTemplate"
+)
+
+// Defines values for SMTPSettingsSecurity.
+const (
+	SMTPSettingsSecurityStarttls SMTPSettingsSecurity = "starttls"
+	SMTPSettingsSecurityTls      SMTPSettingsSecurity = "tls"
 )
 
 // Defines values for SigningKeyStatus.
@@ -514,20 +601,119 @@ type AgentUpgradeState string
 
 // Alert defines model for Alert.
 type Alert struct {
-	Details     *map[string]interface{} `json:"details,omitempty"`
-	Id          openapi_types.UUID      `json:"id"`
-	LastSeenAt  time.Time               `json:"last_seen_at"`
-	Occurrences int                     `json:"occurrences"`
-	OpenedAt    time.Time               `json:"opened_at"`
-	ResolvedAt  *time.Time              `json:"resolved_at,omitempty"`
-	State       AlertState              `json:"state"`
-	SubjectId   openapi_types.UUID      `json:"subject_id"`
-	SubjectType string                  `json:"subject_type"`
-	Type        string                  `json:"type"`
+	Details    *map[string]interface{} `json:"details,omitempty"`
+	Id         openapi_types.UUID      `json:"id"`
+	LastSeenAt time.Time               `json:"last_seen_at"`
+
+	// NotifiedAt When it was queued for the channels; absent while it waits or when it was resolved first
+	NotifiedAt *time.Time `json:"notified_at,omitempty"`
+
+	// NotifyAfter When the alert is sent to the alert channels; later than opened_at for alerts that wait out short faults
+	NotifyAfter *time.Time `json:"notify_after,omitempty"`
+	Occurrences int        `json:"occurrences"`
+	OpenedAt    time.Time  `json:"opened_at"`
+
+	// Quiet Resolved because it no longer applies (a route was removed or a Host is being removed), so no recovery notice was sent
+	Quiet       *bool              `json:"quiet,omitempty"`
+	ResolvedAt  *time.Time         `json:"resolved_at,omitempty"`
+	State       AlertState         `json:"state"`
+	SubjectId   openapi_types.UUID `json:"subject_id"`
+	SubjectType string             `json:"subject_type"`
+	Type        string             `json:"type"`
 }
 
 // AlertState defines model for Alert.State.
 type AlertState string
+
+// AlertChannel defines model for AlertChannel.
+type AlertChannel struct {
+	AllowPrivateTarget bool                           `json:"allow_private_target"`
+	CreatedAt          time.Time                      `json:"created_at"`
+	Enabled            bool                           `json:"enabled"`
+	Events             []string                       `json:"events"`
+	Id                 openapi_types.UUID             `json:"id"`
+	Kind               AlertChannelKind               `json:"kind"`
+	LastDeliveryAt     *time.Time                     `json:"last_delivery_at,omitempty"`
+	LastDeliveryError  *string                        `json:"last_delivery_error,omitempty"`
+	LastDeliveryState  *AlertChannelLastDeliveryState `json:"last_delivery_state,omitempty"`
+	Name               string                         `json:"name"`
+	PlatformAlerts     bool                           `json:"platform_alerts"`
+
+	// PreviousSecretUntil Until when the rotated-out signing key also signs
+	PreviousSecretUntil *time.Time `json:"previous_secret_until,omitempty"`
+
+	// SigningSecret The webhook's signing key, only in the create and rotate responses
+	SigningSecret *string   `json:"signing_secret,omitempty"`
+	Target        string    `json:"target"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// AlertChannelKind defines model for AlertChannel.Kind.
+type AlertChannelKind string
+
+// AlertChannelLastDeliveryState defines model for AlertChannel.LastDeliveryState.
+type AlertChannelLastDeliveryState string
+
+// AlertChannelCreate defines model for AlertChannelCreate.
+type AlertChannelCreate struct {
+	// AllowPrivateTarget platform_admin only: let a webhook reach a loopback or private address
+	AllowPrivateTarget *bool `json:"allow_private_target,omitempty"`
+	Enabled            *bool `json:"enabled,omitempty"`
+
+	// Events Event types to send, such as route.down or host.unreachable; empty sends every event. A recovery is sent to channels that take the alert it ends.
+	Events *[]string              `json:"events,omitempty"`
+	Kind   AlertChannelCreateKind `json:"kind"`
+	Name   string                 `json:"name"`
+
+	// PlatformAlerts platform_admin only: also send the installation's own alerts
+	PlatformAlerts *bool `json:"platform_alerts,omitempty"`
+
+	// Target An email address, or an https:// URL
+	Target string `json:"target"`
+}
+
+// AlertChannelCreateKind defines model for AlertChannelCreate.Kind.
+type AlertChannelCreateKind string
+
+// AlertChannelTestResult defines model for AlertChannelTestResult.
+type AlertChannelTestResult struct {
+	DurationMs int     `json:"duration_ms"`
+	Error      *string `json:"error,omitempty"`
+	Ok         bool    `json:"ok"`
+
+	// Status The webhook's HTTP status, or the mail server's reply code
+	Status *int `json:"status,omitempty"`
+}
+
+// AlertChannelUpdate defines model for AlertChannelUpdate.
+type AlertChannelUpdate struct {
+	AllowPrivateTarget *bool     `json:"allow_private_target,omitempty"`
+	Enabled            *bool     `json:"enabled,omitempty"`
+	Events             *[]string `json:"events,omitempty"`
+	Name               *string   `json:"name,omitempty"`
+	PlatformAlerts     *bool     `json:"platform_alerts,omitempty"`
+	Target             *string   `json:"target,omitempty"`
+}
+
+// AlertDelivery defines model for AlertDelivery.
+type AlertDelivery struct {
+	AlertId        *openapi_types.UUID `json:"alert_id,omitempty"`
+	Attempts       int                 `json:"attempts"`
+	CreatedAt      time.Time           `json:"created_at"`
+	DeliveredAt    *time.Time          `json:"delivered_at,omitempty"`
+	EventId        string              `json:"event_id"`
+	EventType      string              `json:"event_type"`
+	Id             openapi_types.UUID  `json:"id"`
+	LastAttemptAt  *time.Time          `json:"last_attempt_at,omitempty"`
+	LastDurationMs *int                `json:"last_duration_ms,omitempty"`
+	LastError      *string             `json:"last_error,omitempty"`
+	LastStatus     *int                `json:"last_status,omitempty"`
+	NextAttemptAt  time.Time           `json:"next_attempt_at"`
+	State          AlertDeliveryState  `json:"state"`
+}
+
+// AlertDeliveryState defines model for AlertDelivery.State.
+type AlertDeliveryState string
 
 // ApplyRequest defines model for ApplyRequest.
 type ApplyRequest struct {
@@ -1652,10 +1838,95 @@ type NodeDialHost struct {
 // NodeDialHostStatus defines model for NodeDialHost.Status.
 type NodeDialHostStatus string
 
+// NodeRef defines model for NodeRef.
+type NodeRef struct {
+	// DisplayName Readable name; absent when not set
+	DisplayName *string            `json:"display_name,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        NodeRefKind        `json:"kind"`
+	Name        string             `json:"name"`
+}
+
+// NodeRefKind defines model for NodeRef.Kind.
+type NodeRefKind string
+
+// NodeReplacement defines model for NodeReplacement.
+type NodeReplacement struct {
+	Confirmed             *[]string              `json:"confirmed,omitempty"`
+	CreatedAt             time.Time              `json:"created_at"`
+	Error                 *string                `json:"error,omitempty"`
+	ExpiresAt             time.Time              `json:"expires_at"`
+	FinishedAt            *time.Time             `json:"finished_at,omitempty"`
+	Id                    openapi_types.UUID     `json:"id"`
+	Node                  NodeRef                `json:"node"`
+	RequiredConfirmations []string               `json:"required_confirmations"`
+	Routes                []NodeReplacementRoute `json:"routes"`
+	StartedAt             *time.Time             `json:"started_at,omitempty"`
+	State                 NodeReplacementState   `json:"state"`
+	With                  NodeRef                `json:"with"`
+}
+
+// NodeReplacementState defines model for NodeReplacement.State.
+type NodeReplacementState string
+
+// NodeReplacementApply defines model for NodeReplacementApply.
+type NodeReplacementApply struct {
+	// Confirm The replacement's required_confirmations
+	Confirm *[]string `json:"confirm,omitempty"`
+	Note    *string   `json:"note,omitempty"`
+}
+
+// NodeReplacementCreate defines model for NodeReplacementCreate.
+type NodeReplacementCreate struct {
+	// NodeId The Host or external Node to replace
+	NodeId openapi_types.UUID `json:"node_id"`
+
+	// RouteIds Only these routes; all active routes through the node when absent
+	RouteIds *[]openapi_types.UUID `json:"route_ids,omitempty"`
+
+	// WithId Its replacement: a Host for a Host, a Node for a Node
+	WithId openapi_types.UUID `json:"with_id"`
+}
+
+// NodeReplacementRoute defines model for NodeReplacementRoute.
+type NodeReplacementRoute struct {
+	DraftId openapi_types.UUID `json:"draft_id"`
+
+	// EntryChanged The entry is replaced: its address changes and clients must update their configuration
+	EntryChanged    bool                      `json:"entry_changed"`
+	Error           *string                   `json:"error,omitempty"`
+	Name            string                    `json:"name"`
+	OperationId     *openapi_types.UUID       `json:"operation_id,omitempty"`
+	Plan            *DeploymentPlan           `json:"plan,omitempty"`
+	RouteInstanceId openapi_types.UUID        `json:"route_instance_id"`
+	State           NodeReplacementRouteState `json:"state"`
+}
+
+// NodeReplacementRouteState defines model for NodeReplacementRoute.State.
+type NodeReplacementRouteState string
+
 // NodeUpdate defines model for NodeUpdate.
 type NodeUpdate struct {
 	// DisplayName Readable name; empty clears it
 	DisplayName string `json:"display_name"`
+}
+
+// NotificationSettings defines model for NotificationSettings.
+type NotificationSettings struct {
+	// ConsoleUrl The address of Catboat Console that links in alerts point to
+	ConsoleUrl      *string       `json:"console_url,omitempty"`
+	EmailConfigured bool          `json:"email_configured"`
+	Smtp            *SMTPSettings `json:"smtp,omitempty"`
+	UpdatedAt       *time.Time    `json:"updated_at,omitempty"`
+}
+
+// NotificationSettingsUpdate defines model for NotificationSettingsUpdate.
+type NotificationSettingsUpdate struct {
+	// ConsoleUrl An http:// or https:// address; empty or left out removes it
+	ConsoleUrl *string `json:"console_url,omitempty"`
+
+	// Smtp The mail server; null or left out removes it
+	Smtp *SMTPSettings `json:"smtp"`
 }
 
 // Operation defines model for Operation.
@@ -1972,6 +2243,42 @@ type RestartImpact struct {
 	OpenConnections *int `json:"open_connections,omitempty"`
 }
 
+// RouteCheck defines model for RouteCheck.
+type RouteCheck struct {
+	CheckedAt            *time.Time `json:"checked_at,omitempty"`
+	ConsecutiveFailures  *int       `json:"consecutive_failures,omitempty"`
+	ConsecutiveSuccesses *int       `json:"consecutive_successes,omitempty"`
+
+	// Error timeout, refused, unreachable, tls, certificate, quic, socks_greeting, socks_auth, path, egress_mismatch, udp or echo_unreachable
+	Error          *string `json:"error,omitempty"`
+	ErrorDetail    *string `json:"error_detail,omitempty"`
+	ExpectedEgress *string `json:"expected_egress,omitempty"`
+	From           NodeRef `json:"from"`
+
+	// Index Segment index from 0 at the entry; -1 for end-to-end checks
+	Index          int               `json:"index"`
+	Kind           RouteCheckKind    `json:"kind"`
+	LastFailedAt   *time.Time        `json:"last_failed_at,omitempty"`
+	LastOkAt       *time.Time        `json:"last_ok_at,omitempty"`
+	LatencyMs      *int              `json:"latency_ms,omitempty"`
+	ObservedEgress *string           `json:"observed_egress,omitempty"`
+	Probe          RouteCheckProbe   `json:"probe"`
+	Result         *RouteCheckResult `json:"result,omitempty"`
+
+	// Stale No result within three rounds: the Host that runs it is not reporting
+	Stale bool     `json:"stale"`
+	To    *NodeRef `json:"to,omitempty"`
+}
+
+// RouteCheckKind defines model for RouteCheck.Kind.
+type RouteCheckKind string
+
+// RouteCheckProbe defines model for RouteCheck.Probe.
+type RouteCheckProbe string
+
+// RouteCheckResult defines model for RouteCheck.Result.
+type RouteCheckResult string
+
 // RouteDraft defines model for RouteDraft.
 type RouteDraft struct {
 	BaseRevision *int64 `json:"base_revision,omitempty"`
@@ -1990,6 +2297,40 @@ type RouteDraftWrite struct {
 	GraphIr RouteTemplate `json:"graph_ir"`
 }
 
+// RouteHealth defines model for RouteHealth.
+type RouteHealth struct {
+	CheckedAt *time.Time   `json:"checked_at,omitempty"`
+	Checks    []RouteCheck `json:"checks"`
+
+	// ChecksSupported The entry's Agent runs route checks; an older Agent must be upgraded first
+	ChecksSupported bool        `json:"checks_supported"`
+	ExpectedEgress  *string     `json:"expected_egress,omitempty"`
+	FailedSegment   *RouteCheck `json:"failed_segment,omitempty"`
+	LatencySamples  *int        `json:"latency_samples,omitempty"`
+
+	// MedianLatencyMs Median end-to-end latency over 24 hours
+	MedianLatencyMs *int    `json:"median_latency_ms,omitempty"`
+	ObservedEgress  *string `json:"observed_egress,omitempty"`
+
+	// ProbeBytes24h Bytes the checks moved through the route today and yesterday (UTC), metered as probe
+	ProbeBytes24h *int64 `json:"probe_bytes_24h,omitempty"`
+
+	// Reason ok, no_results, entry_unreachable, stale, echo_unreachable, path_failed, path_failing, recovering, egress_mismatch, hop_failing, udp_failing, slow or not_active
+	Reason *string `json:"reason,omitempty"`
+
+	// Recovering Fewer than three end-to-end successes since the route was down
+	Recovering      *bool              `json:"recovering,omitempty"`
+	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
+	Since           *time.Time         `json:"since,omitempty"`
+	State           RouteHealthState   `json:"state"`
+
+	// Unlocated Every segment answers its check but the route does not forward: the fault is not in one segment
+	Unlocated *bool `json:"unlocated,omitempty"`
+}
+
+// RouteHealthState defines model for RouteHealth.State.
+type RouteHealthState string
+
 // RouteInstance defines model for RouteInstance.
 type RouteInstance struct {
 	// DeviceCount Devices that can use the route now
@@ -2000,7 +2341,11 @@ type RouteInstance struct {
 	EgressAddress *string `json:"egress_address,omitempty"`
 
 	// GraphIr Platform IR, not engine configuration
-	GraphIr        *RouteTemplate              `json:"graph_ir,omitempty"`
+	GraphIr *RouteTemplate `json:"graph_ir,omitempty"`
+
+	// HealthReason Why the route is in its health state; see GET /v1/route-instances/{id}/health
+	HealthReason   *string                     `json:"health_reason,omitempty"`
+	HealthSince    *time.Time                  `json:"health_since,omitempty"`
 	HealthState    RouteInstanceHealthState    `json:"health_state"`
 	Hosts          *[]HostState                `json:"hosts,omitempty"`
 	Id             openapi_types.UUID          `json:"id"`
@@ -2078,6 +2423,25 @@ type RouteTopology struct {
 	Revision        int64              `json:"revision"`
 	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
 }
+
+// SMTPSettings defines model for SMTPSettings.
+type SMTPSettings struct {
+	// From The sender, such as Catboat <alerts@example.com>
+	From string `json:"from"`
+	Host string `json:"host"`
+
+	// Password Write only; leave out to keep the stored one
+	Password *string `json:"password,omitempty"`
+
+	// PasswordSet Read only
+	PasswordSet *bool                `json:"password_set,omitempty"`
+	Port        int                  `json:"port"`
+	Security    SMTPSettingsSecurity `json:"security"`
+	Username    *string              `json:"username,omitempty"`
+}
+
+// SMTPSettingsSecurity defines model for SMTPSettings.Security.
+type SMTPSettingsSecurity string
 
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
@@ -2799,6 +3163,12 @@ type ListUsageAnomaliesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CreateAlertChannelJSONRequestBody defines body for CreateAlertChannel for application/json ContentType.
+type CreateAlertChannelJSONRequestBody = AlertChannelCreate
+
+// UpdateAlertChannelJSONRequestBody defines body for UpdateAlertChannel for application/json ContentType.
+type UpdateAlertChannelJSONRequestBody = AlertChannelUpdate
+
 // CreateCliSessionJSONRequestBody defines body for CreateCliSession for application/json ContentType.
 type CreateCliSessionJSONRequestBody = LoginRequest
 
@@ -2850,6 +3220,12 @@ type CreateMemberJSONRequestBody = MemberCreate
 // UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
 type UpdateMemberJSONRequestBody = MemberUpdate
 
+// CreateNodeReplacementJSONRequestBody defines body for CreateNodeReplacement for application/json ContentType.
+type CreateNodeReplacementJSONRequestBody = NodeReplacementCreate
+
+// ApplyNodeReplacementJSONRequestBody defines body for ApplyNodeReplacement for application/json ContentType.
+type ApplyNodeReplacementJSONRequestBody = NodeReplacementApply
+
 // CreateNodeJSONRequestBody defines body for CreateNode for application/json ContentType.
 type CreateNodeJSONRequestBody = NodeCreate
 
@@ -2858,6 +3234,9 @@ type UpdateNodeJSONRequestBody = NodeUpdate
 
 // OverrideNodeCapabilityJSONRequestBody defines body for OverrideNodeCapability for application/json ContentType.
 type OverrideNodeCapabilityJSONRequestBody = CapabilityOverride
+
+// PutNotificationSettingsJSONRequestBody defines body for PutNotificationSettings for application/json ContentType.
+type PutNotificationSettingsJSONRequestBody = NotificationSettingsUpdate
 
 // UpdatePortalListenerJSONRequestBody defines body for UpdatePortalListener for application/json ContentType.
 type UpdatePortalListenerJSONRequestBody = PortalListenerUpdate
@@ -2986,6 +3365,34 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// ListAlertChannels request
+	ListAlertChannels(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAlertChannelWithBody request with any body
+	CreateAlertChannelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateAlertChannel(ctx context.Context, body CreateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteAlertChannel request
+	DeleteAlertChannel(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAlertChannel request
+	GetAlertChannel(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAlertChannelWithBody request with any body
+	UpdateAlertChannelWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateAlertChannel(ctx context.Context, id ID, body UpdateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAlertChannelDeliveries request
+	ListAlertChannelDeliveries(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateAlertChannelSecret request
+	RotateAlertChannelSecret(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestAlertChannel request
+	TestAlertChannel(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAlerts request
 	ListAlerts(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3173,6 +3580,19 @@ type ClientInterface interface {
 
 	UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateNodeReplacementWithBody request with any body
+	CreateNodeReplacementWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateNodeReplacement(ctx context.Context, body CreateNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNodeReplacement request
+	GetNodeReplacement(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyNodeReplacementWithBody request with any body
+	ApplyNodeReplacementWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ApplyNodeReplacement(ctx context.Context, id ID, body ApplyNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListNodes request
 	ListNodes(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3205,6 +3625,14 @@ type ClientInterface interface {
 
 	// ProbeNode request
 	ProbeNode(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNotificationSettings request
+	GetNotificationSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutNotificationSettingsWithBody request with any body
+	PutNotificationSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	PutNotificationSettings(ctx context.Context, body PutNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOperation request
 	GetOperation(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3298,6 +3726,9 @@ type ClientInterface interface {
 	UpdateRouteInstanceWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateRouteInstance(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRouteHealth request
+	GetRouteHealth(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRouteTopology request
 	GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3421,6 +3852,126 @@ type ClientInterface interface {
 
 	// ListUsageAnomalies request
 	ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) ListAlertChannels(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAlertChannelsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateAlertChannelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAlertChannelRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateAlertChannel(ctx context.Context, body CreateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAlertChannelRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteAlertChannel(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAlertChannelRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetAlertChannel(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAlertChannelRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateAlertChannelWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAlertChannelRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateAlertChannel(ctx context.Context, id ID, body UpdateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAlertChannelRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListAlertChannelDeliveries(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAlertChannelDeliveriesRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RotateAlertChannelSecret(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateAlertChannelSecretRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestAlertChannel(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestAlertChannelRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) ListAlerts(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4239,6 +4790,66 @@ func (c *Client) UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONR
 	return c.Client.Do(req)
 }
 
+func (c *Client) CreateNodeReplacementWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateNodeReplacementRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateNodeReplacement(ctx context.Context, body CreateNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateNodeReplacementRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetNodeReplacement(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetNodeReplacementRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApplyNodeReplacementWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyNodeReplacementRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApplyNodeReplacement(ctx context.Context, id ID, body ApplyNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyNodeReplacementRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListNodes(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListNodesRequest(c.Server, params)
 	if err != nil {
@@ -4373,6 +4984,42 @@ func (c *Client) AddNodeDialHost(ctx context.Context, id ID, hostId HostID, reqE
 
 func (c *Client) ProbeNode(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProbeNodeRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetNotificationSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetNotificationSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PutNotificationSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutNotificationSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PutNotificationSettings(ctx context.Context, body PutNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutNotificationSettingsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4781,6 +5428,18 @@ func (c *Client) UpdateRouteInstanceWithBody(ctx context.Context, id ID, content
 
 func (c *Client) UpdateRouteInstance(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRouteInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetRouteHealth(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRouteHealthRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -5317,6 +5976,290 @@ func (c *Client) ListUsageAnomalies(ctx context.Context, params *ListUsageAnomal
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListAlertChannelsRequest generates requests for ListAlertChannels
+func NewListAlertChannelsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAlertChannelRequest calls the generic CreateAlertChannel builder with application/json body
+func NewCreateAlertChannelRequest(server string, body CreateAlertChannelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAlertChannelRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateAlertChannelRequestWithBody generates requests for CreateAlertChannel with any type of body
+func NewCreateAlertChannelRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteAlertChannelRequest generates requests for DeleteAlertChannel
+func NewDeleteAlertChannelRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAlertChannelRequest generates requests for GetAlertChannel
+func NewGetAlertChannelRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateAlertChannelRequest calls the generic UpdateAlertChannel builder with application/json body
+func NewUpdateAlertChannelRequest(server string, id ID, body UpdateAlertChannelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAlertChannelRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateAlertChannelRequestWithBody generates requests for UpdateAlertChannel with any type of body
+func NewUpdateAlertChannelRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListAlertChannelDeliveriesRequest generates requests for ListAlertChannelDeliveries
+func NewListAlertChannelDeliveriesRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels/%s/deliveries", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateAlertChannelSecretRequest generates requests for RotateAlertChannelSecret
+func NewRotateAlertChannelSecretRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels/%s:rotate-secret", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTestAlertChannelRequest generates requests for TestAlertChannel
+func NewTestAlertChannelRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/alert-channels/%s:test", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListAlertsRequest generates requests for ListAlerts
@@ -7509,6 +8452,127 @@ func NewUpdateMemberRequestWithBody(server string, id ID, contentType string, bo
 	return req, nil
 }
 
+// NewCreateNodeReplacementRequest calls the generic CreateNodeReplacement builder with application/json body
+func NewCreateNodeReplacementRequest(server string, body CreateNodeReplacementJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateNodeReplacementRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateNodeReplacementRequestWithBody generates requests for CreateNodeReplacement with any type of body
+func NewCreateNodeReplacementRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/node-replacements")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetNodeReplacementRequest generates requests for GetNodeReplacement
+func NewGetNodeReplacementRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/node-replacements/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApplyNodeReplacementRequest calls the generic ApplyNodeReplacement builder with application/json body
+func NewApplyNodeReplacementRequest(server string, id ID, body ApplyNodeReplacementJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyNodeReplacementRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewApplyNodeReplacementRequestWithBody generates requests for ApplyNodeReplacement with any type of body
+func NewApplyNodeReplacementRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/node-replacements/%s:apply", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListNodesRequest generates requests for ListNodes
 func NewListNodesRequest(server string, params *ListNodesParams) (*http.Request, error) {
 	var err error
@@ -8083,6 +9147,73 @@ func NewProbeNodeRequest(server string, id ID, params *ProbeNodeParams) (*http.R
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetNotificationSettingsRequest generates requests for GetNotificationSettings
+func NewGetNotificationSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/notification-settings")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutNotificationSettingsRequest calls the generic PutNotificationSettings builder with application/json body
+func NewPutNotificationSettingsRequest(server string, body PutNotificationSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutNotificationSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutNotificationSettingsRequestWithBody generates requests for PutNotificationSettings with any type of body
+func NewPutNotificationSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/notification-settings")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -9232,6 +10363,40 @@ func NewUpdateRouteInstanceRequestWithBody(server string, id ID, contentType str
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetRouteHealthRequest generates requests for GetRouteHealth
+func NewGetRouteHealthRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s/health", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -10922,6 +12087,34 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// ListAlertChannelsWithResponse request
+	ListAlertChannelsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAlertChannelsResponse, error)
+
+	// CreateAlertChannelWithBodyWithResponse request with any body
+	CreateAlertChannelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAlertChannelResponse, error)
+
+	CreateAlertChannelWithResponse(ctx context.Context, body CreateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAlertChannelResponse, error)
+
+	// DeleteAlertChannelWithResponse request
+	DeleteAlertChannelWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteAlertChannelResponse, error)
+
+	// GetAlertChannelWithResponse request
+	GetAlertChannelWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetAlertChannelResponse, error)
+
+	// UpdateAlertChannelWithBodyWithResponse request with any body
+	UpdateAlertChannelWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAlertChannelResponse, error)
+
+	UpdateAlertChannelWithResponse(ctx context.Context, id ID, body UpdateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAlertChannelResponse, error)
+
+	// ListAlertChannelDeliveriesWithResponse request
+	ListAlertChannelDeliveriesWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListAlertChannelDeliveriesResponse, error)
+
+	// RotateAlertChannelSecretWithResponse request
+	RotateAlertChannelSecretWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RotateAlertChannelSecretResponse, error)
+
+	// TestAlertChannelWithResponse request
+	TestAlertChannelWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*TestAlertChannelResponse, error)
+
 	// ListAlertsWithResponse request
 	ListAlertsWithResponse(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*ListAlertsResponse, error)
 
@@ -11109,6 +12302,19 @@ type ClientWithResponsesInterface interface {
 
 	UpdateMemberWithResponse(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
 
+	// CreateNodeReplacementWithBodyWithResponse request with any body
+	CreateNodeReplacementWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNodeReplacementResponse, error)
+
+	CreateNodeReplacementWithResponse(ctx context.Context, body CreateNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateNodeReplacementResponse, error)
+
+	// GetNodeReplacementWithResponse request
+	GetNodeReplacementWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetNodeReplacementResponse, error)
+
+	// ApplyNodeReplacementWithBodyWithResponse request with any body
+	ApplyNodeReplacementWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyNodeReplacementResponse, error)
+
+	ApplyNodeReplacementWithResponse(ctx context.Context, id ID, body ApplyNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyNodeReplacementResponse, error)
+
 	// ListNodesWithResponse request
 	ListNodesWithResponse(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*ListNodesResponse, error)
 
@@ -11141,6 +12347,14 @@ type ClientWithResponsesInterface interface {
 
 	// ProbeNodeWithResponse request
 	ProbeNodeWithResponse(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*ProbeNodeResponse, error)
+
+	// GetNotificationSettingsWithResponse request
+	GetNotificationSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetNotificationSettingsResponse, error)
+
+	// PutNotificationSettingsWithBodyWithResponse request with any body
+	PutNotificationSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutNotificationSettingsResponse, error)
+
+	PutNotificationSettingsWithResponse(ctx context.Context, body PutNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutNotificationSettingsResponse, error)
 
 	// GetOperationWithResponse request
 	GetOperationWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetOperationResponse, error)
@@ -11234,6 +12448,9 @@ type ClientWithResponsesInterface interface {
 	UpdateRouteInstanceWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRouteInstanceResponse, error)
 
 	UpdateRouteInstanceWithResponse(ctx context.Context, id ID, body UpdateRouteInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRouteInstanceResponse, error)
+
+	// GetRouteHealthWithResponse request
+	GetRouteHealthWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteHealthResponse, error)
 
 	// GetRouteTopologyWithResponse request
 	GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error)
@@ -11357,6 +12574,193 @@ type ClientWithResponsesInterface interface {
 
 	// ListUsageAnomaliesWithResponse request
 	ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error)
+}
+
+type ListAlertChannelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []AlertChannel `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAlertChannelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAlertChannelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateAlertChannelResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *AlertChannel
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAlertChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAlertChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteAlertChannelResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAlertChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAlertChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetAlertChannelResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AlertChannel
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAlertChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAlertChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateAlertChannelResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AlertChannel
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAlertChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAlertChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListAlertChannelDeliveriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []AlertDelivery `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAlertChannelDeliveriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAlertChannelDeliveriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RotateAlertChannelSecretResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AlertChannel
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateAlertChannelSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateAlertChannelSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type TestAlertChannelResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AlertChannelTestResult
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r TestAlertChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestAlertChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type ListAlertsResponse struct {
@@ -12565,6 +13969,75 @@ func (r UpdateMemberResponse) StatusCode() int {
 	return 0
 }
 
+type CreateNodeReplacementResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *NodeReplacement
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateNodeReplacementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateNodeReplacementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetNodeReplacementResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *NodeReplacement
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNodeReplacementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNodeReplacementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ApplyNodeReplacementResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *NodeReplacement
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyNodeReplacementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyNodeReplacementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListNodesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12778,6 +14251,52 @@ func (r ProbeNodeResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ProbeNodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetNotificationSettingsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *NotificationSettings
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNotificationSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNotificationSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type PutNotificationSettingsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *NotificationSettings
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r PutNotificationSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutNotificationSettingsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -13374,6 +14893,29 @@ func (r UpdateRouteInstanceResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r UpdateRouteInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetRouteHealthResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RouteHealth
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRouteHealthResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRouteHealthResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -14206,6 +15748,94 @@ func (r ListUsageAnomaliesResponse) StatusCode() int {
 	return 0
 }
 
+// ListAlertChannelsWithResponse request returning *ListAlertChannelsResponse
+func (c *ClientWithResponses) ListAlertChannelsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAlertChannelsResponse, error) {
+	rsp, err := c.ListAlertChannels(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAlertChannelsResponse(rsp)
+}
+
+// CreateAlertChannelWithBodyWithResponse request with arbitrary body returning *CreateAlertChannelResponse
+func (c *ClientWithResponses) CreateAlertChannelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAlertChannelResponse, error) {
+	rsp, err := c.CreateAlertChannelWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAlertChannelResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateAlertChannelWithResponse(ctx context.Context, body CreateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAlertChannelResponse, error) {
+	rsp, err := c.CreateAlertChannel(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAlertChannelResponse(rsp)
+}
+
+// DeleteAlertChannelWithResponse request returning *DeleteAlertChannelResponse
+func (c *ClientWithResponses) DeleteAlertChannelWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteAlertChannelResponse, error) {
+	rsp, err := c.DeleteAlertChannel(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAlertChannelResponse(rsp)
+}
+
+// GetAlertChannelWithResponse request returning *GetAlertChannelResponse
+func (c *ClientWithResponses) GetAlertChannelWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetAlertChannelResponse, error) {
+	rsp, err := c.GetAlertChannel(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAlertChannelResponse(rsp)
+}
+
+// UpdateAlertChannelWithBodyWithResponse request with arbitrary body returning *UpdateAlertChannelResponse
+func (c *ClientWithResponses) UpdateAlertChannelWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAlertChannelResponse, error) {
+	rsp, err := c.UpdateAlertChannelWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAlertChannelResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateAlertChannelWithResponse(ctx context.Context, id ID, body UpdateAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAlertChannelResponse, error) {
+	rsp, err := c.UpdateAlertChannel(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAlertChannelResponse(rsp)
+}
+
+// ListAlertChannelDeliveriesWithResponse request returning *ListAlertChannelDeliveriesResponse
+func (c *ClientWithResponses) ListAlertChannelDeliveriesWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListAlertChannelDeliveriesResponse, error) {
+	rsp, err := c.ListAlertChannelDeliveries(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAlertChannelDeliveriesResponse(rsp)
+}
+
+// RotateAlertChannelSecretWithResponse request returning *RotateAlertChannelSecretResponse
+func (c *ClientWithResponses) RotateAlertChannelSecretWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RotateAlertChannelSecretResponse, error) {
+	rsp, err := c.RotateAlertChannelSecret(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateAlertChannelSecretResponse(rsp)
+}
+
+// TestAlertChannelWithResponse request returning *TestAlertChannelResponse
+func (c *ClientWithResponses) TestAlertChannelWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*TestAlertChannelResponse, error) {
+	rsp, err := c.TestAlertChannel(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestAlertChannelResponse(rsp)
+}
+
 // ListAlertsWithResponse request returning *ListAlertsResponse
 func (c *ClientWithResponses) ListAlertsWithResponse(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*ListAlertsResponse, error) {
 	rsp, err := c.ListAlerts(ctx, params, reqEditors...)
@@ -14801,6 +16431,49 @@ func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, id I
 	return ParseUpdateMemberResponse(rsp)
 }
 
+// CreateNodeReplacementWithBodyWithResponse request with arbitrary body returning *CreateNodeReplacementResponse
+func (c *ClientWithResponses) CreateNodeReplacementWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNodeReplacementResponse, error) {
+	rsp, err := c.CreateNodeReplacementWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateNodeReplacementResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateNodeReplacementWithResponse(ctx context.Context, body CreateNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateNodeReplacementResponse, error) {
+	rsp, err := c.CreateNodeReplacement(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateNodeReplacementResponse(rsp)
+}
+
+// GetNodeReplacementWithResponse request returning *GetNodeReplacementResponse
+func (c *ClientWithResponses) GetNodeReplacementWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetNodeReplacementResponse, error) {
+	rsp, err := c.GetNodeReplacement(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNodeReplacementResponse(rsp)
+}
+
+// ApplyNodeReplacementWithBodyWithResponse request with arbitrary body returning *ApplyNodeReplacementResponse
+func (c *ClientWithResponses) ApplyNodeReplacementWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyNodeReplacementResponse, error) {
+	rsp, err := c.ApplyNodeReplacementWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyNodeReplacementResponse(rsp)
+}
+
+func (c *ClientWithResponses) ApplyNodeReplacementWithResponse(ctx context.Context, id ID, body ApplyNodeReplacementJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyNodeReplacementResponse, error) {
+	rsp, err := c.ApplyNodeReplacement(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyNodeReplacementResponse(rsp)
+}
+
 // ListNodesWithResponse request returning *ListNodesResponse
 func (c *ClientWithResponses) ListNodesWithResponse(ctx context.Context, params *ListNodesParams, reqEditors ...RequestEditorFn) (*ListNodesResponse, error) {
 	rsp, err := c.ListNodes(ctx, params, reqEditors...)
@@ -14904,6 +16577,32 @@ func (c *ClientWithResponses) ProbeNodeWithResponse(ctx context.Context, id ID, 
 		return nil, err
 	}
 	return ParseProbeNodeResponse(rsp)
+}
+
+// GetNotificationSettingsWithResponse request returning *GetNotificationSettingsResponse
+func (c *ClientWithResponses) GetNotificationSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetNotificationSettingsResponse, error) {
+	rsp, err := c.GetNotificationSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNotificationSettingsResponse(rsp)
+}
+
+// PutNotificationSettingsWithBodyWithResponse request with arbitrary body returning *PutNotificationSettingsResponse
+func (c *ClientWithResponses) PutNotificationSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutNotificationSettingsResponse, error) {
+	rsp, err := c.PutNotificationSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutNotificationSettingsResponse(rsp)
+}
+
+func (c *ClientWithResponses) PutNotificationSettingsWithResponse(ctx context.Context, body PutNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutNotificationSettingsResponse, error) {
+	rsp, err := c.PutNotificationSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutNotificationSettingsResponse(rsp)
 }
 
 // GetOperationWithResponse request returning *GetOperationResponse
@@ -15201,6 +16900,15 @@ func (c *ClientWithResponses) UpdateRouteInstanceWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseUpdateRouteInstanceResponse(rsp)
+}
+
+// GetRouteHealthWithResponse request returning *GetRouteHealthResponse
+func (c *ClientWithResponses) GetRouteHealthWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteHealthResponse, error) {
+	rsp, err := c.GetRouteHealth(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRouteHealthResponse(rsp)
 }
 
 // GetRouteTopologyWithResponse request returning *GetRouteTopologyResponse
@@ -15588,6 +17296,267 @@ func (c *ClientWithResponses) ListUsageAnomaliesWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseListUsageAnomaliesResponse(rsp)
+}
+
+// ParseListAlertChannelsResponse parses an HTTP response from a ListAlertChannelsWithResponse call
+func ParseListAlertChannelsResponse(rsp *http.Response) (*ListAlertChannelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAlertChannelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []AlertChannel `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAlertChannelResponse parses an HTTP response from a CreateAlertChannelWithResponse call
+func ParseCreateAlertChannelResponse(rsp *http.Response) (*CreateAlertChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAlertChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AlertChannel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteAlertChannelResponse parses an HTTP response from a DeleteAlertChannelWithResponse call
+func ParseDeleteAlertChannelResponse(rsp *http.Response) (*DeleteAlertChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAlertChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAlertChannelResponse parses an HTTP response from a GetAlertChannelWithResponse call
+func ParseGetAlertChannelResponse(rsp *http.Response) (*GetAlertChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAlertChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AlertChannel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAlertChannelResponse parses an HTTP response from a UpdateAlertChannelWithResponse call
+func ParseUpdateAlertChannelResponse(rsp *http.Response) (*UpdateAlertChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAlertChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AlertChannel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAlertChannelDeliveriesResponse parses an HTTP response from a ListAlertChannelDeliveriesWithResponse call
+func ParseListAlertChannelDeliveriesResponse(rsp *http.Response) (*ListAlertChannelDeliveriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAlertChannelDeliveriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []AlertDelivery `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateAlertChannelSecretResponse parses an HTTP response from a RotateAlertChannelSecretWithResponse call
+func ParseRotateAlertChannelSecretResponse(rsp *http.Response) (*RotateAlertChannelSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateAlertChannelSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AlertChannel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTestAlertChannelResponse parses an HTTP response from a TestAlertChannelWithResponse call
+func ParseTestAlertChannelResponse(rsp *http.Response) (*TestAlertChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestAlertChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AlertChannelTestResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListAlertsResponse parses an HTTP response from a ListAlertsWithResponse call
@@ -17318,6 +19287,105 @@ func ParseUpdateMemberResponse(rsp *http.Response) (*UpdateMemberResponse, error
 	return response, nil
 }
 
+// ParseCreateNodeReplacementResponse parses an HTTP response from a CreateNodeReplacementWithResponse call
+func ParseCreateNodeReplacementResponse(rsp *http.Response) (*CreateNodeReplacementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateNodeReplacementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest NodeReplacement
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetNodeReplacementResponse parses an HTTP response from a GetNodeReplacementWithResponse call
+func ParseGetNodeReplacementResponse(rsp *http.Response) (*GetNodeReplacementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNodeReplacementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NodeReplacement
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApplyNodeReplacementResponse parses an HTTP response from a ApplyNodeReplacementWithResponse call
+func ParseApplyNodeReplacementResponse(rsp *http.Response) (*ApplyNodeReplacementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyNodeReplacementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest NodeReplacement
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListNodesResponse parses an HTTP response from a ListNodesWithResponse call
 func ParseListNodesResponse(rsp *http.Response) (*ListNodesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17608,6 +19676,72 @@ func ParseProbeNodeResponse(rsp *http.Response) (*ProbeNodeResponse, error) {
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetNotificationSettingsResponse parses an HTTP response from a GetNotificationSettingsWithResponse call
+func ParseGetNotificationSettingsResponse(rsp *http.Response) (*GetNotificationSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNotificationSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotificationSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutNotificationSettingsResponse parses an HTTP response from a PutNotificationSettingsWithResponse call
+func ParsePutNotificationSettingsResponse(rsp *http.Response) (*PutNotificationSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutNotificationSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotificationSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -18450,6 +20584,39 @@ func ParseUpdateRouteInstanceResponse(rsp *http.Response) (*UpdateRouteInstanceR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest RouteInstance
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRouteHealthResponse parses an HTTP response from a GetRouteHealthWithResponse call
+func ParseGetRouteHealthResponse(rsp *http.Response) (*GetRouteHealthResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRouteHealthResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RouteHealth
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

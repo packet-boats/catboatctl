@@ -1093,6 +1093,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RouteTopology' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}/health:
+    get:
+      operationId: getRouteHealth
+      summary: The route's health state and the latest result of each of its checks
+      description: >-
+        Each segment is checked every 30 seconds by its upstream Host (a TCP
+        connection, a TLS or QUIC handshake for trojan and hysteria2 links, or
+        SOCKS5 greeting and authentication for an external Node, never a
+        CONNECT); the whole route every 60 seconds by its entry through the
+        local probe inbound, comparing the exit address with the expected
+        one, and every 5 minutes over UDP for routes that carry UDP. down is
+        three end-to-end failures running; from down the first success is
+        degraded and three running are healthy. unknown means no recent
+        result, an entry that is not connected, or an echo endpoint that does
+        not answer the entry directly either. Probe traffic is metered as
+        probe, never against a subscriber. Never includes secrets.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Route health
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteHealth' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers:
     get:
       operationId: listSubscribers
@@ -1653,6 +1678,227 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Alert' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/alert-channels:
+    get:
+      operationId: listAlertChannels
+      summary: The tenant's email and webhook alert channels
+      responses:
+        '200':
+          description: Channels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AlertChannel' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createAlertChannel
+      summary: Add an email address or webhook endpoint that alerts go to
+      description: >-
+        Webhook targets must be https:// URLs; a target that resolves to a
+        loopback, private, link-local or metadata address is refused (422
+        webhook_target_private) unless a platform_admin sets
+        allow_private_target, and is checked again on every delivery. A
+        webhook's signing key is returned once, in signing_secret. Email
+        channels need a mail server in the notification settings.
+        platform_alerts (platform_admin only) also sends the installation's
+        own alerts. Audited as alert_channel.create.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertChannelCreate' }
+      responses:
+        '201':
+          description: Channel, with the webhook's signing key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertChannel' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/alert-channels/{id}:
+    get:
+      operationId: getAlertChannel
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Channel
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertChannel' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateAlertChannel
+      summary: Rename, retarget, filter, turn on or off; audited as alert_channel.update
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertChannelUpdate' }
+      responses:
+        '200':
+          description: Channel
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertChannel' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteAlertChannel
+      summary: Delete a channel and its pending deliveries; audited as alert_channel.delete
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/alert-channels/{id}:test:
+    post:
+      operationId: testAlertChannel
+      summary: Send a test event now and report what the receiver answered and how long it took
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Outcome of the test
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertChannelTestResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/alert-channels/{id}:rotate-secret:
+    post:
+      operationId: rotateAlertChannelSecret
+      summary: Give a webhook a new signing key; the old one also signs for 24 hours
+      description: The new key is returned once, in signing_secret. 409 not_webhook for an email channel. Audited as alert_channel.rotate_secret.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Channel, with the new signing key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertChannel' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/alert-channels/{id}/deliveries:
+    get:
+      operationId: listAlertChannelDeliveries
+      summary: The channel's last 100 deliveries, newest first
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AlertDelivery' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/notification-settings:
+    get:
+      operationId: getNotificationSettings
+      summary: The mail server alerts are sent through and the console address their links use; never the password
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationSettings' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: putNotificationSettings
+      summary: Set the mail server and console address; audited as notification_settings.update
+      description: >-
+        The mail server is reached over TLS only: implicit TLS (security tls,
+        usually port 465) or STARTTLS (security starttls, usually 587), and
+        the password is never sent in the clear. The request replaces the
+        settings: a console_url or smtp left out, empty or null is removed.
+        Inside smtp, leave password out to keep the stored one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationSettingsUpdate' }
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationSettings' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/node-replacements:
+    post:
+      operationId: createNodeReplacement
+      summary: Plan replacing a Host or external Node on the routes that pass through it
+      description: >-
+        Makes a draft from each route's live revision with only that node
+        replaced (a Host by a Host, a Node by a Node), and a plan for it;
+        nothing is published. New segments get new link credentials; the
+        entry's address and keys stay unless the entry itself is replaced
+        (entry_changed), when clients must update their configuration.
+        route_ids limits it to some of the routes; 422 route_not_using_node
+        for one that does not pass through the node, 409 no_routes when none
+        does. A route that does not validate with the replacement fails the
+        whole request with its validation errors.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NodeReplacementCreate' }
+      responses:
+        '201':
+          description: Replacement, with a plan per route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeReplacement' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/node-replacements/{id}:
+    get:
+      operationId: getNodeReplacement
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Replacement and the state of each route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeReplacement' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/node-replacements/{id}:apply:
+    post:
+      operationId: applyNodeReplacement
+      summary: Publish the replacement's routes one after another
+      description: >-
+        confirm must name every confirmation the routes' plans require, such
+        as fixed_egress_change when a fixed exit changes (422
+        confirmation_required otherwise). Each route is published like a
+        plan of its own, waiting for its rollout; a plan that went stale
+        because an earlier route moved a shared Host is made again from the
+        same draft, unless the route itself changed. The first route that
+        fails stops the rest, which keep the old node. Replacements expire
+        after an hour and run once. Audited as route.node.replace.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NodeReplacementApply' }
+      responses:
+        '202':
+          description: Publishing started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeReplacement' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/members:
     get:
@@ -3016,6 +3262,8 @@ components:
         display_name: { type: string, maxLength: 64, description: 'Readable name, shown instead of name and used as the route''s name in client configurations; absent when not set' }
         lifecycle_state: { type: string, enum: [provisioning, active, suspended, retired] }
         health_state: { type: string, enum: [healthy, degraded, down, unknown] }
+        health_reason: { type: string, description: 'Why the route is in its health state; see GET /v1/route-instances/{id}/health' }
+        health_since: { type: string, format: date-time }
         revision: { type: integer, format: int64 }
         retired_at: { type: string, format: date-time, description: When the route was removed; absent for a route in use }
         graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
@@ -3578,9 +3826,218 @@ components:
         resolved_at: { type: string, format: date-time }
         last_seen_at: { type: string, format: date-time }
         occurrences: { type: integer }
+        notify_after: { type: string, format: date-time, description: When the alert is sent to the alert channels; later than opened_at for alerts that wait out short faults }
+        notified_at: { type: string, format: date-time, description: When it was queued for the channels; absent while it waits or when it was resolved first }
+        quiet: { type: boolean, description: 'Resolved because it no longer applies (a route was removed or a Host is being removed), so no recovery notice was sent' }
         details:
           type: object
           additionalProperties: true
+    AlertChannelCreate:
+      type: object
+      required: [name, kind, target]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        kind: { type: string, enum: [email, webhook] }
+        target: { type: string, minLength: 3, maxLength: 512, description: 'An email address, or an https:// URL' }
+        events:
+          type: array
+          description: Event types to send, such as route.down or host.unreachable; empty sends every event. A recovery is sent to channels that take the alert it ends.
+          items: { type: string }
+        enabled: { type: boolean, default: true }
+        allow_private_target: { type: boolean, description: 'platform_admin only: let a webhook reach a loopback or private address' }
+        platform_alerts: { type: boolean, description: 'platform_admin only: also send the installation''s own alerts' }
+    AlertChannelUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        target: { type: string, minLength: 3, maxLength: 512 }
+        events:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+        allow_private_target: { type: boolean }
+        platform_alerts: { type: boolean }
+    AlertChannel:
+      type: object
+      required: [id, name, kind, target, events, enabled, allow_private_target, platform_alerts, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [email, webhook] }
+        target: { type: string }
+        events:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+        allow_private_target: { type: boolean }
+        platform_alerts: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        previous_secret_until: { type: string, format: date-time, description: Until when the rotated-out signing key also signs }
+        last_delivery_at: { type: string, format: date-time }
+        last_delivery_state: { type: string, enum: [delivered, failed] }
+        last_delivery_error: { type: string }
+        signing_secret: { type: string, description: 'The webhook''s signing key, only in the create and rotate responses' }
+    AlertChannelTestResult:
+      type: object
+      required: [ok, duration_ms]
+      properties:
+        ok: { type: boolean }
+        status: { type: integer, description: 'The webhook''s HTTP status, or the mail server''s reply code' }
+        duration_ms: { type: integer }
+        error: { type: string }
+    AlertDelivery:
+      type: object
+      required: [id, event_id, event_type, state, attempts, created_at, next_attempt_at]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string }
+        event_type: { type: string }
+        alert_id: { type: string, format: uuid }
+        state: { type: string, enum: [pending, delivered, failed] }
+        attempts: { type: integer }
+        created_at: { type: string, format: date-time }
+        next_attempt_at: { type: string, format: date-time }
+        last_attempt_at: { type: string, format: date-time }
+        last_status: { type: integer }
+        last_error: { type: string }
+        last_duration_ms: { type: integer }
+        delivered_at: { type: string, format: date-time }
+    SMTPSettings:
+      type: object
+      required: [host, port, security, from]
+      properties:
+        host: { type: string, minLength: 1, maxLength: 253 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        security: { type: string, enum: [starttls, tls] }
+        username: { type: string, maxLength: 256 }
+        password: { type: string, maxLength: 1024, description: Write only; leave out to keep the stored one }
+        password_set: { type: boolean, description: Read only }
+        from: { type: string, minLength: 3, maxLength: 320, description: 'The sender, such as Catboat <alerts@example.com>' }
+    NotificationSettings:
+      type: object
+      required: [email_configured]
+      properties:
+        console_url: { type: string, description: The address of Catboat Console that links in alerts point to }
+        smtp: { $ref: '#/components/schemas/SMTPSettings' }
+        email_configured: { type: boolean }
+        updated_at: { type: string, format: date-time }
+    NotificationSettingsUpdate:
+      type: object
+      properties:
+        console_url: { type: string, maxLength: 512, description: 'An http:// or https:// address; empty or left out removes it' }
+        smtp:
+          allOf: [{ $ref: '#/components/schemas/SMTPSettings' }]
+          nullable: true
+          description: The mail server; null or left out removes it
+    NodeRef:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        display_name: { type: string, description: 'Readable name; absent when not set' }
+        kind: { type: string, enum: [host, node] }
+    RouteHealth:
+      type: object
+      required: [route_instance_id, state, checks, checks_supported]
+      properties:
+        route_instance_id: { type: string, format: uuid }
+        state: { type: string, enum: [healthy, degraded, down, unknown] }
+        reason:
+          type: string
+          description: >-
+            ok, no_results, entry_unreachable, stale, echo_unreachable,
+            path_failed, path_failing, recovering, egress_mismatch,
+            hop_failing, udp_failing, slow or not_active
+        since: { type: string, format: date-time }
+        checked_at: { type: string, format: date-time }
+        recovering: { type: boolean, description: 'Fewer than three end-to-end successes since the route was down' }
+        failed_segment: { $ref: '#/components/schemas/RouteCheck' }
+        unlocated: { type: boolean, description: 'Every segment answers its check but the route does not forward: the fault is not in one segment' }
+        expected_egress: { type: string }
+        observed_egress: { type: string }
+        median_latency_ms: { type: integer, description: Median end-to-end latency over 24 hours }
+        latency_samples: { type: integer }
+        probe_bytes_24h: { type: integer, format: int64, description: 'Bytes the checks moved through the route today and yesterday (UTC), metered as probe' }
+        checks_supported: { type: boolean, description: 'The entry''s Agent runs route checks; an older Agent must be upgraded first' }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/RouteCheck' }
+    RouteCheck:
+      type: object
+      required: [kind, index, probe, from, stale]
+      properties:
+        kind: { type: string, enum: [hop, path, path_udp] }
+        index: { type: integer, description: 'Segment index from 0 at the entry; -1 for end-to-end checks' }
+        from: { $ref: '#/components/schemas/NodeRef' }
+        to: { $ref: '#/components/schemas/NodeRef' }
+        probe: { type: string, enum: [tcp, tls, quic, socks5_auth, http_echo, udp_echo] }
+        result: { type: string, enum: [ok, failed, inconclusive] }
+        consecutive_failures: { type: integer }
+        consecutive_successes: { type: integer }
+        error: { type: string, description: 'timeout, refused, unreachable, tls, certificate, quic, socks_greeting, socks_auth, path, egress_mismatch, udp or echo_unreachable' }
+        error_detail: { type: string }
+        latency_ms: { type: integer }
+        observed_egress: { type: string }
+        expected_egress: { type: string }
+        checked_at: { type: string, format: date-time }
+        last_ok_at: { type: string, format: date-time }
+        last_failed_at: { type: string, format: date-time }
+        stale: { type: boolean, description: 'No result within three rounds: the Host that runs it is not reporting' }
+    NodeReplacementCreate:
+      type: object
+      required: [node_id, with_id]
+      properties:
+        node_id: { type: string, format: uuid, description: The Host or external Node to replace }
+        with_id: { type: string, format: uuid, description: 'Its replacement: a Host for a Host, a Node for a Node' }
+        route_ids:
+          type: array
+          description: Only these routes; all active routes through the node when absent
+          items: { type: string, format: uuid }
+    NodeReplacementApply:
+      type: object
+      properties:
+        confirm:
+          type: array
+          description: The replacement's required_confirmations
+          items: { type: string }
+        note: { type: string }
+    NodeReplacement:
+      type: object
+      required: [id, node, with, state, routes, required_confirmations, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        node: { $ref: '#/components/schemas/NodeRef' }
+        with: { $ref: '#/components/schemas/NodeRef' }
+        state: { type: string, enum: [planned, running, succeeded, failed, interrupted] }
+        required_confirmations:
+          type: array
+          items: { type: string }
+        confirmed:
+          type: array
+          items: { type: string }
+        error: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        routes:
+          type: array
+          items: { $ref: '#/components/schemas/NodeReplacementRoute' }
+    NodeReplacementRoute:
+      type: object
+      required: [route_instance_id, name, state, entry_changed, draft_id]
+      properties:
+        route_instance_id: { type: string, format: uuid }
+        name: { type: string }
+        state: { type: string, enum: [planned, running, succeeded, failed, skipped] }
+        entry_changed: { type: boolean, description: 'The entry is replaced: its address changes and clients must update their configuration' }
+        draft_id: { type: string, format: uuid }
+        plan: { $ref: '#/components/schemas/DeploymentPlan' }
+        operation_id: { type: string, format: uuid }
+        error: { type: string }
     MemberCreate:
       type: object
       required: [login, role]

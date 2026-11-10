@@ -262,6 +262,55 @@ catboatctl latency samples socks-jp-02          # every measurement to it, for a
 A round trip here is a TCP handshake, not a ping, and a route's time through
 an engine adds the protocols' own handshakes.
 
+### Route health and alerts
+
+The entry Host's Agent checks each published route about once a minute: each
+segment on its own (a TLS, QUIC, TCP or SOCKS5 handshake from the Host before
+it), and the whole route end to end, by sending a small request through it
+to the control plane's echo endpoint and checking the address it leaves from.
+A route is healthy, degraded, down or unknown; unknown means it could not be
+judged (the entry Host is not reporting, or the echo endpoint is unreachable),
+not that it is down.
+
+```sh
+catboatctl routes health west-us                # state, the segment that fails, every check
+catboatctl routes list --health down,degraded
+catboatctl alerts list --state open             # and when each went to the channels
+```
+
+Alerts go to alert channels, an email address or an HTTPS webhook. A down
+route is sent at once and a degraded one after ten minutes, so short faults
+stay quiet; recoveries are sent to the same channels. Webhook requests carry
+an `X-Catboat-Signature` header, an HMAC-SHA256 over the timestamp and body
+with the channel's signing key, and failed deliveries are retried for 24
+hours.
+
+```sh
+catboatctl alert-channels add --name ops --webhook https://hooks.example.com/catboat   # prints the signing key once
+catboatctl alert-channels add --name oncall --email oncall@example.com --events route.down,host.unreachable
+catboatctl alert-channels test ops
+catboatctl alert-channels deliveries ops
+catboatctl alert-channels rotate-secret ops    # the old key also signs for 24 hours
+catboatctl notification-settings set --smtp-host smtp.example.com --smtp-security starttls \
+  --smtp-from "Catboat <alerts@example.com>" --smtp-username alerts --smtp-password-file smtp.txt \
+  --console-url https://console.example.com   # platform_admin
+```
+
+Webhooks may only reach public addresses unless a platform admin allows a
+private one. The mail server is reached over TLS or STARTTLS only.
+
+To move every route through a Host or Node onto another, for example when a
+VPS is blocked or retired:
+
+```sh
+catboatctl routes replace-node --node vps-b --with vps-d    # plans each route, asks, publishes one after another
+catboatctl routes replace-node --node socks-c --with socks-e --route west-us
+```
+
+Each route gets a new revision with only that hop replaced; the first route
+that fails stops the rest. Replacing a route's entry changes its address and
+keys, so its devices must import their configuration again.
+
 ### Usage and host stats
 
 Usage is metered once, at each route's entry, per device. Relays and exits
