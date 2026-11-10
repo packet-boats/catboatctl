@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -1158,7 +1159,15 @@ func printPlan(p client.DeploymentPlan) {
 	if p.Kind == client.Retire {
 		fmt.Printf("removes the route at revision %d from its Hosts; its usage and history are kept\n", deref(im.RouteRevisionFrom))
 	} else if im.RouteRevisionTo != nil {
-		fmt.Printf("revision %d -> %d\n", deref(im.RouteRevisionFrom), *im.RouteRevisionTo)
+		fmt.Printf("revision %d -> %d", deref(im.RouteRevisionFrom), *im.RouteRevisionTo)
+		if im.RevertedFrom != nil {
+			fmt.Printf(" (reverts to revision %d)", *im.RevertedFrom)
+		}
+		fmt.Println()
+	}
+	if ch := im.Changes; ch != nil && deref(im.RouteRevisionFrom) > 0 {
+		fmt.Printf("changes from revision %d:\n", deref(im.RouteRevisionFrom))
+		printChanges(*ch, "  ")
 	}
 	if rm := im.Removal; rm != nil {
 		fmt.Printf("loses the route: %s of %s", plural(rm.Devices, "device"), plural(rm.Subscribers, "subscriber"))
@@ -1246,12 +1255,7 @@ func cmdRoutePlan(ctx context.Context, args []string) error {
 func cmdRouteApply(ctx context.Context, args []string) error {
 	fs := flags("routes apply")
 	file := fs.String("f", "", "route file (IR JSON)")
-	yes := fs.Bool("yes", false, "apply without asking")
-	confirm := fs.Bool("confirm-unencrypted", false, "accept a plaintext segment to an external Node")
-	egress := fs.Bool("confirm-egress-change", false, "accept that the exit, and the address destinations see, changes")
-	shared := fs.Bool("confirm-shared-address", false, "accept a VLESS + REALITY site whose addresses also serve other sites")
-	note := fs.String("note", "", "note stored with the revision")
-	timeout := fs.Duration("timeout", 15*time.Minute, "how long to follow the operation")
+	o := applyFlags(fs)
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -1263,49 +1267,73 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	return o.apply(ctx, c, p)
+}
+
+// applyOptions are the flags of every command that applies a route plan.
+type applyOptions struct {
+	yes, unencrypted, egress, shared *bool
+	note                             *string
+	timeout                          *time.Duration
+}
+
+func applyFlags(fs *flag.FlagSet) applyOptions {
+	return applyOptions{
+		yes:         fs.Bool("yes", false, "apply without asking"),
+		unencrypted: fs.Bool("confirm-unencrypted", false, "accept a plaintext segment to an external Node"),
+		egress:      fs.Bool("confirm-egress-change", false, "accept that the exit, and the address destinations see, changes"),
+		shared:      fs.Bool("confirm-shared-address", false, "accept a VLESS + REALITY site whose addresses also serve other sites"),
+		note:        fs.String("note", "", "one line stored with the revision"),
+		timeout:     fs.Duration("timeout", 15*time.Minute, "how long to follow the operation"),
+	}
+}
+
+// apply checks the plan's confirmations against the flags, asks unless
+// --yes, applies the plan and follows its operation.
+func (o applyOptions) apply(ctx context.Context, c *client.Client, p client.DeploymentPlan) error {
 	var confirms []string
 	for _, rc := range deref(p.Impact.RequiredConfirmations) {
 		switch rc {
 		case client.UnencryptedSegment:
-			if !*confirm {
+			if !*o.unencrypted {
 				return errors.New("the plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
 			}
 		case client.FixedEgressChange:
-			if !*egress {
+			if !*o.egress {
 				return fmt.Errorf("the exit changes from %s to %s; pass --confirm-egress-change to accept it",
 					orDash(deref(p.Impact.EgressFrom)), orDash(deref(p.Impact.EgressTo)))
 			}
 		case client.RealitySharedAddress:
-			if !*shared {
+			if !*o.shared {
 				return fmt.Errorf("the entry's site also serves %s, so anyone can reach those sites through the entry; pass --confirm-shared-address to accept it",
 					strings.Join(deref(p.Impact.RealitySharedNames), ", "))
 			}
 		}
 		confirms = append(confirms, string(rc))
 	}
-	if len(p.Impact.UnencryptedSegments) > 0 && !*confirm {
+	if len(p.Impact.UnencryptedSegments) > 0 && !*o.unencrypted {
 		return errors.New("the plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
 	}
-	if !*yes {
+	if !*o.yes {
 		a, err := readLine("apply this plan? [y/N] ")
 		if err != nil || (a != "y" && a != "yes") {
 			return errors.New("not applied")
 		}
 	}
 	key := uuid.NewString()
-	body := client.ApplyRequest{PlanDigest: p.PlanDigest, ExpectedRevision: p.ExpectedRevision, ConfirmUnencrypted: confirm}
+	body := client.ApplyRequest{PlanDigest: p.PlanDigest, ExpectedRevision: p.ExpectedRevision, ConfirmUnencrypted: o.unencrypted}
 	if len(confirms) > 0 {
 		body.Confirm = &confirms
 	}
-	if *note != "" {
-		body.Note = note
+	if *o.note != "" {
+		body.Note = o.note
 	}
 	op, err := decode[client.Operation](c.ApplyDeploymentPlan(ctx, p.Id, &client.ApplyDeploymentPlanParams{IdempotencyKey: &key}, body))
 	if err != nil {
 		return err
 	}
 	fmt.Printf("operation %s started\n", op.Id)
-	return watch(ctx, c, op.Id, *timeout)
+	return watch(ctx, c, op.Id, *o.timeout)
 }
 
 var finished = map[client.OperationState]bool{client.Succeeded: true, client.RolledBack: true, client.RollbackFailed: true, client.Aborted: true}

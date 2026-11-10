@@ -67,9 +67,14 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 		}
 	}
 	e := l.Entitlements
-	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\ntenants:         %s\noperators:       %s\nmanagement api:  %s\n",
+	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\ntenants:         %s\noperators:       %s\nmanagement api:  %s\nroute history:   %s\n",
 		limit(e.ManagedHosts), limit(e.Subscribers), limit(e.Devices), limit(e.ExternalNodes), limit(e.Tenants), limit(e.OperatorAccounts),
-		e.ManagementApi)
+		e.ManagementApi, historyKept(e.RouteHistoryRevisions))
+	for _, h := range deref(l.RetentionHolds) {
+		if h.Entitlement == "route_history_revisions" {
+			fmt.Printf("                 %s held until %s, after a downgrade or expiry\n", historyKept(h.Kept), h.Until.Format("2006-01-02"))
+		}
+	}
 	if e.Flags != nil && len(*e.Flags) > 0 {
 		var on []string
 		for k, v := range *e.Flags {
@@ -81,6 +86,14 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 		fmt.Printf("features:        %s\n", strings.Join(on, ", "))
 	}
 	return nil
+}
+
+// historyKept says how many of each route's revisions keep their content.
+func historyKept(n *int64) string {
+	if n == nil {
+		return "every revision's content"
+	}
+	return fmt.Sprintf("the latest %d revisions' content", *n)
 }
 
 func cmdLicenseImport(ctx context.Context, args []string) error {

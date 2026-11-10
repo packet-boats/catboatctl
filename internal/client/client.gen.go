@@ -721,10 +721,12 @@ type ApplyRequest struct {
 	Confirm *[]string `json:"confirm,omitempty"`
 
 	// ConfirmUnencrypted Required when the plan has a plaintext segment to an external Node
-	ConfirmUnencrypted *bool   `json:"confirm_unencrypted,omitempty"`
-	ExpectedRevision   int64   `json:"expected_revision"`
-	Note               *string `json:"note,omitempty"`
-	PlanDigest         string  `json:"plan_digest"`
+	ConfirmUnencrypted *bool `json:"confirm_unencrypted,omitempty"`
+	ExpectedRevision   int64 `json:"expected_revision"`
+
+	// Note One line of at most 200 characters, stored with the revision like a commit message. When the tenant sets publish_note_required, a publish without one is refused: 422 with the field code note_required
+	Note       *string `json:"note,omitempty"`
+	PlanDigest string  `json:"plan_digest"`
 }
 
 // Assignment defines model for Assignment.
@@ -835,6 +837,36 @@ type ClientConfig struct {
 
 // ClientConfigFormat defines model for ClientConfig.Format.
 type ClientConfigFormat string
+
+// ConfigChange defines model for ConfigChange.
+type ConfigChange struct {
+	From *interface{} `json:"from,omitempty"`
+
+	// Kind added, removed or changed
+	Kind string `json:"kind"`
+
+	// Path JSON pointer into the Host's part of the configuration, such as /inbounds/0/listen_port
+	Path string `json:"path"`
+
+	// Secret A secret; from and to are never given
+	Secret *bool        `json:"secret,omitempty"`
+	To     *interface{} `json:"to,omitempty"`
+}
+
+// ConfigCompare defines model for ConfigCompare.
+type ConfigCompare struct {
+	Changes []ConfigChange `json:"changes"`
+
+	// ConfigKept False when either revision's configuration is no longer kept (each route keeps it for its latest 50 revisions or 180 days, whichever is more); changes is then empty and only the digests can be compared
+	ConfigKept bool `json:"config_kept"`
+
+	// DigestFrom Absent when the route did not use the Host in the from revision
+	DigestFrom      *string            `json:"digest_from,omitempty"`
+	DigestTo        *string            `json:"digest_to,omitempty"`
+	HostDisplayName *string            `json:"host_display_name,omitempty"`
+	HostId          openapi_types.UUID `json:"host_id"`
+	HostName        string             `json:"host_name"`
+}
 
 // ConsoleCertificate defines model for ConsoleCertificate.
 type ConsoleCertificate struct {
@@ -1175,8 +1207,11 @@ type Entitlements struct {
 
 	// OperatorAccounts Staff accounts of every role, checked when one is added
 	OperatorAccounts *int64 `json:"operator_accounts"`
-	Subscribers      *int64 `json:"subscribers"`
-	Tenants          *int64 `json:"tenants"`
+
+	// RouteHistoryRevisions How many of each route's latest revisions keep their content; null is all
+	RouteHistoryRevisions *int64 `json:"route_history_revisions"`
+	Subscribers           *int64 `json:"subscribers"`
+	Tenants               *int64 `json:"tenants"`
 }
 
 // EntitlementsManagementApi defines model for Entitlements.ManagementApi.
@@ -1517,7 +1552,9 @@ type IPInfo struct {
 
 // ImpactSummary defines model for ImpactSummary.
 type ImpactSummary struct {
-	Devices int `json:"devices"`
+	// Changes What changes in the route file from one revision to another, or from the live revision to a draft: the path before and after (node names, entry first), the nodes added and removed, and each field that changes. Never includes secrets; the route file holds none.
+	Changes *RouteChanges `json:"changes,omitempty"`
+	Devices int           `json:"devices"`
 
 	// EgressFrom Exit before the change
 	EgressFrom            *string `json:"egress_from,omitempty"`
@@ -1537,6 +1574,9 @@ type ImpactSummary struct {
 
 	// Restarts Hosts whose engine restarts, with the connections open on them now
 	Restarts *[]RestartImpact `json:"restarts,omitempty"`
+
+	// RevertedFrom The revision a revert made the draft from
+	RevertedFrom *int64 `json:"reverted_from,omitempty"`
 
 	// RouteRevisionFrom The live revision; 0 for a new route
 	RouteRevisionFrom   *int64   `json:"route_revision_from,omitempty"`
@@ -1701,13 +1741,16 @@ type License struct {
 	IssuedAt      *time.Time              `json:"issued_at,omitempty"`
 
 	// LicenseEdition The Edition the License was issued for
-	LicenseEdition *string      `json:"license_edition,omitempty"`
-	LicenseId      *string      `json:"license_id,omitempty"`
-	PaidThrough    *time.Time   `json:"paid_through,omitempty"`
-	State          LicenseState `json:"state"`
-	Trial          *bool        `json:"trial,omitempty"`
-	ValidUntil     *time.Time   `json:"valid_until,omitempty"`
-	ValidatedAt    *time.Time   `json:"validated_at,omitempty"`
+	LicenseEdition *string    `json:"license_edition,omitempty"`
+	LicenseId      *string    `json:"license_id,omitempty"`
+	PaidThrough    *time.Time `json:"paid_through,omitempty"`
+
+	// RetentionHolds Data that a downgrade or expiry would prune, held for 90 days before it is: until then the larger retention still applies, and renewing keeps it
+	RetentionHolds *[]RetentionHold `json:"retention_holds,omitempty"`
+	State          LicenseState     `json:"state"`
+	Trial          *bool            `json:"trial,omitempty"`
+	ValidUntil     *time.Time       `json:"valid_until,omitempty"`
+	ValidatedAt    *time.Time       `json:"validated_at,omitempty"`
 }
 
 // LicenseState defines model for License.State.
@@ -1873,7 +1916,9 @@ type NodeReplacementState string
 type NodeReplacementApply struct {
 	// Confirm The replacement's required_confirmations
 	Confirm *[]string `json:"confirm,omitempty"`
-	Note    *string   `json:"note,omitempty"`
+
+	// Note Stored with each route's new revision; required when the tenant sets publish_note_required
+	Note *string `json:"note,omitempty"`
 }
 
 // NodeReplacementCreate defines model for NodeReplacementCreate.
@@ -2243,6 +2288,51 @@ type RestartImpact struct {
 	OpenConnections *int `json:"open_connections,omitempty"`
 }
 
+// RetentionHold defines model for RetentionHold.
+type RetentionHold struct {
+	// Entitlement route_history_revisions
+	Entitlement string `json:"entitlement"`
+
+	// Kept The retention held; null is unlimited
+	Kept  *int64    `json:"kept"`
+	Until time.Time `json:"until"`
+}
+
+// RevisionConfig defines model for RevisionConfig.
+type RevisionConfig struct {
+	Config          map[string]interface{} `json:"config"`
+	HostDisplayName *string                `json:"host_display_name,omitempty"`
+	HostId          openapi_types.UUID     `json:"host_id"`
+	HostName        string                 `json:"host_name"`
+}
+
+// RouteChange defines model for RouteChange.
+type RouteChange struct {
+	// Area The part of the route: name, entry, relay, exit, link (the link into the hop the path names), requirements or other
+	Area string `json:"area"`
+
+	// From The value before; absent when added
+	From *interface{} `json:"from,omitempty"`
+
+	// Kind added, removed or changed
+	Kind string `json:"kind"`
+
+	// Path JSON pointer into the route file, such as /spec/hops/0/link/protocol
+	Path string `json:"path"`
+
+	// To The value after; absent when removed
+	To *interface{} `json:"to,omitempty"`
+}
+
+// RouteChanges What changes in the route file from one revision to another, or from the live revision to a draft: the path before and after (node names, entry first), the nodes added and removed, and each field that changes. Never includes secrets; the route file holds none.
+type RouteChanges struct {
+	Items        []RouteChange `json:"items"`
+	NodesAdded   []string      `json:"nodes_added"`
+	NodesRemoved []string      `json:"nodes_removed"`
+	PathFrom     []string      `json:"path_from"`
+	PathTo       []string      `json:"path_to"`
+}
+
 // RouteCheck defines model for RouteCheck.
 type RouteCheck struct {
 	CheckedAt            *time.Time `json:"checked_at,omitempty"`
@@ -2284,8 +2374,11 @@ type RouteDraft struct {
 	BaseRevision *int64 `json:"base_revision,omitempty"`
 
 	// GraphIr Platform IR, not engine configuration
-	GraphIr         RouteTemplate       `json:"graph_ir"`
-	Id              openapi_types.UUID  `json:"id"`
+	GraphIr RouteTemplate      `json:"graph_ir"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// RevertedFrom The revision a revert made the draft from; the revision it publishes records it
+	RevertedFrom    *int64              `json:"reverted_from,omitempty"`
 	RouteInstanceId *openapi_types.UUID `json:"route_instance_id,omitempty"`
 	UpdatedAt       time.Time           `json:"updated_at"`
 	Version         int                 `json:"version"`
@@ -2330,6 +2423,59 @@ type RouteHealth struct {
 
 // RouteHealthState defines model for RouteHealth.State.
 type RouteHealthState string
+
+// RouteHistory defines model for RouteHistory.
+type RouteHistory struct {
+	// Compare Whether revisions can be compared (route_revision_compare)
+	Compare *bool `json:"compare,omitempty"`
+
+	// HeldUntil After a downgrade or expiry, the content of older revisions is held until this time and pruned to kept afterwards; renewing before then keeps it
+	HeldUntil *time.Time          `json:"held_until,omitempty"`
+	Items     []RouteHistoryEntry `json:"items"`
+
+	// Kept How many of the route's latest revisions keep their content (route_history_revisions); null is all of them
+	Kept   *int `json:"kept"`
+	Offset int  `json:"offset"`
+	Total  int  `json:"total"`
+}
+
+// RouteHistoryEntry defines model for RouteHistoryEntry.
+type RouteHistoryEntry struct {
+	// At When the revision was published, or the attempt ended
+	At time.Time `json:"at"`
+
+	// BaseRevision The revision the draft was based on
+	BaseRevision *int64 `json:"base_revision,omitempty"`
+
+	// By Who applied it
+	By string `json:"by"`
+
+	// Changes What changes in the route file from one revision to another, or from the live revision to a draft: the path before and after (node names, entry first), the nodes added and removed, and each field that changes. Never includes secrets; the route file holds none.
+	Changes *RouteChanges `json:"changes,omitempty"`
+
+	// ContentKept Whether the revision's content can be read, compared and reverted to
+	ContentKept     *bool      `json:"content_kept,omitempty"`
+	ContentPrunedAt *time.Time `json:"content_pruned_at,omitempty"`
+
+	// ErrorCode Why an attempt failed, such as verify_failed or agent_unavailable
+	ErrorCode *string `json:"error_code,omitempty"`
+
+	// ErrorHost The Host where an attempt failed
+	ErrorHost *string `json:"error_host,omitempty"`
+
+	// Kind revision: a publish that succeeded. attempt: one that failed or was rolled back; it has no revision number
+	Kind string `json:"kind"`
+
+	// Live The revision the route runs now
+	Live         *bool               `json:"live,omitempty"`
+	Note         *string             `json:"note,omitempty"`
+	OperationId  *openapi_types.UUID `json:"operation_id,omitempty"`
+	RevertedFrom *int64              `json:"reverted_from,omitempty"`
+	Revision     *int64              `json:"revision,omitempty"`
+
+	// State How an attempt ended: rolled_back, rollback_failed or aborted
+	State *string `json:"state,omitempty"`
+}
 
 // RouteInstance defines model for RouteInstance.
 type RouteInstance struct {
@@ -2394,6 +2540,41 @@ type RouteRemovalImpact struct {
 
 	// Subscribers Subscribers with a device that can use the route now
 	Subscribers int `json:"subscribers"`
+}
+
+// RouteRevision defines model for RouteRevision.
+type RouteRevision struct {
+	AppliedAt    time.Time `json:"applied_at"`
+	AppliedBy    string    `json:"applied_by"`
+	BaseRevision *int64    `json:"base_revision,omitempty"`
+
+	// Configs Each Host's part of the configuration the revision generated: the route's inbounds, outbounds and rules, with every secret as "(secret)". Absent once the revision's content is pruned, and once the configuration is past its own retention: the route's latest 50 revisions or 180 days, whichever is more
+	Configs         *[]RevisionConfig `json:"configs,omitempty"`
+	ContentKept     bool              `json:"content_kept"`
+	ContentPrunedAt *time.Time        `json:"content_pruned_at,omitempty"`
+
+	// GraphIr Platform IR, not engine configuration
+	GraphIr *RouteTemplate `json:"graph_ir,omitempty"`
+
+	// HostConfigDigests Host ID to the digest of the configuration the revision sent it
+	HostConfigDigests map[string]string   `json:"host_config_digests"`
+	Live              *bool               `json:"live,omitempty"`
+	Note              *string             `json:"note,omitempty"`
+	OperationId       *openapi_types.UUID `json:"operation_id,omitempty"`
+	PlanDigest        string              `json:"plan_digest"`
+	RevertedFrom      *int64              `json:"reverted_from,omitempty"`
+	Revision          int64               `json:"revision"`
+}
+
+// RouteRevisionCompare defines model for RouteRevisionCompare.
+type RouteRevisionCompare struct {
+	// Changes What changes in the route file from one revision to another, or from the live revision to a draft: the path before and after (node names, entry first), the nodes added and removed, and each field that changes. Never includes secrets; the route file holds none.
+	Changes RouteChanges `json:"changes"`
+
+	// Configs The Hosts either revision configured, entry first
+	Configs []ConfigCompare `json:"configs"`
+	From    int64           `json:"from"`
+	To      int64           `json:"to"`
 }
 
 // RouteTemplate Platform IR, not engine configuration
@@ -2604,6 +2785,9 @@ type Tenant struct {
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        int  `json:"period_anchor_day"`
 
+	// PublishNoteRequired Every publish needs a note
+	PublishNoteRequired *bool `json:"publish_note_required,omitempty"`
+
 	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
 	SubUrlExpiry SubURLExpiry `json:"sub_url_expiry"`
 }
@@ -2634,6 +2818,9 @@ type TenantUpdate struct {
 	// OfflineFailClosedHours Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        *int `json:"period_anchor_day,omitempty"`
+
+	// PublishNoteRequired Require a note on every publish of the tenant's routes
+	PublishNoteRequired *bool `json:"publish_note_required,omitempty"`
 
 	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
 	SubUrlExpiry *SubURLExpiry `json:"sub_url_expiry,omitempty"`
@@ -2864,6 +3051,9 @@ type ListQuery = string
 // ListTag defines model for ListTag.
 type ListTag = []string
 
+// Revision defines model for Revision.
+type Revision = int64
+
 // UserCode defines model for UserCode.
 type UserCode = string
 
@@ -3066,6 +3256,21 @@ type ListRouteInstancesParams struct {
 
 	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
 	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// ListRouteRevisionsParams defines parameters for ListRouteRevisions.
+type ListRouteRevisionsParams struct {
+	// Limit Entries per page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
+	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// CompareRouteRevisionsParams defines parameters for CompareRouteRevisions.
+type CompareRouteRevisionsParams struct {
+	From int64 `form:"from" json:"from"`
+	To   int64 `form:"to" json:"to"`
 }
 
 // ListSubscribersParams defines parameters for ListSubscribers.
@@ -3729,6 +3934,18 @@ type ClientInterface interface {
 
 	// GetRouteHealth request
 	GetRouteHealth(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRouteRevisions request
+	ListRouteRevisions(ctx context.Context, id ID, params *ListRouteRevisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRouteRevision request
+	GetRouteRevision(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevertRouteRevision request
+	RevertRouteRevision(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompareRouteRevisions request
+	CompareRouteRevisions(ctx context.Context, id ID, params *CompareRouteRevisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRouteTopology request
 	GetRouteTopology(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5440,6 +5657,54 @@ func (c *Client) UpdateRouteInstance(ctx context.Context, id ID, body UpdateRout
 
 func (c *Client) GetRouteHealth(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRouteHealthRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListRouteRevisions(ctx context.Context, id ID, params *ListRouteRevisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRouteRevisionsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetRouteRevision(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRouteRevisionRequest(c.Server, id, rev)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RevertRouteRevision(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevertRouteRevisionRequest(c.Server, id, rev)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CompareRouteRevisions(ctx context.Context, id ID, params *CompareRouteRevisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompareRouteRevisionsRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10401,6 +10666,224 @@ func NewGetRouteHealthRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListRouteRevisionsRequest generates requests for ListRouteRevisions
+func NewListRouteRevisionsRequest(server string, id ID, params *ListRouteRevisionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s/revisions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRouteRevisionRequest generates requests for GetRouteRevision
+func NewGetRouteRevisionRequest(server string, id ID, rev Revision) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "rev", runtime.ParamLocationPath, rev)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s/revisions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevertRouteRevisionRequest generates requests for RevertRouteRevision
+func NewRevertRouteRevisionRequest(server string, id ID, rev Revision) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "rev", runtime.ParamLocationPath, rev)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s/revisions/%s:revert", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCompareRouteRevisionsRequest generates requests for CompareRouteRevisions
+func NewCompareRouteRevisionsRequest(server string, id ID, params *CompareRouteRevisionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/route-instances/%s/revisions:compare", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, params.From); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, params.To); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetRouteTopologyRequest generates requests for GetRouteTopology
 func NewGetRouteTopologyRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -12451,6 +12934,18 @@ type ClientWithResponsesInterface interface {
 
 	// GetRouteHealthWithResponse request
 	GetRouteHealthWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteHealthResponse, error)
+
+	// ListRouteRevisionsWithResponse request
+	ListRouteRevisionsWithResponse(ctx context.Context, id ID, params *ListRouteRevisionsParams, reqEditors ...RequestEditorFn) (*ListRouteRevisionsResponse, error)
+
+	// GetRouteRevisionWithResponse request
+	GetRouteRevisionWithResponse(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*GetRouteRevisionResponse, error)
+
+	// RevertRouteRevisionWithResponse request
+	RevertRouteRevisionWithResponse(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*RevertRouteRevisionResponse, error)
+
+	// CompareRouteRevisionsWithResponse request
+	CompareRouteRevisionsWithResponse(ctx context.Context, id ID, params *CompareRouteRevisionsParams, reqEditors ...RequestEditorFn) (*CompareRouteRevisionsResponse, error)
 
 	// GetRouteTopologyWithResponse request
 	GetRouteTopologyWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetRouteTopologyResponse, error)
@@ -14922,6 +15417,98 @@ func (r GetRouteHealthResponse) StatusCode() int {
 	return 0
 }
 
+type ListRouteRevisionsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RouteHistory
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRouteRevisionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRouteRevisionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetRouteRevisionResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RouteRevision
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRouteRevisionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRouteRevisionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RevertRouteRevisionResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *RouteDraft
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RevertRouteRevisionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevertRouteRevisionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CompareRouteRevisionsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RouteRevisionCompare
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CompareRouteRevisionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompareRouteRevisionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetRouteTopologyResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -16909,6 +17496,42 @@ func (c *ClientWithResponses) GetRouteHealthWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseGetRouteHealthResponse(rsp)
+}
+
+// ListRouteRevisionsWithResponse request returning *ListRouteRevisionsResponse
+func (c *ClientWithResponses) ListRouteRevisionsWithResponse(ctx context.Context, id ID, params *ListRouteRevisionsParams, reqEditors ...RequestEditorFn) (*ListRouteRevisionsResponse, error) {
+	rsp, err := c.ListRouteRevisions(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRouteRevisionsResponse(rsp)
+}
+
+// GetRouteRevisionWithResponse request returning *GetRouteRevisionResponse
+func (c *ClientWithResponses) GetRouteRevisionWithResponse(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*GetRouteRevisionResponse, error) {
+	rsp, err := c.GetRouteRevision(ctx, id, rev, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRouteRevisionResponse(rsp)
+}
+
+// RevertRouteRevisionWithResponse request returning *RevertRouteRevisionResponse
+func (c *ClientWithResponses) RevertRouteRevisionWithResponse(ctx context.Context, id ID, rev Revision, reqEditors ...RequestEditorFn) (*RevertRouteRevisionResponse, error) {
+	rsp, err := c.RevertRouteRevision(ctx, id, rev, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevertRouteRevisionResponse(rsp)
+}
+
+// CompareRouteRevisionsWithResponse request returning *CompareRouteRevisionsResponse
+func (c *ClientWithResponses) CompareRouteRevisionsWithResponse(ctx context.Context, id ID, params *CompareRouteRevisionsParams, reqEditors ...RequestEditorFn) (*CompareRouteRevisionsResponse, error) {
+	rsp, err := c.CompareRouteRevisions(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompareRouteRevisionsResponse(rsp)
 }
 
 // GetRouteTopologyWithResponse request returning *GetRouteTopologyResponse
@@ -20617,6 +21240,138 @@ func ParseGetRouteHealthResponse(rsp *http.Response) (*GetRouteHealthResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest RouteHealth
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRouteRevisionsResponse parses an HTTP response from a ListRouteRevisionsWithResponse call
+func ParseListRouteRevisionsResponse(rsp *http.Response) (*ListRouteRevisionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRouteRevisionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RouteHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRouteRevisionResponse parses an HTTP response from a GetRouteRevisionWithResponse call
+func ParseGetRouteRevisionResponse(rsp *http.Response) (*GetRouteRevisionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRouteRevisionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RouteRevision
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevertRouteRevisionResponse parses an HTTP response from a RevertRouteRevisionWithResponse call
+func ParseRevertRouteRevisionResponse(rsp *http.Response) (*RevertRouteRevisionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevertRouteRevisionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RouteDraft
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompareRouteRevisionsResponse parses an HTTP response from a CompareRouteRevisionsWithResponse call
+func ParseCompareRouteRevisionsResponse(rsp *http.Response) (*CompareRouteRevisionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompareRouteRevisionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RouteRevisionCompare
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

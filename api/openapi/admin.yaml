@@ -1118,6 +1118,107 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RouteHealth' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}/revisions:
+    get:
+      operationId: listRouteRevisions
+      summary: The route's history, newest first, a page at a time
+      description: >-
+        Every publish that succeeded is a revision, numbered from 1, kept for
+        as long as the route exists and never changed. Publish attempts that
+        failed or were rolled back are listed too, between the revisions, with
+        no number of their own. A revision keeps its content (the route file
+        and each Host's part of the generated configuration, without secrets)
+        while it is among the route's last route_history_revisions revisions
+        (the License's: 5 in Community, unlimited in Pro and Business); older
+        ones keep only their record, with content_kept false. After a
+        downgrade or expiry, content the new Edition would not keep is held
+        for 90 days first (held_until). Readable by auditors.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: limit
+          in: query
+          description: Entries per page
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - $ref: '#/components/parameters/ListPage'
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteHistory' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}/revisions/{rev}:
+    get:
+      operationId: getRouteRevision
+      summary: One revision, with its content while it is kept
+      description: >-
+        The route file of the revision and each Host's part of the engine
+        configuration it generated, with every secret shown as "(secret)".
+        A revision whose content was pruned returns its record only, with
+        content_pruned_at.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/Revision'
+      responses:
+        '200':
+          description: Revision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteRevision' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}/revisions:compare:
+    get:
+      operationId: compareRouteRevisions
+      summary: What changed between two revisions of a route (Pro and Business)
+      description: >-
+        The route file's changes (nodes added, removed or replaced, each
+        link's protocol, the entry, the exit and what the route requires),
+        then each Host's part of the generated configuration, field by field.
+        A secret that changed is reported as changed, never with its value.
+        Needs the route_revision_compare entitlement: 403 edition_required
+        without it. 410 revision_pruned when either revision's content is no
+        longer kept. The deployment preview's comparison of a draft with the
+        live revision is in every Edition.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: from
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: to
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Comparison
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteRevisionCompare' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/route-instances/{id}/revisions/{rev}:revert:
+    post:
+      operationId: revertRouteRevision
+      summary: Make a draft from an old revision; nothing is deployed
+      description: >-
+        The draft holds the revision's route file, based on the live
+        revision, and records where it came from (reverted_from). It is
+        validated, planned, previewed and applied like any other draft, and
+        becomes the next revision: history is never rewritten. Link keys,
+        device keys, external Node credentials and the route's display name
+        keep their current values. 410 revision_pruned when the revision's
+        content is no longer kept; 409 revision_live for the live revision
+        and route_retired for a removed route. In every Edition.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteDraft' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers:
     get:
       operationId: listSubscribers
@@ -2520,6 +2621,12 @@ components:
         type: array
         maxItems: 500
         items: { type: string }
+    Revision:
+      name: rev
+      in: path
+      required: true
+      description: A revision number of the route, from 1
+      schema: { type: integer, format: int64, minimum: 1 }
     ListLimit:
       name: limit
       in: query
@@ -3057,6 +3164,7 @@ components:
         version: { type: integer }
         route_instance_id: { type: string, format: uuid }
         base_revision: { type: integer, format: int64 }
+        reverted_from: { type: integer, format: int64, description: 'The revision a revert made the draft from; the revision it publishes records it' }
         graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
         updated_at: { type: string, format: date-time }
     RouteTemplate:
@@ -3158,6 +3266,164 @@ components:
             allowSharedAddress; the apply request must confirm reality_shared_address
           items: { type: string }
         removal: { $ref: '#/components/schemas/RouteRemovalImpact' }
+        changes: { $ref: '#/components/schemas/RouteChanges' }
+        reverted_from: { type: integer, format: int64, description: The revision a revert made the draft from }
+    RouteChanges:
+      type: object
+      description: >-
+        What changes in the route file from one revision to another, or from
+        the live revision to a draft: the path before and after (node names,
+        entry first), the nodes added and removed, and each field that
+        changes. Never includes secrets; the route file holds none.
+      required: [path_from, path_to, nodes_added, nodes_removed, items]
+      properties:
+        path_from:
+          type: array
+          items: { type: string }
+        path_to:
+          type: array
+          items: { type: string }
+        nodes_added:
+          type: array
+          items: { type: string }
+        nodes_removed:
+          type: array
+          items: { type: string }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RouteChange' }
+    RouteChange:
+      type: object
+      required: [area, path, kind]
+      properties:
+        area:
+          type: string
+          description: 'The part of the route: name, entry, relay, exit, link (the link into the hop the path names), requirements or other'
+        path: { type: string, description: 'JSON pointer into the route file, such as /spec/hops/0/link/protocol' }
+        kind: { type: string, description: 'added, removed or changed' }
+        from: { description: The value before; absent when added }
+        to: { description: The value after; absent when removed }
+    RouteHistory:
+      type: object
+      required: [items, total, offset, kept]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RouteHistoryEntry' }
+        total: { type: integer }
+        offset: { type: integer }
+        kept:
+          type: integer
+          nullable: true
+          description: How many of the route's latest revisions keep their content (route_history_revisions); null is all of them
+        held_until:
+          type: string
+          format: date-time
+          description: >-
+            After a downgrade or expiry, the content of older revisions is
+            held until this time and pruned to kept afterwards; renewing
+            before then keeps it
+        compare: { type: boolean, description: Whether revisions can be compared (route_revision_compare) }
+    RouteHistoryEntry:
+      type: object
+      required: [kind, at, by]
+      properties:
+        kind:
+          type: string
+          description: 'revision: a publish that succeeded. attempt: one that failed or was rolled back; it has no revision number'
+        revision: { type: integer, format: int64 }
+        base_revision: { type: integer, format: int64, description: The revision the draft was based on }
+        reverted_from: { type: integer, format: int64 }
+        live: { type: boolean, description: The revision the route runs now }
+        at: { type: string, format: date-time, description: 'When the revision was published, or the attempt ended' }
+        by: { type: string, description: Who applied it }
+        note: { type: string }
+        content_kept: { type: boolean, description: 'Whether the revision''s content can be read, compared and reverted to' }
+        content_pruned_at: { type: string, format: date-time }
+        changes:
+          $ref: '#/components/schemas/RouteChanges'
+        operation_id: { type: string, format: uuid }
+        state: { type: string, description: 'How an attempt ended: rolled_back, rollback_failed or aborted' }
+        error_code: { type: string, description: 'Why an attempt failed, such as verify_failed or agent_unavailable' }
+        error_host: { type: string, description: The Host where an attempt failed }
+    RouteRevision:
+      type: object
+      required: [revision, applied_at, applied_by, plan_digest, host_config_digests, content_kept]
+      properties:
+        revision: { type: integer, format: int64 }
+        base_revision: { type: integer, format: int64 }
+        reverted_from: { type: integer, format: int64 }
+        live: { type: boolean }
+        applied_at: { type: string, format: date-time }
+        applied_by: { type: string }
+        note: { type: string }
+        plan_digest: { type: string }
+        host_config_digests:
+          type: object
+          description: Host ID to the digest of the configuration the revision sent it
+          additionalProperties: { type: string }
+        operation_id: { type: string, format: uuid }
+        content_kept: { type: boolean }
+        content_pruned_at: { type: string, format: date-time }
+        graph_ir: { $ref: '#/components/schemas/RouteTemplate' }
+        configs:
+          type: array
+          description: >-
+            Each Host's part of the configuration the revision generated: the
+            route's inbounds, outbounds and rules, with every secret as
+            "(secret)". Absent once the revision's content is pruned, and
+            once the configuration is past its own retention: the route's
+            latest 50 revisions or 180 days, whichever is more
+          items: { $ref: '#/components/schemas/RevisionConfig' }
+    RevisionConfig:
+      type: object
+      required: [host_id, host_name, config]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        host_display_name: { type: string }
+        config:
+          type: object
+          additionalProperties: true
+    RouteRevisionCompare:
+      type: object
+      required: [from, to, changes, configs]
+      properties:
+        from: { type: integer, format: int64 }
+        to: { type: integer, format: int64 }
+        changes: { $ref: '#/components/schemas/RouteChanges' }
+        configs:
+          type: array
+          description: The Hosts either revision configured, entry first
+          items: { $ref: '#/components/schemas/ConfigCompare' }
+    ConfigCompare:
+      type: object
+      required: [host_id, host_name, config_kept, changes]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        host_display_name: { type: string }
+        digest_from: { type: string, description: Absent when the route did not use the Host in the from revision }
+        digest_to: { type: string }
+        config_kept:
+          type: boolean
+          description: >-
+            False when either revision's configuration is no longer kept
+            (each route keeps it for its latest 50 revisions or 180 days,
+            whichever is more); changes is then empty and only the digests
+            can be compared
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/ConfigChange' }
+    ConfigChange:
+      type: object
+      required: [path, kind]
+      properties:
+        path: { type: string, description: 'JSON pointer into the Host''s part of the configuration, such as /inbounds/0/listen_port' }
+        kind: { type: string, description: 'added, removed or changed' }
+        secret: { type: boolean, description: A secret; from and to are never given }
+        from: {}
+        to: {}
     RouteRemovalImpact:
       type: object
       description: In a plan that removes a route, who loses it
@@ -3214,7 +3480,14 @@ components:
           type: array
           description: The plan's required_confirmations; unencrypted_segment may also be given as confirm_unencrypted
           items: { type: string }
-        note: { type: string }
+        note:
+          type: string
+          maxLength: 200
+          description: >-
+            One line of at most 200 characters, stored with the revision like
+            a commit message. When the tenant sets publish_note_required, a
+            publish without one is refused: 422 with the field code
+            note_required
     Operation:
       type: object
       required: [id, plan_id, state, started_at]
@@ -3391,6 +3664,7 @@ components:
         offline_fail_closed_hours: { type: integer, nullable: true, minimum: 1, maximum: 720, description: 'Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)' }
         current_period: { $ref: '#/components/schemas/Period' }
         sub_url_expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+        publish_note_required: { type: boolean, description: Every publish needs a note }
     TenantUpdate:
       type: object
       properties:
@@ -3399,6 +3673,7 @@ components:
         budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
         offline_fail_closed_hours: { type: integer, nullable: true, minimum: 0, maximum: 720, description: "Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged" }
         sub_url_expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+        publish_note_required: { type: boolean, description: Require a note on every publish of the tenant's routes }
     Period:
       type: object
       required: [period, start, end]
@@ -3631,6 +3906,20 @@ components:
         host_allowance:
           type: object
           additionalProperties: true
+        retention_holds:
+          type: array
+          description: >-
+            Data that a downgrade or expiry would prune, held for 90 days
+            before it is: until then the larger retention still applies, and
+            renewing keeps it
+          items: { $ref: '#/components/schemas/RetentionHold' }
+    RetentionHold:
+      type: object
+      required: [entitlement, until]
+      properties:
+        entitlement: { type: string, description: route_history_revisions }
+        kept: { type: integer, format: int64, nullable: true, description: The retention held; null is unlimited }
+        until: { type: string, format: date-time }
     Entitlements:
       type: object
       required: [management_api]
@@ -3642,6 +3931,7 @@ components:
         tenants: { type: integer, format: int64, nullable: true }
         operator_accounts: { type: integer, format: int64, nullable: true, description: 'Staff accounts of every role, checked when one is added' }
         audit_retention_days: { type: integer, format: int64, nullable: true }
+        route_history_revisions: { type: integer, format: int64, nullable: true, description: 'How many of each route''s latest revisions keep their content; null is all' }
         api_tokens: { type: integer, format: int64, nullable: true }
         management_api: { type: string, enum: [none, basic, full] }
         flags:
@@ -4003,7 +4293,7 @@ components:
           type: array
           description: The replacement's required_confirmations
           items: { type: string }
-        note: { type: string }
+        note: { type: string, maxLength: 200, description: 'Stored with each route''s new revision; required when the tenant sets publish_note_required' }
     NodeReplacement:
       type: object
       required: [id, node, with, state, routes, required_confirmations, created_at, expires_at]

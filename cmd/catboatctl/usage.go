@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register("tenant get", "show billing settings and the current period", cmdTenantGet)
-	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS]: change tenant settings", cmdTenantSet)
+	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS] [--publish-note-required true|false]: change tenant settings", cmdTenantSet)
 
 	register("subscribers suspend", "SUBSCRIBER: suspend service; open connections close", cmdSubSuspend)
 	register("subscribers resume", "SUBSCRIBER: resume service", cmdSubResume)
@@ -98,6 +98,11 @@ func printTenant(t client.Tenant) {
 	}
 	fmt.Printf("offline:           %s\n", off)
 	fmt.Printf("URL expiry:        %s\n", expiryText(string(t.SubUrlExpiry.Mode), t.SubUrlExpiry.Days))
+	note := "optional"
+	if deref(t.PublishNoteRequired) {
+		note = "required on every publish"
+	}
+	fmt.Printf("publish note:      %s\n", note)
 }
 
 func cmdTenantGet(ctx context.Context, _ []string) error {
@@ -120,6 +125,7 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	ttl := fs.Int("budget-ttl-hours", 0, "lifetime of local budget slices (24-168)")
 	offline := fs.Int("offline-fail-closed-hours", -1, "hours without the control plane before ingresses refuse new connections; 0 is fail-open")
 	urlExpiry := fs.String("url-expiry", "", "how long subscription URLs last from each rotation or renewal: never, service or a number of days")
+	noteRequired := fs.String("publish-note-required", "", "true or false: every publish needs a note")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -149,6 +155,13 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 		body.OfflineFailClosedHours = offline
 	}
 	body.SubUrlExpiry = exp
+	if *noteRequired != "" {
+		v, err := strconv.ParseBool(*noteRequired)
+		if err != nil {
+			return errors.New("--publish-note-required takes true or false")
+		}
+		body.PublishNoteRequired = &v
+	}
 	t, err := decode[client.Tenant](c.UpdateTenant(ctx, body))
 	if err != nil || output == "json" {
 		return orJSON(t, err)

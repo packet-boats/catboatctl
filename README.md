@@ -311,6 +311,27 @@ Each route gets a new revision with only that hop replaced; the first route
 that fails stops the rest. Replacing a route's entry changes its address and
 keys, so its devices must import their configuration again.
 
+### Route history
+
+Every publish that succeeds is a new revision, kept like a commit: who
+applied it, when, its note, and what it changed. Publishes that failed are
+listed between them, with no number of their own.
+
+```sh
+catboatctl routes history west-us               # newest first, with failed attempts
+catboatctl routes revision west-us 41           # its route file and each Host's configuration, secrets hidden
+catboatctl routes compare west-us 41 43         # Pro and Business
+catboatctl routes revert west-us 41 --note "back to the Tokyo exit"
+catboatctl tenant set --publish-note-required true   # tenant owner: every publish needs a note
+```
+
+Reverting makes a draft from the old revision, based on the live one, shows
+the plan with what changes, and applies it as the next revision; history is
+never rewritten. Display names, keys and credentials stay as they are now.
+Community keeps the content of each route's last 5 revisions, and older
+ones keep only their record; `license show` says what your License keeps,
+and until when more is held after a downgrade or expiry.
+
 ### Usage and host stats
 
 Usage is metered once, at each route's entry, per device. Relays and exits
