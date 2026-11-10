@@ -100,7 +100,7 @@ func init() {
 	register("assignments list", "--subscriber S: list which routes each device may use", cmdAssignList)
 	register("assignments add", "--subscriber S --device D --route R: let a device use a route", cmdAssignAdd)
 	register("assignments remove", "--subscriber S --device D --route R: stop a device using a route", cmdAssignRemove)
-	register("config export", "--subscriber S --device D [--format singbox|uri] [--out FILE]: client configuration", cmdConfigExport)
+	register("config export", "--subscriber S --device D [--format singbox|mihomo|uri] [--out FILE]: client configuration (singbox is a local proxy for tests; devices import their subscription URL)", cmdConfigExport)
 
 	register("audit list", "[--resource ID] [--action A] [--limit N]: recent audit events", cmdAuditList)
 }
@@ -1637,13 +1637,16 @@ func cmdDeviceList(ctx context.Context, args []string) error {
 		return orJSON(ds, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXPIRES")
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXPIRES\tLAST PULL\tSOURCES (24H)")
 	for _, d := range ds.Items {
-		exp := "-"
+		exp, pulled := "-", "-"
 		if d.ExpiresAt != nil {
 			exp = d.ExpiresAt.Format(time.RFC3339)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Name, d.Id, d.Status, exp)
+		if d.LastFetchedAt != nil {
+			pulled = d.LastFetchedAt.Local().Format(time.RFC3339)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\n", d.Name, d.Id, d.Status, exp, pulled, deref(d.FetchSources24h))
 	}
 	tw.Flush()
 	return nil
@@ -1755,7 +1758,7 @@ func cmdConfigExport(ctx context.Context, args []string) error {
 	fs := flags("config export")
 	subRef := fs.String("subscriber", "", "subscriber name or ID")
 	devRef := fs.String("device", "", "device name or ID")
-	format := fs.String("format", "singbox", "singbox or uri")
+	format := fs.String("format", "singbox", "singbox (a local proxy on 127.0.0.1:2080), mihomo (a whole profile) or uri")
 	out := fs.String("out", "", "write to a file (mode 0600) instead of stdout")
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -1782,6 +1785,8 @@ func cmdConfigExport(ctx context.Context, args []string) error {
 	case cfg.Singbox != nil:
 		data, _ = json.MarshalIndent(cfg.Singbox, "", "  ")
 		data = append(data, '\n')
+	case cfg.Mihomo != nil:
+		data = []byte(*cfg.Mihomo)
 	case cfg.Uris != nil:
 		data = []byte(strings.Join(*cfg.Uris, "\n") + "\n")
 	}

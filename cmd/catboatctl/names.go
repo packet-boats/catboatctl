@@ -102,7 +102,7 @@ func cmdSubRename(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	s, err = decode[client.Subscriber](c.UpdateSubscriber(ctx, s.Id, client.SubscriberUpdate{Name: name}))
+	s, err = decode[client.Subscriber](c.UpdateSubscriber(ctx, s.Id, client.SubscriberUpdate{Name: &name}))
 	if err != nil || output == "json" {
 		return orJSON(s, err)
 	}

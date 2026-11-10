@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register("tenant get", "show billing settings and the current period", cmdTenantGet)
-	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720]: change tenant settings", cmdTenantSet)
+	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS]: change tenant settings", cmdTenantSet)
 
 	register("subscribers suspend", "SUBSCRIBER: suspend service; open connections close", cmdSubSuspend)
 	register("subscribers resume", "SUBSCRIBER: resume service", cmdSubResume)
@@ -97,6 +97,7 @@ func printTenant(t client.Tenant) {
 		off = fmt.Sprintf("fail-closed after %dh without the control plane (existing connections stay)", *t.OfflineFailClosedHours)
 	}
 	fmt.Printf("offline:           %s\n", off)
+	fmt.Printf("URL expiry:        %s\n", expiryText(string(t.SubUrlExpiry.Mode), t.SubUrlExpiry.Days))
 }
 
 func cmdTenantGet(ctx context.Context, _ []string) error {
@@ -118,8 +119,17 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	anchor := fs.Int("anchor-day", 0, "day of the month a period starts (1-28)")
 	ttl := fs.Int("budget-ttl-hours", 0, "lifetime of local budget slices (24-168)")
 	offline := fs.Int("offline-fail-closed-hours", -1, "hours without the control plane before ingresses refuse new connections; 0 is fail-open")
+	urlExpiry := fs.String("url-expiry", "", "how long subscription URLs last from each rotation or renewal: never, service or a number of days")
 	if _, err := parse(fs, args); err != nil {
 		return err
+	}
+	var exp *client.SubURLExpiry
+	if *urlExpiry != "" {
+		mode, days, err := parseExpiry(*urlExpiry, false)
+		if err != nil {
+			return fmt.Errorf("--url-expiry %w", err)
+		}
+		exp = &client.SubURLExpiry{Mode: client.SubURLExpiryMode(mode), Days: days}
 	}
 	c, _, err := api()
 	if err != nil {
@@ -138,6 +148,7 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	if *offline >= 0 {
 		body.OfflineFailClosedHours = offline
 	}
+	body.SubUrlExpiry = exp
 	t, err := decode[client.Tenant](c.UpdateTenant(ctx, body))
 	if err != nil || output == "json" {
 		return orJSON(t, err)

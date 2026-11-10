@@ -1180,7 +1180,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     patch:
       operationId: updateSubscriber
-      summary: Rename a subscriber
+      summary: Rename a subscriber, or set how long its subscription URLs last
       parameters:
         - $ref: '#/components/parameters/ID'
       requestBody:
@@ -1252,9 +1252,10 @@ paths:
         - name: format
           in: query
           required: true
+          description: 'singbox: a local proxy (mixed inbound on 127.0.0.1:2080); mihomo: a complete profile; uri: share links. Subscription URLs serve the complete sing-box configuration.'
           schema:
             type: string
-            enum: [singbox, uri]
+            enum: [singbox, mihomo, uri]
       responses:
         '200':
           description: Configuration
@@ -1933,6 +1934,292 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ConsoleCertificate' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/device-group:
+    get:
+      operationId: getDeviceGroup
+      summary: >-
+        The subscriber's device group: its subscription URLs' generation and
+        end. Every subscriber has one once it has a device; 404
+        no_device_group before that.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Device group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceGroup' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/device-group:rotate:
+    post:
+      operationId: rotateDeviceGroup
+      summary: >-
+        Rotate the device group: every device's old subscription URL is 404
+        at once and its new one works at once. Device keys and connections
+        are untouched; each device must import its new URL to keep
+        updating. The URLs' end is set again from now.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceGroupChange' }
+      responses:
+        '200':
+          description: Device group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceGroup' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/device-group:renew:
+    post:
+      operationId: renewDeviceGroup
+      summary: >-
+        Set the end of the group's subscription URLs again from now. The
+        URLs stay the same, so a device whose URL had ended (410) updates
+        again at its next pull.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceGroupChange' }
+      responses:
+        '200':
+          description: Device group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceGroup' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/device-group:report-leak:
+    post:
+      operationId: reportDeviceGroupLeak
+      summary: >-
+        For a leak when it is not known which device's URL got out: rotate
+        the group and replace every device's key. Connections made with the
+        old keys are closed (target p95 10 seconds once the ingress Agents
+        take the change); every device must import its new URL.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Device group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceGroup' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}/subscription-url:
+    get:
+      operationId: getSubscriptionURL
+      summary: >-
+        The device's subscription URL, computed again from the signing key
+        (it is not stored). It gives the device's key to whoever holds it,
+        so every read is audited.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: Subscription URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionURL' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}:reissue-url:
+    post:
+      operationId: reissueSubscriptionURL
+      summary: >-
+        Give the device a new subscription URL: only its old URL stops
+        working. The key stays; for a URL that leaked, use :report-leak.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: The new subscription URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionURL' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}:report-leak:
+    post:
+      operationId: reportSubscriptionURLLeak
+      summary: >-
+        For a device whose URL leaked: a new URL and a new key, and the
+        connections made with the old key are closed. Other devices are not
+        affected.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: The new subscription URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionURL' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscription-signing-keys:
+    get:
+      operationId: listSigningKeys
+      summary: The tenant's subscription URL signing keys, newest first, with the devices that pulled with each in the last 30 days
+      responses:
+        '200':
+          description: Signing keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SigningKey' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscription-signing-keys:rotate:
+    post:
+      operationId: rotateSigningKey
+      summary: >-
+        Make a new signing key for new URLs (owners). The previous key only
+        verifies from now on, so saved URLs keep working until it is
+        retired.
+      responses:
+        '201':
+          description: The new key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SigningKey' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscription-signing-keys/{version}:retire:
+    post:
+      operationId: retireSigningKey
+      summary: >-
+        Stop accepting URLs signed with an older key (owners): they are 404
+        from now on. 409 signing_key_active for the key in use; rotate
+        first.
+      parameters:
+        - name: version
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 9999 }
+      responses:
+        '200':
+          description: The retired key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SigningKey' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/portal:
+    get:
+      operationId: getPortalListener
+      summary: The public portal listener, which serves subscription URLs; off until a platform admin turns it on
+      responses:
+        '200':
+          description: Portal listener
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalListener' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updatePortalListener
+      summary: >-
+        Turn the public portal listener on or off, or move it (platform
+        admins). It serves only the portal domains; every Admin API path is
+        404 on it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortalListenerUpdate' }
+      responses:
+        '200':
+          description: Portal listener
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalListener' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/portal-domains:
+    get:
+      operationId: listPortalDomains
+      responses:
+        '200':
+          description: Portal domains and subscription-only domains, with their certificates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PortalDomain' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createPortalDomain
+      summary: >-
+        Add a portal domain or a subscription-only domain (owners). URLs use
+        the first subscription-only domain, else the first portal domain.
+        The domain needs a certificate before clients can use it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortalDomainCreate' }
+      responses:
+        '201':
+          description: Portal domain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalDomain' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/portal-domains/{id}:
+    delete:
+      operationId: deletePortalDomain
+      summary: Remove a domain and its certificate (owners); URLs saved with it stop resolving to this installation's listener
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/portal-domains/{id}/certificate:
+    put:
+      operationId: updatePortalDomainCertificate
+      summary: >-
+        Give a domain its certificate (owners): uploaded, or from an ACME CA
+        with DNS-01. ACME needs acknowledge_public_hostname and
+        agree_to_terms, else 422 confirmation_required and no order is
+        placed: the name goes into the public Certificate Transparency logs.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortalCertificateUpdate' }
+      responses:
+        '200':
+          description: Uploaded, or nothing changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalDomain' }
+        '202':
+          description: Issuing; the result shows in GET /v1/portal-domains
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalDomain' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/portal-domains/{id}/certificate:renew:
+    post:
+      operationId: renewPortalDomainCertificate
+      summary: Renew a domain's ACME certificate now, or retry after a failure (owners)
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '202':
+          description: Renewing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalDomain' }
         default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
@@ -2757,9 +3044,10 @@ components:
         external_id: { type: string, maxLength: 128 }
     SubscriberUpdate:
       type: object
-      required: [name]
+      minProperties: 1
       properties:
         name: { type: string, minLength: 1, maxLength: 128 }
+        sub_url_expiry: { $ref: '#/components/schemas/SubscriberSubURLExpiry' }
     RouteInstanceUpdate:
       type: object
       required: [display_name]
@@ -2779,6 +3067,7 @@ components:
         tags:
           type: array
           items: { $ref: '#/components/schemas/Tag' }
+        sub_url_expiry: { $ref: '#/components/schemas/SubscriberSubURLExpiry' }
     CredentialCreate:
       type: object
       required: [name]
@@ -2795,6 +3084,9 @@ components:
         expires_at: { type: string, format: date-time }
         revoked_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+        last_fetched_at: { type: string, format: date-time, description: When the device last got its configuration through its subscription URL }
+        fetch_sources_24h: { type: integer, description: "Different source addresses that pulled its URL in the last 24 hours; pulls through the tenant's own Hosts and Nodes count once" }
+        key_rotated_at: { type: string, format: date-time, description: When its key was last replaced }
     Assignment:
       type: object
       required: [credential_id, route_instance_id]
@@ -2813,7 +3105,8 @@ components:
       type: object
       required: [format]
       properties:
-        format: { type: string, enum: [singbox, uri] }
+        format: { type: string, enum: [singbox, mihomo, uri] }
+        mihomo: { type: string, description: The mihomo profile (YAML) }
         singbox:
           type: object
           additionalProperties: true
@@ -2839,7 +3132,7 @@ components:
           additionalProperties: true
     Tenant:
       type: object
-      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period]
+      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2849,6 +3142,7 @@ components:
         charge_mode: { type: string, enum: [ingress, route_coefficient, node_weighted_sum] }
         offline_fail_closed_hours: { type: integer, nullable: true, minimum: 1, maximum: 720, description: 'Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)' }
         current_period: { $ref: '#/components/schemas/Period' }
+        sub_url_expiry: { $ref: '#/components/schemas/SubURLExpiry' }
     TenantUpdate:
       type: object
       properties:
@@ -2856,6 +3150,7 @@ components:
         period_anchor_day: { type: integer, minimum: 1, maximum: 28 }
         budget_ttl_hours: { type: integer, minimum: 24, maximum: 168 }
         offline_fail_closed_hours: { type: integer, nullable: true, minimum: 0, maximum: 720, description: "Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged" }
+        sub_url_expiry: { $ref: '#/components/schemas/SubURLExpiry' }
     Period:
       type: object
       required: [period, start, end]
@@ -3512,6 +3807,127 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         provider: { type: string }
+    SubURLExpiry:
+      type: object
+      description: >-
+        How long a device group's subscription URLs last, from when the
+        group is made, rotated or renewed: never, a number of days, or until
+        the subscriber's service ends.
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [never, days, service] }
+        days: { type: integer, minimum: 1, maximum: 3650, description: 'mode days only' }
+    SubscriberSubURLExpiry:
+      type: object
+      description: "A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's"
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [tenant, never, days, service] }
+        days: { type: integer, minimum: 1, maximum: 3650 }
+    DeviceGroup:
+      type: object
+      required: [id, public_id, generation, status, created_at, expiry, expiry_source, devices]
+      properties:
+        id: { type: string, format: uuid }
+        public_id: { type: string, description: The group's ID in its URLs; it holds no secret }
+        generation: { type: integer, description: 'Goes up by one at each rotation, which ends every URL of the group' }
+        status: { type: string, enum: [active, revoked] }
+        created_at: { type: string, format: date-time }
+        rotated_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: 'When the URLs end (410); absent when they do not' }
+        expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+        expiry_source: { type: string, enum: [subscriber, tenant], description: Where the expiry setting comes from }
+        devices: { type: integer, description: Devices in the group that are not deleted }
+    DeviceGroupChange:
+      type: object
+      properties:
+        expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+    SubscriptionURL:
+      type: object
+      required: [path, key_version, group_generation, url_generation, formats]
+      properties:
+        url: { type: string, description: 'The URL; absent while the tenant has no portal domain' }
+        path: { type: string, description: /sub/<group>/<device>/cbl<key version>_<signature> }
+        formats:
+          type: object
+          description: The URL with ?format= for each client format, for links and QR codes; empty without a portal domain
+          additionalProperties: { type: string }
+        key_version: { type: integer }
+        group_generation: { type: integer }
+        url_generation: { type: integer }
+        expires_at: { type: string, format: date-time }
+        portal_listening: { type: boolean, description: 'The public portal listener is up, so the URL can be reached' }
+    SigningKey:
+      type: object
+      required: [version, status, created_at]
+      properties:
+        version: { type: integer, description: In URLs as cbl<version>_ }
+        status: { type: string, enum: [active, verify_only, retired] }
+        created_at: { type: string, format: date-time }
+        retired_at: { type: string, format: date-time }
+        devices_30d: { type: integer, description: Devices that pulled with a URL signed by this key in the last 30 days }
+    PortalListener:
+      type: object
+      required: [enabled, listen_address, listening]
+      properties:
+        enabled: { type: boolean }
+        listen_address: { type: string, description: 'host:port; default :443' }
+        public_port: { type: integer, description: 'The port URLs carry, when a port forward or proxy in front differs from the listen port' }
+        listening: { type: boolean }
+        error: { type: string, description: Why the listener is not up }
+        updated_at: { type: string, format: date-time }
+    PortalListenerUpdate:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        listen_address: { type: string }
+        public_port: { type: integer, minimum: 1, maximum: 65535, nullable: true }
+    PortalDomainCreate:
+      type: object
+      required: [hostname, kind]
+      properties:
+        hostname: { type: string, description: 'A DNS name such as sub.example.com' }
+        kind: { type: string, enum: [portal, subscription], description: 'subscription: serves /sub/* only, and URLs use it' }
+    PortalDomain:
+      type: object
+      required: [id, hostname, kind, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        hostname: { type: string }
+        kind: { type: string, enum: [portal, subscription] }
+        created_at: { type: string, format: date-time }
+        certificate: { $ref: '#/components/schemas/PortalCertificate' }
+    PortalCertificate:
+      type: object
+      required: [source, state]
+      properties:
+        source: { type: string, enum: [acme, uploaded] }
+        state: { type: string, description: 'issuing, active, failed, renewing, renew_failed or expired' }
+        dns_names:
+          type: array
+          items: { type: string }
+        serial: { type: string }
+        issuer: { type: string }
+        not_before: { type: string, format: date-time }
+        not_after: { type: string, format: date-time }
+        renew_after: { type: string, format: date-time }
+        next_attempt_at: { type: string, format: date-time }
+        failures: { type: integer }
+        last_error: { type: string }
+        has_sct: { type: boolean, description: 'Uploaded: the certificate carries SCTs, so its names are in the public Certificate Transparency logs' }
+        dns_credential: { $ref: '#/components/schemas/DNSCredentialRef' }
+    PortalCertificateUpdate:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, enum: [acme, uploaded] }
+        certificate_pem: { type: string, description: 'uploaded: the certificate chain, leaf first' }
+        private_key_pem: { type: string, description: 'uploaded: its key; sealed, and never returned' }
+        dns_credential_id: { type: string, format: uuid, description: 'acme: the DNS credential for DNS-01; its zones must hold the name' }
+        directory_url: { type: string, description: "acme: the CA's ACME directory (default Let's Encrypt)" }
+        acknowledge_public_hostname: { type: boolean, description: 'acme: required true; the name goes into the public Certificate Transparency logs' }
+        agree_to_terms: { type: boolean, description: "acme: required true; you agree to the CA's subscriber agreement" }
     ConsoleCertificate:
       type: object
       required: [source, installation_names]

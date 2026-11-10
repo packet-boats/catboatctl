@@ -32,6 +32,7 @@ catboatctl subscribers create --name alice
 catboatctl devices create --subscriber alice --name laptop
 catboatctl assignments add --subscriber alice --device laptop --route west-us
 catboatctl config export --subscriber alice --device laptop --format singbox
+catboatctl devices url --subscriber alice --device laptop   # the device's subscription URL
 ```
 
 ### A Node several Hosts dial
@@ -163,6 +164,37 @@ It also asks you to agree to the CA's subscriber agreement.
 `console-cert renew` renews now; `console-cert off` goes back to the
 installation certificate. The installation's own name always keeps the
 installation certificate, so catboatctl logins that pin the CA go on working.
+
+### Subscription URLs
+
+Each device can have its own signed subscription URL, which its client app
+imports once and updates from. The control plane serves them on a public
+portal listener, off until a platform admin turns it on, for the portal
+domains a tenant owner adds:
+
+```sh
+catboatctl portal-domains add links.example.com
+catboatctl portal-domains cert-upload links.example.com --cert links.crt --key links.key
+#   or: catboatctl portal-domains cert-acme links.example.com --dns-credential lab
+catboatctl portal enable --listen :443
+catboatctl portal show
+catboatctl devices url --subscriber alice --device laptop [--format singbox|mihomo|uri]
+```
+
+Without `--format`, the client app picks: sing-box apps get a sing-box
+profile, Clash-family apps get mihomo, and the rest get share links. Showing a
+URL is recorded in the audit log, since it holds the device's key.
+
+A subscriber's devices form one device group. `device-group rotate` gives
+every device a new URL and keeps their keys and connections; `devices
+reissue-url` does it for one device. `devices report-leak` and `device-group
+report-leak` also replace the keys and close the old keys' connections.
+`tenant set --url-expiry` and `subscribers set-url-expiry` set how long URLs
+last (`never`, `service` or a number of days); `device-group renew` sets the
+end again from now. `subscription-keys rotate` makes a new signing key, and
+URLs signed with the old one keep working until `subscription-keys retire`.
+`config export --format mihomo` writes a whole mihomo profile for a device
+that can't pull a URL.
 
 ### Display names
 

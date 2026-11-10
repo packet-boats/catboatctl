@@ -78,6 +78,7 @@ const (
 
 // Defines values for ClientConfigFormat.
 const (
+	ClientConfigFormatMihomo  ClientConfigFormat = "mihomo"
 	ClientConfigFormatSingbox ClientConfigFormat = "singbox"
 	ClientConfigFormatUri     ClientConfigFormat = "uri"
 )
@@ -94,6 +95,18 @@ const (
 const (
 	Publish DeploymentPlanKind = "publish"
 	Retire  DeploymentPlanKind = "retire"
+)
+
+// Defines values for DeviceGroupExpirySource.
+const (
+	DeviceGroupExpirySourceSubscriber DeviceGroupExpirySource = "subscriber"
+	DeviceGroupExpirySourceTenant     DeviceGroupExpirySource = "tenant"
+)
+
+// Defines values for DeviceGroupStatus.
+const (
+	DeviceGroupStatusActive  DeviceGroupStatus = "active"
+	DeviceGroupStatusRevoked DeviceGroupStatus = "revoked"
 )
 
 // Defines values for DeviceLoginRequestState.
@@ -264,6 +277,30 @@ const (
 	PlanStepSkipOffline PlanStepSkip = "offline"
 )
 
+// Defines values for PortalCertificateSource.
+const (
+	PortalCertificateSourceAcme     PortalCertificateSource = "acme"
+	PortalCertificateSourceUploaded PortalCertificateSource = "uploaded"
+)
+
+// Defines values for PortalCertificateUpdateSource.
+const (
+	PortalCertificateUpdateSourceAcme     PortalCertificateUpdateSource = "acme"
+	PortalCertificateUpdateSourceUploaded PortalCertificateUpdateSource = "uploaded"
+)
+
+// Defines values for PortalDomainKind.
+const (
+	PortalDomainKindPortal       PortalDomainKind = "portal"
+	PortalDomainKindSubscription PortalDomainKind = "subscription"
+)
+
+// Defines values for PortalDomainCreateKind.
+const (
+	PortalDomainCreateKindPortal       PortalDomainCreateKind = "portal"
+	PortalDomainCreateKindSubscription PortalDomainCreateKind = "subscription"
+)
+
 // Defines values for QuotaPeriod.
 const (
 	Monthly QuotaPeriod = "monthly"
@@ -312,12 +349,34 @@ const (
 	RouteTemplateKindRouteTemplate RouteTemplateKind = "RouteTemplate"
 )
 
+// Defines values for SigningKeyStatus.
+const (
+	SigningKeyStatusActive     SigningKeyStatus = "active"
+	SigningKeyStatusRetired    SigningKeyStatus = "retired"
+	SigningKeyStatusVerifyOnly SigningKeyStatus = "verify_only"
+)
+
+// Defines values for SubURLExpiryMode.
+const (
+	SubURLExpiryModeDays    SubURLExpiryMode = "days"
+	SubURLExpiryModeNever   SubURLExpiryMode = "never"
+	SubURLExpiryModeService SubURLExpiryMode = "service"
+)
+
 // Defines values for SubscriberStatus.
 const (
 	Active    SubscriberStatus = "active"
 	Deleted   SubscriberStatus = "deleted"
 	Expired   SubscriberStatus = "expired"
 	Suspended SubscriberStatus = "suspended"
+)
+
+// Defines values for SubscriberSubURLExpiryMode.
+const (
+	SubscriberSubURLExpiryModeDays    SubscriberSubURLExpiryMode = "days"
+	SubscriberSubURLExpiryModeNever   SubscriberSubURLExpiryMode = "never"
+	SubscriberSubURLExpiryModeService SubscriberSubURLExpiryMode = "service"
+	SubscriberSubURLExpiryModeTenant  SubscriberSubURLExpiryMode = "tenant"
 )
 
 // Defines values for TenantChargeMode.
@@ -387,6 +446,7 @@ const (
 
 // Defines values for ExportCredentialConfigParamsFormat.
 const (
+	ExportCredentialConfigParamsFormatMihomo  ExportCredentialConfigParamsFormat = "mihomo"
 	ExportCredentialConfigParamsFormatSingbox ExportCredentialConfigParamsFormat = "singbox"
 	ExportCredentialConfigParamsFormatUri     ExportCredentialConfigParamsFormat = "uri"
 )
@@ -579,7 +639,10 @@ type CliSession struct {
 
 // ClientConfig defines model for ClientConfig.
 type ClientConfig struct {
-	Format  ClientConfigFormat      `json:"format"`
+	Format ClientConfigFormat `json:"format"`
+
+	// Mihomo The mihomo profile (YAML)
+	Mihomo  *string                 `json:"mihomo,omitempty"`
 	Singbox *map[string]interface{} `json:"singbox,omitempty"`
 	Uris    *[]string               `json:"uris,omitempty"`
 }
@@ -656,12 +719,21 @@ type ConsoleCertificateUpdate struct {
 
 // Credential defines model for Credential.
 type Credential struct {
-	CreatedAt time.Time          `json:"created_at"`
-	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
-	Id        openapi_types.UUID `json:"id"`
-	Name      string             `json:"name"`
-	RevokedAt *time.Time         `json:"revoked_at,omitempty"`
-	Status    CredentialStatus   `json:"status"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// FetchSources24h Different source addresses that pulled its URL in the last 24 hours; pulls through the tenant's own Hosts and Nodes count once
+	FetchSources24h *int               `json:"fetch_sources_24h,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+
+	// KeyRotatedAt When its key was last replaced
+	KeyRotatedAt *time.Time `json:"key_rotated_at,omitempty"`
+
+	// LastFetchedAt When the device last got its configuration through its subscription URL
+	LastFetchedAt *time.Time       `json:"last_fetched_at,omitempty"`
+	Name          string           `json:"name"`
+	RevokedAt     *time.Time       `json:"revoked_at,omitempty"`
+	Status        CredentialStatus `json:"status"`
 }
 
 // CredentialStatus defines model for Credential.Status.
@@ -735,6 +807,44 @@ type DeploymentPlan struct {
 
 // DeploymentPlanKind publish: a draft becomes the next revision. retire: the route is removed from its Hosts
 type DeploymentPlanKind string
+
+// DeviceGroup defines model for DeviceGroup.
+type DeviceGroup struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Devices Devices in the group that are not deleted
+	Devices int `json:"devices"`
+
+	// ExpiresAt When the URLs end (410); absent when they do not
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	Expiry SubURLExpiry `json:"expiry"`
+
+	// ExpirySource Where the expiry setting comes from
+	ExpirySource DeviceGroupExpirySource `json:"expiry_source"`
+
+	// Generation Goes up by one at each rotation, which ends every URL of the group
+	Generation int                `json:"generation"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// PublicId The group's ID in its URLs; it holds no secret
+	PublicId  string            `json:"public_id"`
+	RotatedAt *time.Time        `json:"rotated_at,omitempty"`
+	Status    DeviceGroupStatus `json:"status"`
+}
+
+// DeviceGroupExpirySource Where the expiry setting comes from
+type DeviceGroupExpirySource string
+
+// DeviceGroupStatus defines model for DeviceGroup.Status.
+type DeviceGroupStatus string
+
+// DeviceGroupChange defines model for DeviceGroupChange.
+type DeviceGroupChange struct {
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	Expiry *SubURLExpiry `json:"expiry,omitempty"`
+}
 
 // DeviceLogin defines model for DeviceLogin.
 type DeviceLogin struct {
@@ -1606,6 +1716,102 @@ type PlanStepRole string
 // PlanStepSkip Only in a plan that removes a route. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
 type PlanStepSkip string
 
+// PortalCertificate defines model for PortalCertificate.
+type PortalCertificate struct {
+	DnsCredential *DNSCredentialRef `json:"dns_credential,omitempty"`
+	DnsNames      *[]string         `json:"dns_names,omitempty"`
+	Failures      *int              `json:"failures,omitempty"`
+
+	// HasSct Uploaded: the certificate carries SCTs, so its names are in the public Certificate Transparency logs
+	HasSct        *bool                   `json:"has_sct,omitempty"`
+	Issuer        *string                 `json:"issuer,omitempty"`
+	LastError     *string                 `json:"last_error,omitempty"`
+	NextAttemptAt *time.Time              `json:"next_attempt_at,omitempty"`
+	NotAfter      *time.Time              `json:"not_after,omitempty"`
+	NotBefore     *time.Time              `json:"not_before,omitempty"`
+	RenewAfter    *time.Time              `json:"renew_after,omitempty"`
+	Serial        *string                 `json:"serial,omitempty"`
+	Source        PortalCertificateSource `json:"source"`
+
+	// State issuing, active, failed, renewing, renew_failed or expired
+	State string `json:"state"`
+}
+
+// PortalCertificateSource defines model for PortalCertificate.Source.
+type PortalCertificateSource string
+
+// PortalCertificateUpdate defines model for PortalCertificateUpdate.
+type PortalCertificateUpdate struct {
+	// AcknowledgePublicHostname acme: required true; the name goes into the public Certificate Transparency logs
+	AcknowledgePublicHostname *bool `json:"acknowledge_public_hostname,omitempty"`
+
+	// AgreeToTerms acme: required true; you agree to the CA's subscriber agreement
+	AgreeToTerms *bool `json:"agree_to_terms,omitempty"`
+
+	// CertificatePem uploaded: the certificate chain, leaf first
+	CertificatePem *string `json:"certificate_pem,omitempty"`
+
+	// DirectoryUrl acme: the CA's ACME directory (default Let's Encrypt)
+	DirectoryUrl *string `json:"directory_url,omitempty"`
+
+	// DnsCredentialId acme: the DNS credential for DNS-01; its zones must hold the name
+	DnsCredentialId *openapi_types.UUID `json:"dns_credential_id,omitempty"`
+
+	// PrivateKeyPem uploaded: its key; sealed, and never returned
+	PrivateKeyPem *string                       `json:"private_key_pem,omitempty"`
+	Source        PortalCertificateUpdateSource `json:"source"`
+}
+
+// PortalCertificateUpdateSource defines model for PortalCertificateUpdate.Source.
+type PortalCertificateUpdateSource string
+
+// PortalDomain defines model for PortalDomain.
+type PortalDomain struct {
+	Certificate *PortalCertificate `json:"certificate,omitempty"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Hostname    string             `json:"hostname"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        PortalDomainKind   `json:"kind"`
+}
+
+// PortalDomainKind defines model for PortalDomain.Kind.
+type PortalDomainKind string
+
+// PortalDomainCreate defines model for PortalDomainCreate.
+type PortalDomainCreate struct {
+	// Hostname A DNS name such as sub.example.com
+	Hostname string `json:"hostname"`
+
+	// Kind subscription: serves /sub/* only, and URLs use it
+	Kind PortalDomainCreateKind `json:"kind"`
+}
+
+// PortalDomainCreateKind subscription: serves /sub/* only, and URLs use it
+type PortalDomainCreateKind string
+
+// PortalListener defines model for PortalListener.
+type PortalListener struct {
+	Enabled bool `json:"enabled"`
+
+	// Error Why the listener is not up
+	Error *string `json:"error,omitempty"`
+
+	// ListenAddress host:port; default :443
+	ListenAddress string `json:"listen_address"`
+	Listening     bool   `json:"listening"`
+
+	// PublicPort The port URLs carry, when a port forward or proxy in front differs from the listen port
+	PublicPort *int       `json:"public_port,omitempty"`
+	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
+}
+
+// PortalListenerUpdate defines model for PortalListenerUpdate.
+type PortalListenerUpdate struct {
+	Enabled       bool    `json:"enabled"`
+	ListenAddress *string `json:"listen_address,omitempty"`
+	PublicPort    *int    `json:"public_port"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	Code    string  `json:"code"`
@@ -1873,6 +2079,32 @@ type RouteTopology struct {
 	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
 }
 
+// SigningKey defines model for SigningKey.
+type SigningKey struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Devices30d Devices that pulled with a URL signed by this key in the last 30 days
+	Devices30d *int             `json:"devices_30d,omitempty"`
+	RetiredAt  *time.Time       `json:"retired_at,omitempty"`
+	Status     SigningKeyStatus `json:"status"`
+
+	// Version In URLs as cbl<version>_
+	Version int `json:"version"`
+}
+
+// SigningKeyStatus defines model for SigningKey.Status.
+type SigningKeyStatus string
+
+// SubURLExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+type SubURLExpiry struct {
+	// Days mode days only
+	Days *int             `json:"days,omitempty"`
+	Mode SubURLExpiryMode `json:"mode"`
+}
+
+// SubURLExpiryMode defines model for SubURLExpiry.Mode.
+type SubURLExpiryMode string
+
 // Subscriber defines model for Subscriber.
 type Subscriber struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -1884,7 +2116,10 @@ type Subscriber struct {
 	Name        string             `json:"name"`
 	PeriodUsage *UsageTotals       `json:"period_usage,omitempty"`
 	Status      SubscriberStatus   `json:"status"`
-	Tags        *[]Tag             `json:"tags,omitempty"`
+
+	// SubUrlExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
+	SubUrlExpiry *SubscriberSubURLExpiry `json:"sub_url_expiry,omitempty"`
+	Tags         *[]Tag                  `json:"tags,omitempty"`
 }
 
 // SubscriberStatus defines model for Subscriber.Status.
@@ -1898,9 +2133,21 @@ type SubscriberCreate struct {
 	Name string `json:"name"`
 }
 
+// SubscriberSubURLExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
+type SubscriberSubURLExpiry struct {
+	Days *int                       `json:"days,omitempty"`
+	Mode SubscriberSubURLExpiryMode `json:"mode"`
+}
+
+// SubscriberSubURLExpiryMode defines model for SubscriberSubURLExpiry.Mode.
+type SubscriberSubURLExpiryMode string
+
 // SubscriberUpdate defines model for SubscriberUpdate.
 type SubscriberUpdate struct {
-	Name string `json:"name"`
+	Name *string `json:"name,omitempty"`
+
+	// SubUrlExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
+	SubUrlExpiry *SubscriberSubURLExpiry `json:"sub_url_expiry,omitempty"`
 }
 
 // SubscriberUsage defines model for SubscriberUsage.
@@ -1917,6 +2164,26 @@ type SubscriberUsage struct {
 	SubscriberId   openapi_types.UUID `json:"subscriber_id"`
 	Timezone       string             `json:"timezone"`
 	Totals         UsageTotals        `json:"totals"`
+}
+
+// SubscriptionURL defines model for SubscriptionURL.
+type SubscriptionURL struct {
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Formats The URL with ?format= for each client format, for links and QR codes; empty without a portal domain
+	Formats         map[string]string `json:"formats"`
+	GroupGeneration int               `json:"group_generation"`
+	KeyVersion      int               `json:"key_version"`
+
+	// Path /sub/<group>/<device>/cbl<key version>_<signature>
+	Path string `json:"path"`
+
+	// PortalListening The public portal listener is up, so the URL can be reached
+	PortalListening *bool `json:"portal_listening,omitempty"`
+
+	// Url The URL; absent while the tenant has no portal domain
+	Url           *string `json:"url,omitempty"`
+	UrlGeneration int     `json:"url_generation"`
 }
 
 // Tag A tag on a Host, Node, route or subscriber, shown to operators only. Manual tags are added and removed by operators. Auto tags come from probe results and IP info, are kept up to date by the control plane and cannot be changed by hand; they use the prefixes country:, asn:, net:, ip:, cap:, exit:, entry-country: and exit-country:, which manual tags may not use.
@@ -1972,6 +2239,9 @@ type Tenant struct {
 	// OfflineFailClosedHours Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        int  `json:"period_anchor_day"`
+
+	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	SubUrlExpiry SubURLExpiry `json:"sub_url_expiry"`
 }
 
 // TenantChargeMode defines model for Tenant.ChargeMode.
@@ -2000,6 +2270,9 @@ type TenantUpdate struct {
 	// OfflineFailClosedHours Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        *int `json:"period_anchor_day,omitempty"`
+
+	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	SubUrlExpiry *SubURLExpiry `json:"sub_url_expiry,omitempty"`
 }
 
 // TopologyHop defines model for TopologyHop.
@@ -2481,6 +2754,7 @@ type CreateCredentialParams struct {
 
 // ExportCredentialConfigParams defines parameters for ExportCredentialConfig.
 type ExportCredentialConfigParams struct {
+	// Format singbox: a local proxy (mixed inbound on 127.0.0.1:2080); mihomo: a complete profile; uri: share links. Subscription URLs serve the complete sing-box configuration.
 	Format ExportCredentialConfigParamsFormat `form:"format" json:"format"`
 }
 
@@ -2585,6 +2859,15 @@ type UpdateNodeJSONRequestBody = NodeUpdate
 // OverrideNodeCapabilityJSONRequestBody defines body for OverrideNodeCapability for application/json ContentType.
 type OverrideNodeCapabilityJSONRequestBody = CapabilityOverride
 
+// UpdatePortalListenerJSONRequestBody defines body for UpdatePortalListener for application/json ContentType.
+type UpdatePortalListenerJSONRequestBody = PortalListenerUpdate
+
+// CreatePortalDomainJSONRequestBody defines body for CreatePortalDomain for application/json ContentType.
+type CreatePortalDomainJSONRequestBody = PortalDomainCreate
+
+// UpdatePortalDomainCertificateJSONRequestBody defines body for UpdatePortalDomainCertificate for application/json ContentType.
+type UpdatePortalDomainCertificateJSONRequestBody = PortalCertificateUpdate
+
 // CreateQuotaJSONRequestBody defines body for CreateQuota for application/json ContentType.
 type CreateQuotaJSONRequestBody = QuotaWrite
 
@@ -2614,6 +2897,12 @@ type PutAssignmentsJSONRequestBody = Assignments
 
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CredentialCreate
+
+// RenewDeviceGroupJSONRequestBody defines body for RenewDeviceGroup for application/json ContentType.
+type RenewDeviceGroupJSONRequestBody = DeviceGroupChange
+
+// RotateDeviceGroupJSONRequestBody defines body for RotateDeviceGroup for application/json ContentType.
+type RotateDeviceGroupJSONRequestBody = DeviceGroupChange
 
 // ApplyTagsJSONRequestBody defines body for ApplyTags for application/json ContentType.
 type ApplyTagsJSONRequestBody = TagApply
@@ -2923,6 +3212,33 @@ type ClientInterface interface {
 	// ListOperationEvents request
 	ListOperationEvents(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPortalListener request
+	GetPortalListener(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePortalListenerWithBody request with any body
+	UpdatePortalListenerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdatePortalListener(ctx context.Context, body UpdatePortalListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPortalDomains request
+	ListPortalDomains(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePortalDomainWithBody request with any body
+	CreatePortalDomainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreatePortalDomain(ctx context.Context, body CreatePortalDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePortalDomain request
+	DeletePortalDomain(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePortalDomainCertificateWithBody request with any body
+	UpdatePortalDomainCertificateWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdatePortalDomainCertificate(ctx context.Context, id ID, body UpdatePortalDomainCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewPortalDomainCertificate request
+	RenewPortalDomainCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListQuotas request
 	ListQuotas(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3030,8 +3346,33 @@ type ClientInterface interface {
 	// ExportCredentialConfig request
 	ExportCredentialConfig(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSubscriptionURL request
+	GetSubscriptionURL(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReissueSubscriptionURL request
+	ReissueSubscriptionURL(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportSubscriptionURLLeak request
+	ReportSubscriptionURLLeak(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RevokeCredential request
 	RevokeCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDeviceGroup request
+	GetDeviceGroup(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewDeviceGroupWithBody request with any body
+	RenewDeviceGroupWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RenewDeviceGroup(ctx context.Context, id ID, body RenewDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportDeviceGroupLeak request
+	ReportDeviceGroupLeak(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateDeviceGroupWithBody request with any body
+	RotateDeviceGroupWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RotateDeviceGroup(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscriberUsage request
 	GetSubscriberUsage(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3041,6 +3382,15 @@ type ClientInterface interface {
 
 	// SuspendSubscriber request
 	SuspendSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSigningKeys request
+	ListSigningKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RetireSigningKey request
+	RetireSigningKey(ctx context.Context, version int, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateSigningKey request
+	RotateSigningKey(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTags request
 	ListTags(ctx context.Context, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4057,6 +4407,126 @@ func (c *Client) ListOperationEvents(ctx context.Context, id ID, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetPortalListener(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPortalListenerRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePortalListenerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePortalListenerRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePortalListener(ctx context.Context, body UpdatePortalListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePortalListenerRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListPortalDomains(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPortalDomainsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreatePortalDomainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortalDomainRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreatePortalDomain(ctx context.Context, body CreatePortalDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortalDomainRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeletePortalDomain(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePortalDomainRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePortalDomainCertificateWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePortalDomainCertificateRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePortalDomainCertificate(ctx context.Context, id ID, body UpdatePortalDomainCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePortalDomainCertificateRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenewPortalDomainCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewPortalDomainCertificateRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListQuotas(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListQuotasRequest(c.Server, params)
 	if err != nil {
@@ -4525,8 +4995,116 @@ func (c *Client) ExportCredentialConfig(ctx context.Context, id ID, credentialId
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetSubscriptionURL(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSubscriptionURLRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReissueSubscriptionURL(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReissueSubscriptionURLRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReportSubscriptionURLLeak(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportSubscriptionURLLeakRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) RevokeCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCredentialRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetDeviceGroup(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeviceGroupRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenewDeviceGroupWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewDeviceGroupRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenewDeviceGroup(ctx context.Context, id ID, body RenewDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewDeviceGroupRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReportDeviceGroupLeak(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportDeviceGroupLeakRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RotateDeviceGroupWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateDeviceGroupRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RotateDeviceGroup(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateDeviceGroupRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4563,6 +5141,42 @@ func (c *Client) ResumeSubscriber(ctx context.Context, id ID, reqEditors ...Requ
 
 func (c *Client) SuspendSubscriber(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSuspendSubscriberRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListSigningKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSigningKeysRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RetireSigningKey(ctx context.Context, version int, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRetireSigningKeyRequest(c.Server, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RotateSigningKey(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateSigningKeyRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7541,6 +8155,255 @@ func NewListOperationEventsRequest(server string, id ID) (*http.Request, error) 
 	return req, nil
 }
 
+// NewGetPortalListenerRequest generates requests for GetPortalListener
+func NewGetPortalListenerRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePortalListenerRequest calls the generic UpdatePortalListener builder with application/json body
+func NewUpdatePortalListenerRequest(server string, body UpdatePortalListenerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePortalListenerRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdatePortalListenerRequestWithBody generates requests for UpdatePortalListener with any type of body
+func NewUpdatePortalListenerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListPortalDomainsRequest generates requests for ListPortalDomains
+func NewListPortalDomainsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal-domains")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePortalDomainRequest calls the generic CreatePortalDomain builder with application/json body
+func NewCreatePortalDomainRequest(server string, body CreatePortalDomainJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePortalDomainRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreatePortalDomainRequestWithBody generates requests for CreatePortalDomain with any type of body
+func NewCreatePortalDomainRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal-domains")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeletePortalDomainRequest generates requests for DeletePortalDomain
+func NewDeletePortalDomainRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal-domains/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePortalDomainCertificateRequest calls the generic UpdatePortalDomainCertificate builder with application/json body
+func NewUpdatePortalDomainCertificateRequest(server string, id ID, body UpdatePortalDomainCertificateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePortalDomainCertificateRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdatePortalDomainCertificateRequestWithBody generates requests for UpdatePortalDomainCertificate with any type of body
+func NewUpdatePortalDomainCertificateRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal-domains/%s/certificate", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRenewPortalDomainCertificateRequest generates requests for RenewPortalDomainCertificate
+func NewRenewPortalDomainCertificateRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/portal-domains/%s/certificate:renew", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListQuotasRequest generates requests for ListQuotas
 func NewListQuotasRequest(server string, params *ListQuotasParams) (*http.Request, error) {
 	var err error
@@ -9097,6 +9960,129 @@ func NewExportCredentialConfigRequest(server string, id ID, credentialId openapi
 	return req, nil
 }
 
+// NewGetSubscriptionURLRequest generates requests for GetSubscriptionURL
+func NewGetSubscriptionURLRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/subscription-url", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReissueSubscriptionURLRequest generates requests for ReissueSubscriptionURL
+func NewReissueSubscriptionURLRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s:reissue-url", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReportSubscriptionURLLeakRequest generates requests for ReportSubscriptionURLLeak
+func NewReportSubscriptionURLLeakRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s:report-leak", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRevokeCredentialRequest generates requests for RevokeCredential
 func NewRevokeCredentialRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
 	var err error
@@ -9134,6 +10120,168 @@ func NewRevokeCredentialRequest(server string, id ID, credentialId CredentialID)
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetDeviceGroupRequest generates requests for GetDeviceGroup
+func NewGetDeviceGroupRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/device-group", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRenewDeviceGroupRequest calls the generic RenewDeviceGroup builder with application/json body
+func NewRenewDeviceGroupRequest(server string, id ID, body RenewDeviceGroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenewDeviceGroupRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewRenewDeviceGroupRequestWithBody generates requests for RenewDeviceGroup with any type of body
+func NewRenewDeviceGroupRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/device-group:renew", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReportDeviceGroupLeakRequest generates requests for ReportDeviceGroupLeak
+func NewReportDeviceGroupLeakRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/device-group:report-leak", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateDeviceGroupRequest calls the generic RotateDeviceGroup builder with application/json body
+func NewRotateDeviceGroupRequest(server string, id ID, body RotateDeviceGroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRotateDeviceGroupRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewRotateDeviceGroupRequestWithBody generates requests for RotateDeviceGroup with any type of body
+func NewRotateDeviceGroupRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/device-group:rotate", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -9245,6 +10393,94 @@ func NewSuspendSubscriberRequest(server string, id ID) (*http.Request, error) {
 	}
 
 	operationPath := fmt.Sprintf("/v1/subscribers/%s:suspend", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListSigningKeysRequest generates requests for ListSigningKeys
+func NewListSigningKeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscription-signing-keys")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRetireSigningKeyRequest generates requests for RetireSigningKey
+func NewRetireSigningKeyRequest(server string, version int) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "version", runtime.ParamLocationPath, version)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscription-signing-keys/%s:retire", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateSigningKeyRequest generates requests for RotateSigningKey
+func NewRotateSigningKeyRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscription-signing-keys:rotate")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -9912,6 +11148,33 @@ type ClientWithResponsesInterface interface {
 	// ListOperationEventsWithResponse request
 	ListOperationEventsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListOperationEventsResponse, error)
 
+	// GetPortalListenerWithResponse request
+	GetPortalListenerWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPortalListenerResponse, error)
+
+	// UpdatePortalListenerWithBodyWithResponse request with any body
+	UpdatePortalListenerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePortalListenerResponse, error)
+
+	UpdatePortalListenerWithResponse(ctx context.Context, body UpdatePortalListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePortalListenerResponse, error)
+
+	// ListPortalDomainsWithResponse request
+	ListPortalDomainsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPortalDomainsResponse, error)
+
+	// CreatePortalDomainWithBodyWithResponse request with any body
+	CreatePortalDomainWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortalDomainResponse, error)
+
+	CreatePortalDomainWithResponse(ctx context.Context, body CreatePortalDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortalDomainResponse, error)
+
+	// DeletePortalDomainWithResponse request
+	DeletePortalDomainWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeletePortalDomainResponse, error)
+
+	// UpdatePortalDomainCertificateWithBodyWithResponse request with any body
+	UpdatePortalDomainCertificateWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePortalDomainCertificateResponse, error)
+
+	UpdatePortalDomainCertificateWithResponse(ctx context.Context, id ID, body UpdatePortalDomainCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePortalDomainCertificateResponse, error)
+
+	// RenewPortalDomainCertificateWithResponse request
+	RenewPortalDomainCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RenewPortalDomainCertificateResponse, error)
+
 	// ListQuotasWithResponse request
 	ListQuotasWithResponse(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*ListQuotasResponse, error)
 
@@ -10019,8 +11282,33 @@ type ClientWithResponsesInterface interface {
 	// ExportCredentialConfigWithResponse request
 	ExportCredentialConfigWithResponse(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*ExportCredentialConfigResponse, error)
 
+	// GetSubscriptionURLWithResponse request
+	GetSubscriptionURLWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetSubscriptionURLResponse, error)
+
+	// ReissueSubscriptionURLWithResponse request
+	ReissueSubscriptionURLWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ReissueSubscriptionURLResponse, error)
+
+	// ReportSubscriptionURLLeakWithResponse request
+	ReportSubscriptionURLLeakWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ReportSubscriptionURLLeakResponse, error)
+
 	// RevokeCredentialWithResponse request
 	RevokeCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RevokeCredentialResponse, error)
+
+	// GetDeviceGroupWithResponse request
+	GetDeviceGroupWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetDeviceGroupResponse, error)
+
+	// RenewDeviceGroupWithBodyWithResponse request with any body
+	RenewDeviceGroupWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewDeviceGroupResponse, error)
+
+	RenewDeviceGroupWithResponse(ctx context.Context, id ID, body RenewDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewDeviceGroupResponse, error)
+
+	// ReportDeviceGroupLeakWithResponse request
+	ReportDeviceGroupLeakWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ReportDeviceGroupLeakResponse, error)
+
+	// RotateDeviceGroupWithBodyWithResponse request with any body
+	RotateDeviceGroupWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateDeviceGroupResponse, error)
+
+	RotateDeviceGroupWithResponse(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateDeviceGroupResponse, error)
 
 	// GetSubscriberUsageWithResponse request
 	GetSubscriberUsageWithResponse(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*GetSubscriberUsageResponse, error)
@@ -10030,6 +11318,15 @@ type ClientWithResponsesInterface interface {
 
 	// SuspendSubscriberWithResponse request
 	SuspendSubscriberWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*SuspendSubscriberResponse, error)
+
+	// ListSigningKeysWithResponse request
+	ListSigningKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSigningKeysResponse, error)
+
+	// RetireSigningKeyWithResponse request
+	RetireSigningKeyWithResponse(ctx context.Context, version int, reqEditors ...RequestEditorFn) (*RetireSigningKeyResponse, error)
+
+	// RotateSigningKeyWithResponse request
+	RotateSigningKeyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RotateSigningKeyResponse, error)
 
 	// ListTagsWithResponse request
 	ListTagsWithResponse(ctx context.Context, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error)
@@ -11535,6 +12832,169 @@ func (r ListOperationEventsResponse) StatusCode() int {
 	return 0
 }
 
+type GetPortalListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalListener
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPortalListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPortalListenerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdatePortalListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalListener
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePortalListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePortalListenerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListPortalDomainsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []PortalDomain `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPortalDomainsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPortalDomainsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreatePortalDomainResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *PortalDomain
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePortalDomainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePortalDomainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeletePortalDomainResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePortalDomainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePortalDomainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdatePortalDomainCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalDomain
+	JSON202                       *PortalDomain
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePortalDomainCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePortalDomainCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RenewPortalDomainCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *PortalDomain
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewPortalDomainCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewPortalDomainCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListQuotasResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12232,6 +13692,75 @@ func (r ExportCredentialConfigResponse) StatusCode() int {
 	return 0
 }
 
+type GetSubscriptionURLResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *SubscriptionURL
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSubscriptionURLResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSubscriptionURLResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ReissueSubscriptionURLResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *SubscriptionURL
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ReissueSubscriptionURLResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReissueSubscriptionURLResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ReportSubscriptionURLLeakResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *SubscriptionURL
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportSubscriptionURLLeakResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportSubscriptionURLLeakResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type RevokeCredentialResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -12249,6 +13778,98 @@ func (r RevokeCredentialResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RevokeCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetDeviceGroupResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceGroup
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDeviceGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDeviceGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RenewDeviceGroupResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceGroup
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewDeviceGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewDeviceGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ReportDeviceGroupLeakResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceGroup
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportDeviceGroupLeakResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportDeviceGroupLeakResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RotateDeviceGroupResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceGroup
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateDeviceGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateDeviceGroupResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -12318,6 +13939,77 @@ func (r SuspendSubscriberResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r SuspendSubscriberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListSigningKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []SigningKey `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSigningKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSigningKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RetireSigningKeyResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *SigningKey
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RetireSigningKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RetireSigningKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RotateSigningKeyResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *SigningKey
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateSigningKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateSigningKeyResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -13232,6 +14924,93 @@ func (c *ClientWithResponses) ListOperationEventsWithResponse(ctx context.Contex
 	return ParseListOperationEventsResponse(rsp)
 }
 
+// GetPortalListenerWithResponse request returning *GetPortalListenerResponse
+func (c *ClientWithResponses) GetPortalListenerWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPortalListenerResponse, error) {
+	rsp, err := c.GetPortalListener(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPortalListenerResponse(rsp)
+}
+
+// UpdatePortalListenerWithBodyWithResponse request with arbitrary body returning *UpdatePortalListenerResponse
+func (c *ClientWithResponses) UpdatePortalListenerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePortalListenerResponse, error) {
+	rsp, err := c.UpdatePortalListenerWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePortalListenerResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdatePortalListenerWithResponse(ctx context.Context, body UpdatePortalListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePortalListenerResponse, error) {
+	rsp, err := c.UpdatePortalListener(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePortalListenerResponse(rsp)
+}
+
+// ListPortalDomainsWithResponse request returning *ListPortalDomainsResponse
+func (c *ClientWithResponses) ListPortalDomainsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPortalDomainsResponse, error) {
+	rsp, err := c.ListPortalDomains(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPortalDomainsResponse(rsp)
+}
+
+// CreatePortalDomainWithBodyWithResponse request with arbitrary body returning *CreatePortalDomainResponse
+func (c *ClientWithResponses) CreatePortalDomainWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortalDomainResponse, error) {
+	rsp, err := c.CreatePortalDomainWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePortalDomainResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreatePortalDomainWithResponse(ctx context.Context, body CreatePortalDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortalDomainResponse, error) {
+	rsp, err := c.CreatePortalDomain(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePortalDomainResponse(rsp)
+}
+
+// DeletePortalDomainWithResponse request returning *DeletePortalDomainResponse
+func (c *ClientWithResponses) DeletePortalDomainWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeletePortalDomainResponse, error) {
+	rsp, err := c.DeletePortalDomain(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePortalDomainResponse(rsp)
+}
+
+// UpdatePortalDomainCertificateWithBodyWithResponse request with arbitrary body returning *UpdatePortalDomainCertificateResponse
+func (c *ClientWithResponses) UpdatePortalDomainCertificateWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePortalDomainCertificateResponse, error) {
+	rsp, err := c.UpdatePortalDomainCertificateWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePortalDomainCertificateResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdatePortalDomainCertificateWithResponse(ctx context.Context, id ID, body UpdatePortalDomainCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePortalDomainCertificateResponse, error) {
+	rsp, err := c.UpdatePortalDomainCertificate(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePortalDomainCertificateResponse(rsp)
+}
+
+// RenewPortalDomainCertificateWithResponse request returning *RenewPortalDomainCertificateResponse
+func (c *ClientWithResponses) RenewPortalDomainCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RenewPortalDomainCertificateResponse, error) {
+	rsp, err := c.RenewPortalDomainCertificate(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewPortalDomainCertificateResponse(rsp)
+}
+
 // ListQuotasWithResponse request returning *ListQuotasResponse
 func (c *ClientWithResponses) ListQuotasWithResponse(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*ListQuotasResponse, error) {
 	rsp, err := c.ListQuotas(ctx, params, reqEditors...)
@@ -13573,6 +15352,33 @@ func (c *ClientWithResponses) ExportCredentialConfigWithResponse(ctx context.Con
 	return ParseExportCredentialConfigResponse(rsp)
 }
 
+// GetSubscriptionURLWithResponse request returning *GetSubscriptionURLResponse
+func (c *ClientWithResponses) GetSubscriptionURLWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetSubscriptionURLResponse, error) {
+	rsp, err := c.GetSubscriptionURL(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSubscriptionURLResponse(rsp)
+}
+
+// ReissueSubscriptionURLWithResponse request returning *ReissueSubscriptionURLResponse
+func (c *ClientWithResponses) ReissueSubscriptionURLWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ReissueSubscriptionURLResponse, error) {
+	rsp, err := c.ReissueSubscriptionURL(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReissueSubscriptionURLResponse(rsp)
+}
+
+// ReportSubscriptionURLLeakWithResponse request returning *ReportSubscriptionURLLeakResponse
+func (c *ClientWithResponses) ReportSubscriptionURLLeakWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ReportSubscriptionURLLeakResponse, error) {
+	rsp, err := c.ReportSubscriptionURLLeak(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportSubscriptionURLLeakResponse(rsp)
+}
+
 // RevokeCredentialWithResponse request returning *RevokeCredentialResponse
 func (c *ClientWithResponses) RevokeCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RevokeCredentialResponse, error) {
 	rsp, err := c.RevokeCredential(ctx, id, credentialId, reqEditors...)
@@ -13580,6 +15386,58 @@ func (c *ClientWithResponses) RevokeCredentialWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseRevokeCredentialResponse(rsp)
+}
+
+// GetDeviceGroupWithResponse request returning *GetDeviceGroupResponse
+func (c *ClientWithResponses) GetDeviceGroupWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetDeviceGroupResponse, error) {
+	rsp, err := c.GetDeviceGroup(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDeviceGroupResponse(rsp)
+}
+
+// RenewDeviceGroupWithBodyWithResponse request with arbitrary body returning *RenewDeviceGroupResponse
+func (c *ClientWithResponses) RenewDeviceGroupWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewDeviceGroupResponse, error) {
+	rsp, err := c.RenewDeviceGroupWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewDeviceGroupResponse(rsp)
+}
+
+func (c *ClientWithResponses) RenewDeviceGroupWithResponse(ctx context.Context, id ID, body RenewDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewDeviceGroupResponse, error) {
+	rsp, err := c.RenewDeviceGroup(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewDeviceGroupResponse(rsp)
+}
+
+// ReportDeviceGroupLeakWithResponse request returning *ReportDeviceGroupLeakResponse
+func (c *ClientWithResponses) ReportDeviceGroupLeakWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ReportDeviceGroupLeakResponse, error) {
+	rsp, err := c.ReportDeviceGroupLeak(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportDeviceGroupLeakResponse(rsp)
+}
+
+// RotateDeviceGroupWithBodyWithResponse request with arbitrary body returning *RotateDeviceGroupResponse
+func (c *ClientWithResponses) RotateDeviceGroupWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateDeviceGroupResponse, error) {
+	rsp, err := c.RotateDeviceGroupWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateDeviceGroupResponse(rsp)
+}
+
+func (c *ClientWithResponses) RotateDeviceGroupWithResponse(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateDeviceGroupResponse, error) {
+	rsp, err := c.RotateDeviceGroup(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateDeviceGroupResponse(rsp)
 }
 
 // GetSubscriberUsageWithResponse request returning *GetSubscriberUsageResponse
@@ -13607,6 +15465,33 @@ func (c *ClientWithResponses) SuspendSubscriberWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseSuspendSubscriberResponse(rsp)
+}
+
+// ListSigningKeysWithResponse request returning *ListSigningKeysResponse
+func (c *ClientWithResponses) ListSigningKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSigningKeysResponse, error) {
+	rsp, err := c.ListSigningKeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSigningKeysResponse(rsp)
+}
+
+// RetireSigningKeyWithResponse request returning *RetireSigningKeyResponse
+func (c *ClientWithResponses) RetireSigningKeyWithResponse(ctx context.Context, version int, reqEditors ...RequestEditorFn) (*RetireSigningKeyResponse, error) {
+	rsp, err := c.RetireSigningKey(ctx, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRetireSigningKeyResponse(rsp)
+}
+
+// RotateSigningKeyWithResponse request returning *RotateSigningKeyResponse
+func (c *ClientWithResponses) RotateSigningKeyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RotateSigningKeyResponse, error) {
+	rsp, err := c.RotateSigningKey(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateSigningKeyResponse(rsp)
 }
 
 // ListTagsWithResponse request returning *ListTagsResponse
@@ -15804,6 +17689,239 @@ func ParseListOperationEventsResponse(rsp *http.Response) (*ListOperationEventsR
 	return response, nil
 }
 
+// ParseGetPortalListenerResponse parses an HTTP response from a GetPortalListenerWithResponse call
+func ParseGetPortalListenerResponse(rsp *http.Response) (*GetPortalListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPortalListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalListener
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePortalListenerResponse parses an HTTP response from a UpdatePortalListenerWithResponse call
+func ParseUpdatePortalListenerResponse(rsp *http.Response) (*UpdatePortalListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePortalListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalListener
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPortalDomainsResponse parses an HTTP response from a ListPortalDomainsWithResponse call
+func ParseListPortalDomainsResponse(rsp *http.Response) (*ListPortalDomainsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPortalDomainsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []PortalDomain `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePortalDomainResponse parses an HTTP response from a CreatePortalDomainWithResponse call
+func ParseCreatePortalDomainResponse(rsp *http.Response) (*CreatePortalDomainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePortalDomainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PortalDomain
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePortalDomainResponse parses an HTTP response from a DeletePortalDomainWithResponse call
+func ParseDeletePortalDomainResponse(rsp *http.Response) (*DeletePortalDomainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePortalDomainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePortalDomainCertificateResponse parses an HTTP response from a UpdatePortalDomainCertificateWithResponse call
+func ParseUpdatePortalDomainCertificateResponse(rsp *http.Response) (*UpdatePortalDomainCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePortalDomainCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalDomain
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest PortalDomain
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewPortalDomainCertificateResponse parses an HTTP response from a RenewPortalDomainCertificateWithResponse call
+func ParseRenewPortalDomainCertificateResponse(rsp *http.Response) (*RenewPortalDomainCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewPortalDomainCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest PortalDomain
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListQuotasResponse parses an HTTP response from a ListQuotasWithResponse call
 func ParseListQuotasResponse(rsp *http.Response) (*ListQuotasResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16779,6 +18897,105 @@ func ParseExportCredentialConfigResponse(rsp *http.Response) (*ExportCredentialC
 	return response, nil
 }
 
+// ParseGetSubscriptionURLResponse parses an HTTP response from a GetSubscriptionURLWithResponse call
+func ParseGetSubscriptionURLResponse(rsp *http.Response) (*GetSubscriptionURLResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSubscriptionURLResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SubscriptionURL
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReissueSubscriptionURLResponse parses an HTTP response from a ReissueSubscriptionURLWithResponse call
+func ParseReissueSubscriptionURLResponse(rsp *http.Response) (*ReissueSubscriptionURLResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReissueSubscriptionURLResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SubscriptionURL
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportSubscriptionURLLeakResponse parses an HTTP response from a ReportSubscriptionURLLeakWithResponse call
+func ParseReportSubscriptionURLLeakResponse(rsp *http.Response) (*ReportSubscriptionURLLeakResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportSubscriptionURLLeakResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SubscriptionURL
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseRevokeCredentialResponse parses an HTTP response from a RevokeCredentialWithResponse call
 func ParseRevokeCredentialResponse(rsp *http.Response) (*RevokeCredentialResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16795,6 +19012,138 @@ func ParseRevokeCredentialResponse(rsp *http.Response) (*RevokeCredentialRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Credential
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDeviceGroupResponse parses an HTTP response from a GetDeviceGroupWithResponse call
+func ParseGetDeviceGroupResponse(rsp *http.Response) (*GetDeviceGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDeviceGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceGroup
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewDeviceGroupResponse parses an HTTP response from a RenewDeviceGroupWithResponse call
+func ParseRenewDeviceGroupResponse(rsp *http.Response) (*RenewDeviceGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewDeviceGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceGroup
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportDeviceGroupLeakResponse parses an HTTP response from a ReportDeviceGroupLeakWithResponse call
+func ParseReportDeviceGroupLeakResponse(rsp *http.Response) (*ReportDeviceGroupLeakResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportDeviceGroupLeakResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceGroup
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateDeviceGroupResponse parses an HTTP response from a RotateDeviceGroupWithResponse call
+func ParseRotateDeviceGroupResponse(rsp *http.Response) (*RotateDeviceGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateDeviceGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceGroup
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -16898,6 +19247,107 @@ func ParseSuspendSubscriberResponse(rsp *http.Response) (*SuspendSubscriberRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSigningKeysResponse parses an HTTP response from a ListSigningKeysWithResponse call
+func ParseListSigningKeysResponse(rsp *http.Response) (*ListSigningKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSigningKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []SigningKey `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRetireSigningKeyResponse parses an HTTP response from a RetireSigningKeyWithResponse call
+func ParseRetireSigningKeyResponse(rsp *http.Response) (*RetireSigningKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RetireSigningKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigningKey
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateSigningKeyResponse parses an HTTP response from a RotateSigningKeyWithResponse call
+func ParseRotateSigningKeyResponse(rsp *http.Response) (*RotateSigningKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateSigningKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SigningKey
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
