@@ -108,6 +108,13 @@ const (
 	ClientConfigFormatUri     ClientConfigFormat = "uri"
 )
 
+// Defines values for CredentialLeakSuspected.
+const (
+	CredentialLeakSuspectedKeyShared  CredentialLeakSuspected = "key_shared"
+	CredentialLeakSuspectedPullRate   CredentialLeakSuspected = "pull_rate"
+	CredentialLeakSuspectedUrlSources CredentialLeakSuspected = "url_sources"
+)
+
 // Defines values for CredentialStatus.
 const (
 	CredentialStatusActive    CredentialStatus = "active"
@@ -229,6 +236,14 @@ const (
 const (
 	LatencyPairToKindHost LatencyPairToKind = "host"
 	LatencyPairToKindNode LatencyPairToKind = "node"
+)
+
+// Defines values for LeakRuleRule.
+const (
+	LeakRuleRuleDeviceChurn LeakRuleRule = "device_churn"
+	LeakRuleRuleKeyShared   LeakRuleRule = "key_shared"
+	LeakRuleRulePullRate    LeakRuleRule = "pull_rate"
+	LeakRuleRuleUrlSources  LeakRuleRule = "url_sources"
 )
 
 // Defines values for LicenseState.
@@ -579,6 +594,14 @@ const (
 	ExportCredentialConfigParamsFormatMihomo  ExportCredentialConfigParamsFormat = "mihomo"
 	ExportCredentialConfigParamsFormatSingbox ExportCredentialConfigParamsFormat = "singbox"
 	ExportCredentialConfigParamsFormatUri     ExportCredentialConfigParamsFormat = "uri"
+)
+
+// Defines values for UpdateLeakRuleParamsRule.
+const (
+	DeviceChurn UpdateLeakRuleParamsRule = "device_churn"
+	KeyShared   UpdateLeakRuleParamsRule = "key_shared"
+	PullRate    UpdateLeakRuleParamsRule = "pull_rate"
+	UrlSources  UpdateLeakRuleParamsRule = "url_sources"
 )
 
 // Defines values for GetUsageParamsWindow.
@@ -992,13 +1015,19 @@ type Credential struct {
 
 	// LastFetchedAt When the device last got its configuration through its subscription URL
 	LastFetchedAt *time.Time `json:"last_fetched_at,omitempty"`
-	Name          string     `json:"name"`
-	RevokedAt     *time.Time `json:"revoked_at,omitempty"`
+
+	// LeakSuspected The leak detection rules with an open alert about this device
+	LeakSuspected *[]CredentialLeakSuspected `json:"leak_suspected,omitempty"`
+	Name          string                     `json:"name"`
+	RevokedAt     *time.Time                 `json:"revoked_at,omitempty"`
 
 	// SelfService The subscriber added it in the portal
 	SelfService *bool            `json:"self_service,omitempty"`
 	Status      CredentialStatus `json:"status"`
 }
+
+// CredentialLeakSuspected defines model for Credential.LeakSuspected.
+type CredentialLeakSuspected string
 
 // CredentialStatus defines model for Credential.Status.
 type CredentialStatus string
@@ -1773,6 +1802,52 @@ type LatencySample struct {
 	// RttP50Ms Median of this measurement's handshakes
 	RttP50Ms *float32 `json:"rtt_p50_ms"`
 	RttP95Ms *float32 `json:"rtt_p95_ms"`
+}
+
+// LeakRule defines model for LeakRule.
+type LeakRule struct {
+	// AutoAction Run the URL leak action on a flagged device that is not deleted
+	AutoAction bool `json:"auto_action"`
+
+	// AutoActionSupported false for device_churn
+	AutoActionSupported      bool `json:"auto_action_supported"`
+	DefaultNetworksThreshold *int `json:"default_networks_threshold,omitempty"`
+	DefaultThreshold         int  `json:"default_threshold"`
+	Enabled                  bool `json:"enabled"`
+
+	// NetworksThreshold url_sources only: also alert above this many networks (IPv4 /24 or IPv6 /48)
+	NetworksThreshold *int         `json:"networks_threshold,omitempty"`
+	Rule              LeakRuleRule `json:"rule"`
+
+	// Threshold url_sources: alert above this many sources (IPv4 address or IPv6 /64) in the window. key_shared: alert at this many closings over max_ips_per_device. pull_rate: alert at this many pulls refused by the pull limit. device_churn: alert at this many devices deleted within a day of being added, or when the 7-day add limit is reached.
+	Threshold int `json:"threshold"`
+
+	// UpdatedAt Absent until the rule is first changed
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// WindowHours 24, or 168 for device_churn
+	WindowHours int `json:"window_hours"`
+}
+
+// LeakRuleRule defines model for LeakRule.Rule.
+type LeakRuleRule string
+
+// LeakRuleUpdate defines model for LeakRuleUpdate.
+type LeakRuleUpdate struct {
+	AutoAction        *bool `json:"auto_action,omitempty"`
+	Enabled           *bool `json:"enabled,omitempty"`
+	NetworksThreshold *int  `json:"networks_threshold,omitempty"`
+
+	// Reset Go back to the defaults; other fields are ignored
+	Reset     *bool `json:"reset,omitempty"`
+	Threshold *int  `json:"threshold,omitempty"`
+}
+
+// LeakRules defines model for LeakRules.
+type LeakRules struct {
+	// AutoActionsAvailable The edition has leak_auto_actions, so auto_action runs
+	AutoActionsAvailable bool       `json:"auto_actions_available"`
+	Items                []LeakRule `json:"items"`
 }
 
 // License defines model for License.
@@ -3490,6 +3565,9 @@ type ListTagsParams struct {
 	ResourceType string `form:"resource_type" json:"resource_type"`
 }
 
+// UpdateLeakRuleParamsRule defines parameters for UpdateLeakRule.
+type UpdateLeakRuleParamsRule string
+
 // GetUsageParams defines parameters for GetUsage.
 type GetUsageParams struct {
 	// Window 24h and 7d: by UTC hour. 30d: the last 30 billing days, today included. period: the current billing period, by day.
@@ -3650,6 +3728,9 @@ type ApplyTagsJSONRequestBody = TagApply
 
 // UpdateTenantJSONRequestBody defines body for UpdateTenant for application/json ContentType.
 type UpdateTenantJSONRequestBody = TenantUpdate
+
+// UpdateLeakRuleJSONRequestBody defines body for UpdateLeakRule for application/json ContentType.
+type UpdateLeakRuleJSONRequestBody = LeakRuleUpdate
 
 // CreateTenantJSONRequestBody defines body for CreateTenant for application/json ContentType.
 type CreateTenantJSONRequestBody = TenantCreate
@@ -4236,6 +4317,14 @@ type ClientInterface interface {
 	UpdateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListLeakRules request
+	ListLeakRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLeakRuleWithBody request with any body
+	UpdateLeakRuleWithBody(ctx context.Context, rule UpdateLeakRuleParamsRule, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateLeakRule(ctx context.Context, rule UpdateLeakRuleParamsRule, body UpdateLeakRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTenants request
 	ListTenants(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6462,6 +6551,42 @@ func (c *Client) UpdateTenantWithBody(ctx context.Context, contentType string, b
 
 func (c *Client) UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateTenantRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListLeakRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLeakRulesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateLeakRuleWithBody(ctx context.Context, rule UpdateLeakRuleParamsRule, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLeakRuleRequestWithBody(c.Server, rule, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateLeakRule(ctx context.Context, rule UpdateLeakRuleParamsRule, body UpdateLeakRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLeakRuleRequest(c.Server, rule, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12830,6 +12955,80 @@ func NewUpdateTenantRequestWithBody(server string, contentType string, body io.R
 	return req, nil
 }
 
+// NewListLeakRulesRequest generates requests for ListLeakRules
+func NewListLeakRulesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenant/leak-rules")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateLeakRuleRequest calls the generic UpdateLeakRule builder with application/json body
+func NewUpdateLeakRuleRequest(server string, rule UpdateLeakRuleParamsRule, body UpdateLeakRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateLeakRuleRequestWithBody(server, rule, "application/json", bodyReader)
+}
+
+// NewUpdateLeakRuleRequestWithBody generates requests for UpdateLeakRule with any type of body
+func NewUpdateLeakRuleRequestWithBody(server string, rule UpdateLeakRuleParamsRule, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "rule", runtime.ParamLocationPath, rule)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenant/leak-rules/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListTenantsRequest generates requests for ListTenants
 func NewListTenantsRequest(server string) (*http.Request, error) {
 	var err error
@@ -13611,6 +13810,14 @@ type ClientWithResponsesInterface interface {
 	UpdateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
 
 	UpdateTenantWithResponse(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
+
+	// ListLeakRulesWithResponse request
+	ListLeakRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLeakRulesResponse, error)
+
+	// UpdateLeakRuleWithBodyWithResponse request with any body
+	UpdateLeakRuleWithBodyWithResponse(ctx context.Context, rule UpdateLeakRuleParamsRule, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLeakRuleResponse, error)
+
+	UpdateLeakRuleWithResponse(ctx context.Context, rule UpdateLeakRuleParamsRule, body UpdateLeakRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLeakRuleResponse, error)
 
 	// ListTenantsWithResponse request
 	ListTenantsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListTenantsResponse, error)
@@ -16932,6 +17139,52 @@ func (r UpdateTenantResponse) StatusCode() int {
 	return 0
 }
 
+type ListLeakRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LeakRules
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLeakRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLeakRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateLeakRuleResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LeakRule
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateLeakRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateLeakRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListTenantsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -18646,6 +18899,32 @@ func (c *ClientWithResponses) UpdateTenantWithResponse(ctx context.Context, body
 		return nil, err
 	}
 	return ParseUpdateTenantResponse(rsp)
+}
+
+// ListLeakRulesWithResponse request returning *ListLeakRulesResponse
+func (c *ClientWithResponses) ListLeakRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLeakRulesResponse, error) {
+	rsp, err := c.ListLeakRules(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLeakRulesResponse(rsp)
+}
+
+// UpdateLeakRuleWithBodyWithResponse request with arbitrary body returning *UpdateLeakRuleResponse
+func (c *ClientWithResponses) UpdateLeakRuleWithBodyWithResponse(ctx context.Context, rule UpdateLeakRuleParamsRule, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLeakRuleResponse, error) {
+	rsp, err := c.UpdateLeakRuleWithBody(ctx, rule, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLeakRuleResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateLeakRuleWithResponse(ctx context.Context, rule UpdateLeakRuleParamsRule, body UpdateLeakRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLeakRuleResponse, error) {
+	rsp, err := c.UpdateLeakRule(ctx, rule, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLeakRuleResponse(rsp)
 }
 
 // ListTenantsWithResponse request returning *ListTenantsResponse
@@ -23362,6 +23641,72 @@ func ParseUpdateTenantResponse(rsp *http.Response) (*UpdateTenantResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Tenant
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLeakRulesResponse parses an HTTP response from a ListLeakRulesWithResponse call
+func ParseListLeakRulesResponse(rsp *http.Response) (*ListLeakRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLeakRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LeakRules
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateLeakRuleResponse parses an HTTP response from a UpdateLeakRuleWithResponse call
+func ParseUpdateLeakRuleResponse(rsp *http.Response) (*UpdateLeakRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateLeakRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LeakRule
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

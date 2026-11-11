@@ -219,6 +219,32 @@ address and a mail server is set, `invite` also emails it (`--no-email` to
 skip). Disabling or deleting an account ends its sessions; its devices keep
 working.
 
+### Leak and sharing detection
+
+Catboat looks for subscription URLs and device keys that seem shared. Every
+five minutes it checks four rules: a device's current URL pulled from more
+than 4 places or 3 networks in 24 hours (`url_sources`), a device key that
+went over its address limit 3 times in 24 hours (`key_shared`), a URL refused
+3 times for pulling too often (`pull_rate`), and a subscriber who adds and
+deletes devices in the portal again and again over 7 days (`device_churn`).
+A rule that fires opens an alert, writes the audit log and tells the
+subscriber in the portal; `devices list` shows the device in its FLAGGED
+column. The alert closes by itself once the device no longer meets the rule,
+for example after `devices report-leak`.
+
+```sh
+catboatctl leak-rules list
+catboatctl leak-rules set url_sources --threshold 6 --networks 4
+catboatctl leak-rules set pull_rate --disable
+catboatctl leak-rules set url_sources --auto-action     # Pro and Business: a new URL and key by itself
+catboatctl leak-rules reset url_sources
+```
+
+Nothing is blocked unless a rule's automatic action is on. Then a newly
+flagged device gets a new URL and key, as with `devices report-leak`, and the
+subscriber is emailed when their login is an email address and a mail server
+is set. Only the tenant owner changes the rules.
+
 ### Display names
 
 A Host, Node or route keeps its name, which commands, route files and logs

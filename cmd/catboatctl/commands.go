@@ -1665,16 +1665,24 @@ func cmdDeviceList(ctx context.Context, args []string) error {
 		return orJSON(ds, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXPIRES\tLAST PULL\tSOURCES (24H)")
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXPIRES\tLAST PULL\tSOURCES (24H)\tFLAGGED")
 	for _, d := range ds.Items {
-		exp, pulled := "-", "-"
+		exp, pulled, flagged := "-", "-", "-"
 		if d.ExpiresAt != nil {
 			exp = d.ExpiresAt.Format(time.RFC3339)
 		}
 		if d.LastFetchedAt != nil {
 			pulled = d.LastFetchedAt.Local().Format(time.RFC3339)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\n", d.Name, d.Id, d.Status, exp, pulled, deref(d.FetchSources24h))
+		// The leak rules with an open alert about the device.
+		if rs := deref(d.LeakSuspected); len(rs) > 0 {
+			names := make([]string, len(rs))
+			for i, r := range rs {
+				names[i] = string(r)
+			}
+			flagged = strings.Join(names, ",")
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\n", d.Name, d.Id, d.Status, exp, pulled, deref(d.FetchSources24h), flagged)
 	}
 	tw.Flush()
 	return nil
