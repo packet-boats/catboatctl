@@ -283,6 +283,47 @@ update, within 12 hours, and their subscription URLs stay the same.
 Subscribers change their own devices' rules in the portal unless the tenant
 or `set-rule-override` says otherwise.
 
+### Rule sets
+
+A rule can also name rule sets: lists of domains or IP ranges that someone
+else keeps, such as a country's sites. Register each with a sing-box source
+(`.srs`) and a mihomo source (`.mrs`, `.yaml` or `.txt`): a device may use
+either client, so a rule that names a rule set needs both. By default the
+control plane mirrors the files: it fetches them on a schedule, checks them,
+keeps the last 5 and serves the one it adopted from the portal's domain. The
+update policy says what a new file does: `auto` adopts it unless its entries
+changed by more than 30%, `approve` waits for every one, and `pinned` keeps
+the current file until you fetch and approve another. `--upstream` has
+clients download the files from the sources through Catboat instead, which
+stores nothing but takes every change upstream at once. Rule sets decide
+which traffic skips Catboat, so prefer sources that point to a tag or a
+commit, and check each one's license before you mirror it; Catboat has none
+of its own.
+
+```sh
+catboatctl rule-sets add geosite-de --behavior domain --region DE \
+  --singbox https://example.org/rules/v1.2/geosite-de.srs \
+  --mihomo https://example.org/rules/v1.2/geosite-de.mrs --license "CC BY-SA 4.0"
+catboatctl rule-sets list
+catboatctl rule-sets show geosite-de           # every file it keeps, by SHA-256
+catboatctl rule-sets refresh geosite-de
+catboatctl rule-sets approve geosite-de 3fa1c2d4   # a waiting file, or an earlier one
+catboatctl rule-sets reject geosite-de 3fa1c2d4
+catboatctl rule-sets update geosite-de --policy approve --refresh-hours 12
+catboatctl rule-sets delete geosite-de
+
+# The region's rule sets directly, everything else through Catboat
+catboatctl client-rules template local-direct --region DE [--default] [--print]
+
+# Let devices add rule sets of their own by URL (off by default)
+catboatctl client-rules settings --subscriber-rule-set-urls=true
+```
+
+In a preset's or a device's YAML, a rule names rule sets with
+`match: {rule_set: [geosite-de]}`; a device's own rule sets by URL go under
+`rule_sets`. The editor's test reads the mirrored files; it can't say what an
+upstream rule set or a device's own matches.
+
 ### Display names
 
 A Host, Node or route keeps its name, which commands, route files and logs

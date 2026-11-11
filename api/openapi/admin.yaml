@@ -1625,6 +1625,132 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ClientRulesConvert' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-sets:
+    get:
+      operationId: listClientRuleSets
+      summary: The rule sets client rules may name, with their current and waiting files
+      responses:
+        '200':
+          description: Rule sets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSetList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createClientRuleSet
+      summary: Add a rule set; a mirrored one is fetched at once. Audited as client_rule_set.create.
+      description: >-
+        name and behavior are required and can't change later; a sing-box
+        source, a mihomo source with its format, or both. mirror (the
+        default) fetches the files, checks them and serves them from the
+        public listener; upstream gives clients the sources to download
+        through Catboat. Mirroring redistributes the files: check their
+        license first. The answer carries the first fetch's result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRuleSetWrite' }
+      responses:
+        '201':
+          description: Rule set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSetRefresh' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-sets/{id}:
+    get:
+      operationId: getClientRuleSet
+      summary: A rule set with every file it keeps and what names it
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Rule set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSet' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateClientRuleSet
+      summary: Change a rule set; a changed source is fetched at once. Audited as client_rule_set.update.
+      description: >-
+        If-Match carries the version read (412 etag_mismatch). An empty
+        source URL takes that client's file away, which a rule that names
+        the rule set doesn't allow (409 resource_in_use). name and behavior
+        don't change.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRuleSetWrite' }
+      responses:
+        '200':
+          description: Rule set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSetRefresh' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteClientRuleSet
+      summary: Delete a rule set and its files. Audited as client_rule_set.delete.
+      description: 409 resource_in_use while a preset or a device's rules name it.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-sets/{id}:refresh:
+    post:
+      operationId: refreshClientRuleSet
+      summary: Fetch a mirrored rule set's sources now and apply its update policy
+      description: >-
+        A new file of a pinned rule set waits for approval. Adopting a file
+        is audited as client_rule_set.version.adopt, a file left to approve
+        as client_rule_set.version.pending.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: What each format's fetch did
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSetRefresh' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-sets/{id}/versions/{sha256}:approve:
+    post:
+      operationId: approveClientRuleSetVersion
+      summary: Make a kept file the current one, a waiting one or an earlier one. Audited as client_rule_set.version.adopt.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/SHA256'
+      responses:
+        '200':
+          description: Rule set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSet' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-sets/{id}/versions/{sha256}:reject:
+    post:
+      operationId: rejectClientRuleSetVersion
+      summary: Turn down a file waiting for approval; it isn't offered again. Audited as client_rule_set.version.reject.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/SHA256'
+      responses:
+        '200':
+          description: Rule set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleSet' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/credentials/{credential_id}/rules:
     get:
       operationId: getDeviceRules
@@ -2985,6 +3111,12 @@ components:
         type: array
         maxItems: 20
         items: { type: string, maxLength: 48 }
+    SHA256:
+      name: sha256
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+      description: A file's SHA-256 in hex
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -3996,7 +4128,7 @@ components:
           additionalProperties: true
     Tenant:
       type: object
-      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance, client_lan_bypass, client_rule_override, client_urltest_url]
+      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance, client_lan_bypass, client_rule_override, client_urltest_url, allow_subscriber_rule_set_urls]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -4014,6 +4146,7 @@ components:
         client_lan_bypass: { type: boolean, description: 'The built-in client rule preset sends LAN and local addresses directly' }
         client_rule_override: { type: boolean, description: "Subscribers change their devices' client rules in the portal, unless a subscriber is set otherwise" }
         client_urltest_url: { type: string, description: What auto route groups measure latency against }
+        allow_subscriber_rule_set_urls: { type: boolean, description: "Devices may have rule sets of their own by URL, which their clients download through Catboat" }
     TenantUpdate:
       type: object
       properties:
@@ -4029,6 +4162,7 @@ components:
         client_lan_bypass: { type: boolean }
         client_rule_override: { type: boolean }
         client_urltest_url: { type: string, maxLength: 512, description: An https URL }
+        allow_subscriber_rule_set_urls: { type: boolean }
     Period:
       type: object
       required: [period, start, end]
@@ -4504,6 +4638,7 @@ components:
         domain_suffix: { type: array, items: { type: string }, description: The domain and every name under it }
         domain_keyword: { type: array, items: { type: string } }
         ip_cidr: { type: array, items: { type: string }, description: 'IPv4 or IPv6 prefixes, or single addresses' }
+        rule_set: { type: array, items: { type: string }, description: "Rule sets by name: the tenant's, or the device's own" }
     ClientRule:
       type: object
       required: [match, action]
@@ -4560,10 +4695,11 @@ components:
         state: { type: string, description: The route's lifecycle state }
     ClientRulePresetList:
       type: object
-      required: [items, routes]
+      required: [items, routes, rule_sets]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/ClientRulePreset' } }
         routes: { type: array, items: { $ref: '#/components/schemas/ClientRuleRoute' }, description: The routes a preset may name }
+        rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetRef' }, description: The rule sets a rule may name }
     ClientRulePlanGroup:
       type: object
       required: [name, type, members]
@@ -4584,7 +4720,7 @@ components:
     ClientRulePlan:
       type: object
       description: What the device's configuration does, with its routes
-      required: [lan_bypass, reject_quic, final, groups, top, rules]
+      required: [lan_bypass, reject_quic, final, groups, top, rules, rule_sets]
       properties:
         lan_bypass: { type: boolean }
         reject_quic: { type: boolean }
@@ -4592,6 +4728,18 @@ components:
         groups: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanGroup' } }
         top: { type: array, items: { type: string } }
         rules: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanRule' } }
+        rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanRuleSet' }, description: The rule sets the rules name, and where each client downloads them }
+    ClientRulePlanRuleSet:
+      type: object
+      required: [name, behavior, source]
+      properties:
+        name: { type: string }
+        behavior: { type: string }
+        source: { type: string, enum: [tenant, device, missing] }
+        upstream: { type: boolean, description: Clients download the files from their sources through Catboat }
+        singbox_url: { type: string, description: "Absent: sing-box clients leave the rules that name it out" }
+        mihomo_url: { type: string, description: "Absent: mihomo clients leave the rules that name it out" }
+        mihomo_format: { type: string }
     ClientRulePresetRef:
       type: object
       required: [id, name, description, builtin]
@@ -4602,7 +4750,7 @@ components:
         builtin: { type: boolean }
     DeviceRules:
       type: object
-      required: [version, preset, preset_spec, override_allowed, groups, rules, routes, presets, plan]
+      required: [version, preset, preset_spec, override_allowed, groups, rules, routes, presets, plan, rule_sets, rule_set_urls_allowed, available_rule_sets]
       properties:
         version: { type: integer, description: For If-Match }
         preset_id: { type: string, format: uuid, description: "The preset the device chose; absent: the tenant's default" }
@@ -4616,6 +4764,9 @@ components:
         routes: { type: array, items: { $ref: '#/components/schemas/ClientRuleRoute' }, description: The routes the device may use }
         presets: { type: array, items: { $ref: '#/components/schemas/ClientRulePresetRef' }, description: The presets the device may choose }
         plan: { $ref: '#/components/schemas/ClientRulePlan' }
+        rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetSource' }, description: "The device's own rule sets, by URL" }
+        rule_set_urls_allowed: { type: boolean, description: The tenant lets devices have rule sets of their own }
+        available_rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetRef' }, description: "The tenant's rule sets a rule may name" }
     DeviceRulesWrite:
       type: object
       required: [groups, rules]
@@ -4625,6 +4776,104 @@ components:
         groups: { type: array, items: { $ref: '#/components/schemas/ClientRuleGroup' } }
         top: { type: array, items: { type: string }, description: "Absent: the preset's" }
         rules: { type: array, items: { $ref: '#/components/schemas/ClientRule' } }
+        rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetSource' }, description: "Rule sets of its own, by URL, where the tenant allows them" }
+    ClientRuleSetSource:
+      type: object
+      required: [name, behavior]
+      properties:
+        name: { type: string, maxLength: 64 }
+        behavior: { type: string, enum: [domain, ipcidr] }
+        singbox_url: { type: string, description: A sing-box binary rule set (.srs) }
+        mihomo_url: { type: string, description: A mihomo rule provider }
+        mihomo_format: { type: string, enum: [mrs, yaml, text] }
+    ClientRuleSetRef:
+      type: object
+      description: A rule set as the editor lists it
+      required: [name, behavior, delivery, entries, testable]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        behavior: { type: string, enum: [domain, ipcidr] }
+        delivery: { type: string, enum: [mirror, upstream] }
+        region: { type: string }
+        source: { type: string, description: "The source's host" }
+        entries: { type: integer, description: "How many domains or ranges its current file lists; 0 when not known" }
+        updated_at: { type: string, format: date-time, description: When its current file was adopted }
+        testable: { type: boolean, description: The editor's test can say what it matches }
+    ClientRuleSetVersion:
+      type: object
+      required: [format, sha256, file_format, size_bytes, entries, source_url, fetched_at, status, status_at]
+      properties:
+        format: { type: string, enum: [singbox, mihomo] }
+        sha256: { type: string }
+        file_format: { type: string, enum: [srs, mrs, yaml, text] }
+        size_bytes: { type: integer }
+        entries: { type: integer }
+        source_url: { type: string }
+        fetched_at: { type: string, format: date-time }
+        status: { type: string, enum: [current, pending_approval, previous, rejected] }
+        status_at: { type: string, format: date-time }
+        url: { type: string, description: "Where clients download it, for current and previous files while the public listener has a domain" }
+    ClientRuleSet:
+      type: object
+      required: [id, name, description, behavior, delivery, update_policy, refresh_hours, license, version, follows_upstream, versions, presets, devices]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        region: { type: string, description: 'ISO 3166 code, for the local-region template' }
+        behavior: { type: string, enum: [domain, ipcidr] }
+        delivery: { type: string, enum: [mirror, upstream] }
+        singbox_source_url: { type: string }
+        mihomo_source_url: { type: string }
+        mihomo_format: { type: string, enum: [mrs, yaml, text] }
+        update_policy: { type: string, enum: [pinned, auto, approve] }
+        refresh_hours: { type: integer }
+        license: { type: string }
+        version: { type: integer, description: For If-Match }
+        follows_upstream: { type: boolean, description: "A source names a branch rather than a tag or commit, so what it serves can change" }
+        last_fetch_at: { type: string, format: date-time }
+        next_fetch_at: { type: string, format: date-time }
+        fetch_error: { type: string }
+        versions: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetVersion' }, description: "The files kept, newest first; a list has the current and waiting ones only" }
+        presets: { type: array, items: { $ref: '#/components/schemas/ClientRulePresetRef' }, description: Presets whose rules name it }
+        devices: { type: integer, description: "Devices whose own rules name it" }
+        updated_at: { type: string, format: date-time }
+    ClientRuleSetWrite:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64, description: 'Letters, digits, - _ and .; set when adding' }
+        description: { type: string, maxLength: 500 }
+        region: { type: string, description: 'ISO 3166 code; empty takes it away' }
+        behavior: { type: string, enum: [domain, ipcidr], description: Set when adding }
+        delivery: { type: string, enum: [mirror, upstream] }
+        singbox_source_url: { type: string, description: 'An https URL of a .srs file; empty takes the sing-box file away' }
+        mihomo_source_url: { type: string, description: 'An https URL; empty takes the mihomo file away' }
+        mihomo_format: { type: string, enum: [mrs, yaml, text] }
+        update_policy: { type: string, enum: [pinned, auto, approve] }
+        refresh_hours: { type: integer, minimum: 1, maximum: 720 }
+        license: { type: string, maxLength: 200 }
+    ClientRuleSetList:
+      type: object
+      required: [items, base_url]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ClientRuleSet' } }
+        base_url: { type: string, description: "Where mirrored files are served; empty while the public listener has no domain, and clients can't download them" }
+    ClientRuleSetFetch:
+      type: object
+      required: [format, result]
+      properties:
+        format: { type: string, enum: [singbox, mihomo] }
+        result: { type: string, enum: [unchanged, adopted, pending, failed] }
+        sha256: { type: string }
+        entries: { type: integer }
+        error: { type: string }
+    ClientRuleSetRefresh:
+      type: object
+      required: [rule_set, fetches]
+      properties:
+        rule_set: { $ref: '#/components/schemas/ClientRuleSet' }
+        fetches: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetFetch' }, description: Empty for upstream rule sets }
     ClientRulePresetTest:
       type: object
       required: [spec, inputs]
@@ -4644,6 +4893,7 @@ components:
         source: { type: string, enum: [lan, device, preset, ipv6, final] }
         index: { type: integer }
         matched: { type: boolean }
+        untested: { type: boolean, description: "A rule set the control plane has no copy of to read, taken as not matching" }
     ClientRuleTestResult:
       type: object
       required: [input, kind, steps]

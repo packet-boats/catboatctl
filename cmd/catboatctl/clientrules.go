@@ -25,7 +25,8 @@ func init() {
 	register("client-rules test", "PRESET|-f FILE DESTINATION...: where domains and IP addresses go under a preset, saved or in a file", cmdClientRuleTest)
 	register("client-rules set-default", "PRESET: what devices use unless they chose another; builtin is All through Catboat", cmdClientRuleDefault)
 	register("client-rules delete", "PRESET [--yes]: delete a preset that isn't the default and no device chose", cmdClientRuleDelete)
-	register("client-rules settings", "[--lan-bypass=BOOL] [--subscriber-override=BOOL] [--urltest-url URL]: show or change the tenant's settings (tenant_owner)", cmdClientRuleSettings)
+	register("client-rules settings", "[--lan-bypass=BOOL] [--subscriber-override=BOOL] [--subscriber-rule-set-urls=BOOL] [--urltest-url URL]: show or change the tenant's settings (tenant_owner)", cmdClientRuleSettings)
+	register("client-rules template", "local-direct --region XX [--name NAME] [--default] [--print]: a preset that sends the region's rule sets directly and everything else through Catboat", cmdClientRuleLocalDirect)
 	register("devices rules", "--subscriber S --device D: the device's preset and its own rules and groups, as YAML", cmdDeviceRules)
 	register("devices set-rules", "--subscriber S --device D [-f FILE] [--preset P|default]: give the device its own rules and groups from a YAML file, or another preset", cmdDeviceSetRules)
 	register("devices reset-rules", "--subscriber S --device D: the device goes back to the default preset, with no rules of its own", cmdDeviceResetRules)
@@ -100,13 +101,20 @@ func cmdClientRules(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("\nLAN and local addresses directly in the built-in preset: %s\nsubscribers change their devices' rules in the portal: %s\nlatency test address: %s\n",
-		onOff(t.ClientLanBypass), onOff(t.ClientRuleOverride), t.ClientUrltestUrl)
+	fmt.Println()
+	printRuleSettings(t)
 	return nil
 }
 
-// routeComments lists the routes a YAML file may name, as comments.
-func routeComments(routes []client.ClientRuleRoute) string {
+func printRuleSettings(t client.Tenant) {
+	fmt.Printf("LAN and local addresses directly in the built-in preset: %s\nsubscribers change their devices' rules in the portal: %s\n"+
+		"devices may have rule sets of their own by URL: %s\nlatency test address: %s\n",
+		onOff(t.ClientLanBypass), onOff(t.ClientRuleOverride), onOff(t.AllowSubscriberRuleSetUrls), t.ClientUrltestUrl)
+}
+
+// routeComments lists the routes and rule sets a YAML file may name, as
+// comments.
+func routeComments(routes []client.ClientRuleRoute, sets []client.ClientRuleSetRef) string {
 	var b strings.Builder
 	b.WriteString("# Routes it may name:\n")
 	if len(routes) == 0 {
@@ -114,6 +122,12 @@ func routeComments(routes []client.ClientRuleRoute) string {
 	}
 	for _, r := range routes {
 		fmt.Fprintf(&b, "#   route/%s  %s\n", r.Id, r.Name)
+	}
+	if len(sets) > 0 {
+		b.WriteString("# Rule sets it may name (match: rule_set):\n")
+		for _, s := range sets {
+			fmt.Fprintf(&b, "#   %s  %s, %d entries\n", s.Name, s.Behavior, s.Entries)
+		}
 	}
 	return b.String()
 }
@@ -143,7 +157,7 @@ func cmdClientRuleShow(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("# %s, version %d; %d devices use it.\n%s", presetLabel(p), p.Version, p.Devices, routeComments(list.Routes))
+	fmt.Printf("# %s, version %d; %d devices use it.\n%s", presetLabel(p), p.Version, p.Devices, routeComments(list.Routes, list.RuleSets))
 	fmt.Print(deref(y.Yaml))
 	return nil
 }
@@ -249,6 +263,15 @@ func printTests(r client.ClientRuleTestResults, device bool) {
 				}
 			}
 			matched += fmt.Sprintf(" (%d checked)", n)
+			untested := 0
+			for _, s := range x.Steps {
+				if deref(s.Untested) {
+					untested++
+				}
+			}
+			if untested > 0 {
+				matched += fmt.Sprintf(" (%d untested: rule sets with no copy here to read)", untested)
+			}
 		}
 		goes := ""
 		switch deref(x.Action) {
@@ -388,6 +411,7 @@ func cmdClientRuleSettings(ctx context.Context, args []string) error {
 	fs := flags("client-rules settings")
 	lan := fs.Bool("lan-bypass", true, "the built-in preset sends LAN and local addresses directly")
 	override := fs.Bool("subscriber-override", true, "subscribers change their devices' rules in the portal, unless set otherwise for one")
+	setURLs := fs.Bool("subscriber-rule-set-urls", false, "devices may have rule sets of their own by URL, which aren't checked or kept here")
 	url := fs.String("urltest-url", "", "the https:// address auto groups measure latency against")
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -412,16 +436,19 @@ func cmdClientRuleSettings(ctx context.Context, args []string) error {
 		if set["urltest-url"] {
 			u.ClientUrltestUrl = url
 		}
+		if set["subscriber-rule-set-urls"] {
+			u.AllowSubscriberRuleSetUrls = setURLs
+		}
 		t, err = decode[client.Tenant](c.UpdateTenant(ctx, u))
 	}
 	if err != nil {
 		return err
 	}
 	if output == "json" {
-		return printJSON(map[string]any{"client_lan_bypass": t.ClientLanBypass, "client_rule_override": t.ClientRuleOverride, "client_urltest_url": t.ClientUrltestUrl})
+		return printJSON(map[string]any{"client_lan_bypass": t.ClientLanBypass, "client_rule_override": t.ClientRuleOverride, "client_urltest_url": t.ClientUrltestUrl,
+			"allow_subscriber_rule_set_urls": t.AllowSubscriberRuleSetUrls})
 	}
-	fmt.Printf("LAN and local addresses directly in the built-in preset: %s\nsubscribers change their devices' rules in the portal: %s\nlatency test address: %s\n",
-		onOff(t.ClientLanBypass), onOff(t.ClientRuleOverride), t.ClientUrltestUrl)
+	printRuleSettings(t)
 	return nil
 }
 
@@ -455,7 +482,11 @@ func deviceRulesArgs(ctx context.Context, name string, args []string, more func(
 }
 
 func deviceWrite(r client.DeviceRules) client.DeviceRulesWrite {
-	return client.DeviceRulesWrite{PresetId: r.PresetId, LanBypass: r.LanBypass, Groups: r.Groups, Top: r.Top, Rules: r.Rules}
+	w := client.DeviceRulesWrite{PresetId: r.PresetId, LanBypass: r.LanBypass, Groups: r.Groups, Top: r.Top, Rules: r.Rules}
+	if len(r.RuleSets) > 0 {
+		w.RuleSets = &r.RuleSets
+	}
+	return w
 }
 
 func printDeviceRules(ctx context.Context, c *client.Client, dev client.Credential, r client.DeviceRules) error {
@@ -474,7 +505,10 @@ func printDeviceRules(ctx context.Context, c *client.Client, dev client.Credenti
 		override = "no"
 	}
 	fmt.Printf("# %s, version %d\n# preset: %s, with %d rules and %d groups after the device's own\n# the subscriber may change them in the portal: %s\n%s",
-		dev.Name, r.Version, preset, len(r.PresetSpec.Rules), len(r.PresetSpec.Groups), override, routeComments(r.Routes))
+		dev.Name, r.Version, preset, len(r.PresetSpec.Rules), len(r.PresetSpec.Groups), override, routeComments(r.Routes, r.AvailableRuleSets))
+	if r.RuleSetUrlsAllowed {
+		fmt.Println("# it may have rule sets of its own by URL (rule_sets)")
+	}
 	fmt.Print(deref(y.Yaml))
 	return nil
 }
@@ -508,7 +542,7 @@ func cmdDeviceSetRules(ctx context.Context, args []string) error {
 		if in.Device == nil {
 			return errors.New(*file + " is not a device's rules (kind: DeviceRules)")
 		}
-		w.LanBypass, w.Groups, w.Top, w.Rules = in.Device.LanBypass, in.Device.Groups, in.Device.Top, in.Device.Rules
+		w.LanBypass, w.Groups, w.Top, w.Rules, w.RuleSets = in.Device.LanBypass, in.Device.Groups, in.Device.Top, in.Device.Rules, in.Device.RuleSets
 	}
 	switch *preset {
 	case "":

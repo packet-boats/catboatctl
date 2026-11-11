@@ -148,10 +148,130 @@ const (
 	ClientRulePlanRuleSourcePreset ClientRulePlanRuleSource = "preset"
 )
 
+// Defines values for ClientRulePlanRuleSetSource.
+const (
+	ClientRulePlanRuleSetSourceDevice  ClientRulePlanRuleSetSource = "device"
+	ClientRulePlanRuleSetSourceMissing ClientRulePlanRuleSetSource = "missing"
+	ClientRulePlanRuleSetSourceTenant  ClientRulePlanRuleSetSource = "tenant"
+)
+
 // Defines values for ClientRulePresetSpecFinal.
 const (
 	ClientRulePresetSpecFinalDirect ClientRulePresetSpecFinal = "direct"
 	ClientRulePresetSpecFinalProxy  ClientRulePresetSpecFinal = "proxy"
+)
+
+// Defines values for ClientRuleSetBehavior.
+const (
+	ClientRuleSetBehaviorDomain ClientRuleSetBehavior = "domain"
+	ClientRuleSetBehaviorIpcidr ClientRuleSetBehavior = "ipcidr"
+)
+
+// Defines values for ClientRuleSetDelivery.
+const (
+	ClientRuleSetDeliveryMirror   ClientRuleSetDelivery = "mirror"
+	ClientRuleSetDeliveryUpstream ClientRuleSetDelivery = "upstream"
+)
+
+// Defines values for ClientRuleSetMihomoFormat.
+const (
+	ClientRuleSetMihomoFormatMrs  ClientRuleSetMihomoFormat = "mrs"
+	ClientRuleSetMihomoFormatText ClientRuleSetMihomoFormat = "text"
+	ClientRuleSetMihomoFormatYaml ClientRuleSetMihomoFormat = "yaml"
+)
+
+// Defines values for ClientRuleSetUpdatePolicy.
+const (
+	ClientRuleSetUpdatePolicyApprove ClientRuleSetUpdatePolicy = "approve"
+	ClientRuleSetUpdatePolicyAuto    ClientRuleSetUpdatePolicy = "auto"
+	ClientRuleSetUpdatePolicyPinned  ClientRuleSetUpdatePolicy = "pinned"
+)
+
+// Defines values for ClientRuleSetFetchFormat.
+const (
+	ClientRuleSetFetchFormatMihomo  ClientRuleSetFetchFormat = "mihomo"
+	ClientRuleSetFetchFormatSingbox ClientRuleSetFetchFormat = "singbox"
+)
+
+// Defines values for ClientRuleSetFetchResult.
+const (
+	ClientRuleSetFetchResultAdopted   ClientRuleSetFetchResult = "adopted"
+	ClientRuleSetFetchResultFailed    ClientRuleSetFetchResult = "failed"
+	ClientRuleSetFetchResultPending   ClientRuleSetFetchResult = "pending"
+	ClientRuleSetFetchResultUnchanged ClientRuleSetFetchResult = "unchanged"
+)
+
+// Defines values for ClientRuleSetRefBehavior.
+const (
+	ClientRuleSetRefBehaviorDomain ClientRuleSetRefBehavior = "domain"
+	ClientRuleSetRefBehaviorIpcidr ClientRuleSetRefBehavior = "ipcidr"
+)
+
+// Defines values for ClientRuleSetRefDelivery.
+const (
+	ClientRuleSetRefDeliveryMirror   ClientRuleSetRefDelivery = "mirror"
+	ClientRuleSetRefDeliveryUpstream ClientRuleSetRefDelivery = "upstream"
+)
+
+// Defines values for ClientRuleSetSourceBehavior.
+const (
+	ClientRuleSetSourceBehaviorDomain ClientRuleSetSourceBehavior = "domain"
+	ClientRuleSetSourceBehaviorIpcidr ClientRuleSetSourceBehavior = "ipcidr"
+)
+
+// Defines values for ClientRuleSetSourceMihomoFormat.
+const (
+	ClientRuleSetSourceMihomoFormatMrs  ClientRuleSetSourceMihomoFormat = "mrs"
+	ClientRuleSetSourceMihomoFormatText ClientRuleSetSourceMihomoFormat = "text"
+	ClientRuleSetSourceMihomoFormatYaml ClientRuleSetSourceMihomoFormat = "yaml"
+)
+
+// Defines values for ClientRuleSetVersionFileFormat.
+const (
+	ClientRuleSetVersionFileFormatMrs  ClientRuleSetVersionFileFormat = "mrs"
+	ClientRuleSetVersionFileFormatSrs  ClientRuleSetVersionFileFormat = "srs"
+	ClientRuleSetVersionFileFormatText ClientRuleSetVersionFileFormat = "text"
+	ClientRuleSetVersionFileFormatYaml ClientRuleSetVersionFileFormat = "yaml"
+)
+
+// Defines values for ClientRuleSetVersionFormat.
+const (
+	ClientRuleSetVersionFormatMihomo  ClientRuleSetVersionFormat = "mihomo"
+	ClientRuleSetVersionFormatSingbox ClientRuleSetVersionFormat = "singbox"
+)
+
+// Defines values for ClientRuleSetVersionStatus.
+const (
+	Current         ClientRuleSetVersionStatus = "current"
+	PendingApproval ClientRuleSetVersionStatus = "pending_approval"
+	Previous        ClientRuleSetVersionStatus = "previous"
+	Rejected        ClientRuleSetVersionStatus = "rejected"
+)
+
+// Defines values for ClientRuleSetWriteBehavior.
+const (
+	ClientRuleSetWriteBehaviorDomain ClientRuleSetWriteBehavior = "domain"
+	ClientRuleSetWriteBehaviorIpcidr ClientRuleSetWriteBehavior = "ipcidr"
+)
+
+// Defines values for ClientRuleSetWriteDelivery.
+const (
+	Mirror   ClientRuleSetWriteDelivery = "mirror"
+	Upstream ClientRuleSetWriteDelivery = "upstream"
+)
+
+// Defines values for ClientRuleSetWriteMihomoFormat.
+const (
+	ClientRuleSetWriteMihomoFormatMrs  ClientRuleSetWriteMihomoFormat = "mrs"
+	ClientRuleSetWriteMihomoFormatText ClientRuleSetWriteMihomoFormat = "text"
+	ClientRuleSetWriteMihomoFormatYaml ClientRuleSetWriteMihomoFormat = "yaml"
+)
+
+// Defines values for ClientRuleSetWriteUpdatePolicy.
+const (
+	ClientRuleSetWriteUpdatePolicyApprove ClientRuleSetWriteUpdatePolicy = "approve"
+	ClientRuleSetWriteUpdatePolicyAuto    ClientRuleSetWriteUpdatePolicy = "auto"
+	ClientRuleSetWriteUpdatePolicyPinned  ClientRuleSetWriteUpdatePolicy = "pinned"
 )
 
 // Defines values for ClientRuleTestResultAction.
@@ -290,8 +410,8 @@ const (
 
 // Defines values for LatencyPairFamily.
 const (
-	Ipv4 LatencyPairFamily = "ipv4"
-	Ipv6 LatencyPairFamily = "ipv6"
+	LatencyPairFamilyIpv4 LatencyPairFamily = "ipv4"
+	LatencyPairFamilyIpv6 LatencyPairFamily = "ipv6"
 )
 
 // Defines values for LatencyPairState.
@@ -579,10 +699,10 @@ const (
 
 // Defines values for SubscriberStatus.
 const (
-	SubscriberStatusActive    SubscriberStatus = "active"
-	SubscriberStatusDeleted   SubscriberStatus = "deleted"
-	SubscriberStatusExpired   SubscriberStatus = "expired"
-	SubscriberStatusSuspended SubscriberStatus = "suspended"
+	Active    SubscriberStatus = "active"
+	Deleted   SubscriberStatus = "deleted"
+	Expired   SubscriberStatus = "expired"
+	Suspended SubscriberStatus = "suspended"
 )
 
 // Defines values for SubscriberSubURLExpiryMode.
@@ -1028,6 +1148,9 @@ type ClientRuleMatch struct {
 
 	// IpCidr IPv4 or IPv6 prefixes, or single addresses
 	IpCidr *[]string `json:"ip_cidr,omitempty"`
+
+	// RuleSet Rule sets by name: the tenant's, or the device's own
+	RuleSet *[]string `json:"rule_set,omitempty"`
 }
 
 // ClientRulePlan What the device's configuration does, with its routes
@@ -1036,8 +1159,11 @@ type ClientRulePlan struct {
 	Groups     []ClientRulePlanGroup `json:"groups"`
 	LanBypass  bool                  `json:"lan_bypass"`
 	RejectQuic bool                  `json:"reject_quic"`
-	Rules      []ClientRulePlanRule  `json:"rules"`
-	Top        []string              `json:"top"`
+
+	// RuleSets The rule sets the rules name
+	RuleSets []ClientRulePlanRuleSet `json:"rule_sets"`
+	Rules    []ClientRulePlanRule    `json:"rules"`
+	Top      []string                `json:"top"`
 }
 
 // ClientRulePlanFinal defines model for ClientRulePlan.Final.
@@ -1075,6 +1201,26 @@ type ClientRulePlanRuleAction string
 // ClientRulePlanRuleSource defines model for ClientRulePlanRule.Source.
 type ClientRulePlanRuleSource string
 
+// ClientRulePlanRuleSet defines model for ClientRulePlanRuleSet.
+type ClientRulePlanRuleSet struct {
+	Behavior     string  `json:"behavior"`
+	MihomoFormat *string `json:"mihomo_format,omitempty"`
+
+	// MihomoUrl Absent: mihomo clients leave the rules that name it out
+	MihomoUrl *string `json:"mihomo_url,omitempty"`
+	Name      string  `json:"name"`
+
+	// SingboxUrl Absent: sing-box clients leave the rules that name it out
+	SingboxUrl *string                     `json:"singbox_url,omitempty"`
+	Source     ClientRulePlanRuleSetSource `json:"source"`
+
+	// Upstream Clients download the files from their sources through Catboat
+	Upstream *bool `json:"upstream,omitempty"`
+}
+
+// ClientRulePlanRuleSetSource defines model for ClientRulePlanRuleSet.Source.
+type ClientRulePlanRuleSetSource string
+
 // ClientRulePreset defines model for ClientRulePreset.
 type ClientRulePreset struct {
 	// Builtin All through Catboat: no rules or groups; it changes only with the tenant settings
@@ -1104,6 +1250,9 @@ type ClientRulePresetList struct {
 
 	// Routes The routes a preset may name
 	Routes []ClientRuleRoute `json:"routes"`
+
+	// RuleSets The rule sets a rule may name
+	RuleSets []ClientRuleSetRef `json:"rule_sets"`
 }
 
 // ClientRulePresetRef defines model for ClientRulePresetRef.
@@ -1163,6 +1312,191 @@ type ClientRuleRoute struct {
 	State *string `json:"state,omitempty"`
 }
 
+// ClientRuleSet defines model for ClientRuleSet.
+type ClientRuleSet struct {
+	Behavior    ClientRuleSetBehavior `json:"behavior"`
+	Delivery    ClientRuleSetDelivery `json:"delivery"`
+	Description string                `json:"description"`
+
+	// Devices Devices whose own rules name it
+	Devices    int     `json:"devices"`
+	FetchError *string `json:"fetch_error,omitempty"`
+
+	// FollowsUpstream A source names a branch rather than a tag or commit, so what it serves can change
+	FollowsUpstream bool                       `json:"follows_upstream"`
+	Id              openapi_types.UUID         `json:"id"`
+	LastFetchAt     *time.Time                 `json:"last_fetch_at,omitempty"`
+	License         string                     `json:"license"`
+	MihomoFormat    *ClientRuleSetMihomoFormat `json:"mihomo_format,omitempty"`
+	MihomoSourceUrl *string                    `json:"mihomo_source_url,omitempty"`
+	Name            string                     `json:"name"`
+	NextFetchAt     *time.Time                 `json:"next_fetch_at,omitempty"`
+
+	// Presets Presets whose rules name it
+	Presets      []ClientRulePresetRef `json:"presets"`
+	RefreshHours int                   `json:"refresh_hours"`
+
+	// Region ISO 3166 code, for the local-region template
+	Region           *string                   `json:"region,omitempty"`
+	SingboxSourceUrl *string                   `json:"singbox_source_url,omitempty"`
+	UpdatePolicy     ClientRuleSetUpdatePolicy `json:"update_policy"`
+	UpdatedAt        *time.Time                `json:"updated_at,omitempty"`
+
+	// Version For If-Match
+	Version int `json:"version"`
+
+	// Versions The files kept, newest first; a list has the current and waiting ones only
+	Versions []ClientRuleSetVersion `json:"versions"`
+}
+
+// ClientRuleSetBehavior defines model for ClientRuleSet.Behavior.
+type ClientRuleSetBehavior string
+
+// ClientRuleSetDelivery defines model for ClientRuleSet.Delivery.
+type ClientRuleSetDelivery string
+
+// ClientRuleSetMihomoFormat defines model for ClientRuleSet.MihomoFormat.
+type ClientRuleSetMihomoFormat string
+
+// ClientRuleSetUpdatePolicy defines model for ClientRuleSet.UpdatePolicy.
+type ClientRuleSetUpdatePolicy string
+
+// ClientRuleSetFetch defines model for ClientRuleSetFetch.
+type ClientRuleSetFetch struct {
+	Entries *int                     `json:"entries,omitempty"`
+	Error   *string                  `json:"error,omitempty"`
+	Format  ClientRuleSetFetchFormat `json:"format"`
+	Result  ClientRuleSetFetchResult `json:"result"`
+	Sha256  *string                  `json:"sha256,omitempty"`
+}
+
+// ClientRuleSetFetchFormat defines model for ClientRuleSetFetch.Format.
+type ClientRuleSetFetchFormat string
+
+// ClientRuleSetFetchResult defines model for ClientRuleSetFetch.Result.
+type ClientRuleSetFetchResult string
+
+// ClientRuleSetList defines model for ClientRuleSetList.
+type ClientRuleSetList struct {
+	// BaseUrl Where mirrored files are served; empty while the public listener has no domain, and clients can't download them
+	BaseUrl string          `json:"base_url"`
+	Items   []ClientRuleSet `json:"items"`
+}
+
+// ClientRuleSetRef A rule set as the editor lists it
+type ClientRuleSetRef struct {
+	Behavior    ClientRuleSetRefBehavior `json:"behavior"`
+	Delivery    ClientRuleSetRefDelivery `json:"delivery"`
+	Description *string                  `json:"description,omitempty"`
+
+	// Entries How many domains or ranges its current file lists; 0 when not known
+	Entries int     `json:"entries"`
+	Name    string  `json:"name"`
+	Region  *string `json:"region,omitempty"`
+
+	// Source The source's host
+	Source *string `json:"source,omitempty"`
+
+	// Testable The editor's test can say what it matches
+	Testable bool `json:"testable"`
+
+	// UpdatedAt When its current file was adopted
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// ClientRuleSetRefBehavior defines model for ClientRuleSetRef.Behavior.
+type ClientRuleSetRefBehavior string
+
+// ClientRuleSetRefDelivery defines model for ClientRuleSetRef.Delivery.
+type ClientRuleSetRefDelivery string
+
+// ClientRuleSetRefresh defines model for ClientRuleSetRefresh.
+type ClientRuleSetRefresh struct {
+	// Fetches Empty for upstream rule sets
+	Fetches []ClientRuleSetFetch `json:"fetches"`
+	RuleSet ClientRuleSet        `json:"rule_set"`
+}
+
+// ClientRuleSetSource defines model for ClientRuleSetSource.
+type ClientRuleSetSource struct {
+	Behavior     ClientRuleSetSourceBehavior      `json:"behavior"`
+	MihomoFormat *ClientRuleSetSourceMihomoFormat `json:"mihomo_format,omitempty"`
+
+	// MihomoUrl A mihomo rule provider
+	MihomoUrl *string `json:"mihomo_url,omitempty"`
+	Name      string  `json:"name"`
+
+	// SingboxUrl A sing-box binary rule set (.srs)
+	SingboxUrl *string `json:"singbox_url,omitempty"`
+}
+
+// ClientRuleSetSourceBehavior defines model for ClientRuleSetSource.Behavior.
+type ClientRuleSetSourceBehavior string
+
+// ClientRuleSetSourceMihomoFormat defines model for ClientRuleSetSource.MihomoFormat.
+type ClientRuleSetSourceMihomoFormat string
+
+// ClientRuleSetVersion defines model for ClientRuleSetVersion.
+type ClientRuleSetVersion struct {
+	Entries    int                            `json:"entries"`
+	FetchedAt  time.Time                      `json:"fetched_at"`
+	FileFormat ClientRuleSetVersionFileFormat `json:"file_format"`
+	Format     ClientRuleSetVersionFormat     `json:"format"`
+	Sha256     string                         `json:"sha256"`
+	SizeBytes  int                            `json:"size_bytes"`
+	SourceUrl  string                         `json:"source_url"`
+	Status     ClientRuleSetVersionStatus     `json:"status"`
+	StatusAt   time.Time                      `json:"status_at"`
+
+	// Url Where clients download it, for current and previous files while the public listener has a domain
+	Url *string `json:"url,omitempty"`
+}
+
+// ClientRuleSetVersionFileFormat defines model for ClientRuleSetVersion.FileFormat.
+type ClientRuleSetVersionFileFormat string
+
+// ClientRuleSetVersionFormat defines model for ClientRuleSetVersion.Format.
+type ClientRuleSetVersionFormat string
+
+// ClientRuleSetVersionStatus defines model for ClientRuleSetVersion.Status.
+type ClientRuleSetVersionStatus string
+
+// ClientRuleSetWrite defines model for ClientRuleSetWrite.
+type ClientRuleSetWrite struct {
+	// Behavior Set when adding
+	Behavior     *ClientRuleSetWriteBehavior     `json:"behavior,omitempty"`
+	Delivery     *ClientRuleSetWriteDelivery     `json:"delivery,omitempty"`
+	Description  *string                         `json:"description,omitempty"`
+	License      *string                         `json:"license,omitempty"`
+	MihomoFormat *ClientRuleSetWriteMihomoFormat `json:"mihomo_format,omitempty"`
+
+	// MihomoSourceUrl An https URL; empty takes the mihomo file away
+	MihomoSourceUrl *string `json:"mihomo_source_url,omitempty"`
+
+	// Name Letters, digits, - _ and .; set when adding
+	Name         *string `json:"name,omitempty"`
+	RefreshHours *int    `json:"refresh_hours,omitempty"`
+
+	// Region ISO 3166 code; empty takes it away
+	Region *string `json:"region,omitempty"`
+
+	// SingboxSourceUrl An https URL of a .srs file; empty takes the sing-box file away
+	SingboxSourceUrl *string                         `json:"singbox_source_url,omitempty"`
+	UpdatePolicy     *ClientRuleSetWriteUpdatePolicy `json:"update_policy,omitempty"`
+}
+
+// ClientRuleSetWriteBehavior Set when adding
+type ClientRuleSetWriteBehavior string
+
+// ClientRuleSetWriteDelivery defines model for ClientRuleSetWrite.Delivery.
+type ClientRuleSetWriteDelivery string
+
+// ClientRuleSetWriteMihomoFormat defines model for ClientRuleSetWrite.MihomoFormat.
+type ClientRuleSetWriteMihomoFormat string
+
+// ClientRuleSetWriteUpdatePolicy defines model for ClientRuleSetWrite.UpdatePolicy.
+type ClientRuleSetWriteUpdatePolicy string
+
 // ClientRuleTestResult defines model for ClientRuleTestResult.
 type ClientRuleTestResult struct {
 	Action *ClientRuleTestResultAction `json:"action,omitempty"`
@@ -1199,6 +1533,9 @@ type ClientRuleTestStep struct {
 	Index   int                      `json:"index"`
 	Matched bool                     `json:"matched"`
 	Source  ClientRuleTestStepSource `json:"source"`
+
+	// Untested A rule set the control plane has no copy of to read, taken as not matching
+	Untested *bool `json:"untested,omitempty"`
 }
 
 // ClientRuleTestStepSource defines model for ClientRuleTestStep.Source.
@@ -1492,6 +1829,9 @@ type DeviceLoginStart struct {
 
 // DeviceRules defines model for DeviceRules.
 type DeviceRules struct {
+	// AvailableRuleSets The tenant's rule sets a rule may name
+	AvailableRuleSets []ClientRuleSetRef `json:"available_rule_sets"`
+
 	// Groups The device's own groups
 	Groups []ClientRuleGroup `json:"groups"`
 
@@ -1514,6 +1854,12 @@ type DeviceRules struct {
 
 	// Routes The routes the device may use
 	Routes []ClientRuleRoute `json:"routes"`
+
+	// RuleSetUrlsAllowed The tenant lets devices have rule sets of their own
+	RuleSetUrlsAllowed bool `json:"rule_set_urls_allowed"`
+
+	// RuleSets The device's own rule sets, by URL
+	RuleSets []ClientRuleSetSource `json:"rule_sets"`
 
 	// Rules The device's own rules, before the preset's
 	Rules []ClientRule `json:"rules"`
@@ -1541,7 +1887,10 @@ type DeviceRulesWrite struct {
 
 	// PresetId Absent: the tenant's default
 	PresetId *openapi_types.UUID `json:"preset_id,omitempty"`
-	Rules    []ClientRule        `json:"rules"`
+
+	// RuleSets Rule sets of its own, by URL, where the tenant allows them
+	RuleSets *[]ClientRuleSetSource `json:"rule_sets,omitempty"`
+	Rules    []ClientRule           `json:"rules"`
 
 	// Top Absent: the preset's
 	Top *[]string `json:"top,omitempty"`
@@ -3357,6 +3706,9 @@ type TagCount struct {
 
 // Tenant defines model for Tenant.
 type Tenant struct {
+	// AllowSubscriberRuleSetUrls Devices may have rule sets of their own by URL, which their clients download through Catboat
+	AllowSubscriberRuleSetUrls bool `json:"allow_subscriber_rule_set_urls"`
+
 	// BillingTimezone IANA time zone of day and period boundaries
 	BillingTimezone string           `json:"billing_timezone"`
 	BudgetTtlHours  int              `json:"budget_ttl_hours"`
@@ -3414,10 +3766,11 @@ type TenantSummary struct {
 
 // TenantUpdate defines model for TenantUpdate.
 type TenantUpdate struct {
-	BillingTimezone    *string `json:"billing_timezone,omitempty"`
-	BudgetTtlHours     *int    `json:"budget_ttl_hours,omitempty"`
-	ClientLanBypass    *bool   `json:"client_lan_bypass,omitempty"`
-	ClientRuleOverride *bool   `json:"client_rule_override,omitempty"`
+	AllowSubscriberRuleSetUrls *bool   `json:"allow_subscriber_rule_set_urls,omitempty"`
+	BillingTimezone            *string `json:"billing_timezone,omitempty"`
+	BudgetTtlHours             *int    `json:"budget_ttl_hours,omitempty"`
+	ClientLanBypass            *bool   `json:"client_lan_bypass,omitempty"`
+	ClientRuleOverride         *bool   `json:"client_rule_override,omitempty"`
 
 	// ClientUrltestUrl An https URL
 	ClientUrltestUrl   *string `json:"client_urltest_url,omitempty"`
@@ -3666,6 +4019,9 @@ type ListTag = []string
 // Revision defines model for Revision.
 type Revision = int64
 
+// SHA256 defines model for SHA256.
+type SHA256 = string
+
 // UserCode defines model for UserCode.
 type UserCode = string
 
@@ -3686,6 +4042,11 @@ type ListAuditEventsParams struct {
 
 // UpdateClientRulePresetParams defines parameters for UpdateClientRulePreset.
 type UpdateClientRulePresetParams struct {
+	IfMatch string `json:"If-Match"`
+}
+
+// UpdateClientRuleSetParams defines parameters for UpdateClientRuleSet.
+type UpdateClientRuleSetParams struct {
 	IfMatch string `json:"If-Match"`
 }
 
@@ -4011,6 +4372,12 @@ type UpdateClientRulePresetJSONRequestBody = ClientRulePresetWrite
 // TestClientRulePresetJSONRequestBody defines body for TestClientRulePreset for application/json ContentType.
 type TestClientRulePresetJSONRequestBody = ClientRulePresetTest
 
+// CreateClientRuleSetJSONRequestBody defines body for CreateClientRuleSet for application/json ContentType.
+type CreateClientRuleSetJSONRequestBody = ClientRuleSetWrite
+
+// UpdateClientRuleSetJSONRequestBody defines body for UpdateClientRuleSet for application/json ContentType.
+type UpdateClientRuleSetJSONRequestBody = ClientRuleSetWrite
+
 // ConvertClientRulesJSONRequestBody defines body for ConvertClientRules for application/json ContentType.
 type ConvertClientRulesJSONRequestBody = ClientRulesConvert
 
@@ -4293,6 +4660,34 @@ type ClientInterface interface {
 	TestClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	TestClientRulePreset(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListClientRuleSets request
+	ListClientRuleSets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateClientRuleSetWithBody request with any body
+	CreateClientRuleSetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateClientRuleSet(ctx context.Context, body CreateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteClientRuleSet request
+	DeleteClientRuleSet(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetClientRuleSet request
+	GetClientRuleSet(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClientRuleSetWithBody request with any body
+	UpdateClientRuleSetWithBody(ctx context.Context, id ID, params *UpdateClientRuleSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateClientRuleSet(ctx context.Context, id ID, params *UpdateClientRuleSetParams, body UpdateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveClientRuleSetVersion request
+	ApproveClientRuleSetVersion(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectClientRuleSetVersion request
+	RejectClientRuleSetVersion(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshClientRuleSet request
+	RefreshClientRuleSet(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ConvertClientRulesWithBody request with any body
 	ConvertClientRulesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5093,6 +5488,126 @@ func (c *Client) TestClientRulePresetWithBody(ctx context.Context, contentType s
 
 func (c *Client) TestClientRulePreset(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTestClientRulePresetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListClientRuleSets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListClientRuleSetsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateClientRuleSetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateClientRuleSetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateClientRuleSet(ctx context.Context, body CreateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateClientRuleSetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteClientRuleSet(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteClientRuleSetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetClientRuleSet(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetClientRuleSetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateClientRuleSetWithBody(ctx context.Context, id ID, params *UpdateClientRuleSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClientRuleSetRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateClientRuleSet(ctx context.Context, id ID, params *UpdateClientRuleSetParams, body UpdateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClientRuleSetRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApproveClientRuleSetVersion(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveClientRuleSetVersionRequest(c.Server, id, sha256)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RejectClientRuleSetVersion(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectClientRuleSetVersionRequest(c.Server, id, sha256)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RefreshClientRuleSet(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshClientRuleSetRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -8069,6 +8584,317 @@ func NewTestClientRulePresetRequestWithBody(server string, contentType string, b
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListClientRuleSetsRequest generates requests for ListClientRuleSets
+func NewListClientRuleSetsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateClientRuleSetRequest calls the generic CreateClientRuleSet builder with application/json body
+func NewCreateClientRuleSetRequest(server string, body CreateClientRuleSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateClientRuleSetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateClientRuleSetRequestWithBody generates requests for CreateClientRuleSet with any type of body
+func NewCreateClientRuleSetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteClientRuleSetRequest generates requests for DeleteClientRuleSet
+func NewDeleteClientRuleSetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetClientRuleSetRequest generates requests for GetClientRuleSet
+func NewGetClientRuleSetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateClientRuleSetRequest calls the generic UpdateClientRuleSet builder with application/json body
+func NewUpdateClientRuleSetRequest(server string, id ID, params *UpdateClientRuleSetParams, body UpdateClientRuleSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateClientRuleSetRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewUpdateClientRuleSetRequestWithBody generates requests for UpdateClientRuleSet with any type of body
+func NewUpdateClientRuleSetRequestWithBody(server string, id ID, params *UpdateClientRuleSetParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewApproveClientRuleSetVersionRequest generates requests for ApproveClientRuleSetVersion
+func NewApproveClientRuleSetVersionRequest(server string, id ID, sha256 SHA256) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "sha256", runtime.ParamLocationPath, sha256)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets/%s/versions/%s:approve", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRejectClientRuleSetVersionRequest generates requests for RejectClientRuleSetVersion
+func NewRejectClientRuleSetVersionRequest(server string, id ID, sha256 SHA256) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "sha256", runtime.ParamLocationPath, sha256)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets/%s/versions/%s:reject", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRefreshClientRuleSetRequest generates requests for RefreshClientRuleSet
+func NewRefreshClientRuleSetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-sets/%s:refresh", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -14514,6 +15340,34 @@ type ClientWithResponsesInterface interface {
 
 	TestClientRulePresetWithResponse(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error)
 
+	// ListClientRuleSetsWithResponse request
+	ListClientRuleSetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClientRuleSetsResponse, error)
+
+	// CreateClientRuleSetWithBodyWithResponse request with any body
+	CreateClientRuleSetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateClientRuleSetResponse, error)
+
+	CreateClientRuleSetWithResponse(ctx context.Context, body CreateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateClientRuleSetResponse, error)
+
+	// DeleteClientRuleSetWithResponse request
+	DeleteClientRuleSetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteClientRuleSetResponse, error)
+
+	// GetClientRuleSetWithResponse request
+	GetClientRuleSetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetClientRuleSetResponse, error)
+
+	// UpdateClientRuleSetWithBodyWithResponse request with any body
+	UpdateClientRuleSetWithBodyWithResponse(ctx context.Context, id ID, params *UpdateClientRuleSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClientRuleSetResponse, error)
+
+	UpdateClientRuleSetWithResponse(ctx context.Context, id ID, params *UpdateClientRuleSetParams, body UpdateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClientRuleSetResponse, error)
+
+	// ApproveClientRuleSetVersionWithResponse request
+	ApproveClientRuleSetVersionWithResponse(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*ApproveClientRuleSetVersionResponse, error)
+
+	// RejectClientRuleSetVersionWithResponse request
+	RejectClientRuleSetVersionWithResponse(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*RejectClientRuleSetVersionResponse, error)
+
+	// RefreshClientRuleSetWithResponse request
+	RefreshClientRuleSetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RefreshClientRuleSetResponse, error)
+
 	// ConvertClientRulesWithBodyWithResponse request with any body
 	ConvertClientRulesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConvertClientRulesResponse, error)
 
@@ -15463,6 +16317,189 @@ func (r TestClientRulePresetResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r TestClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListClientRuleSetsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleSetList
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListClientRuleSetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListClientRuleSetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateClientRuleSetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *ClientRuleSetRefresh
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateClientRuleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateClientRuleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteClientRuleSetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteClientRuleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteClientRuleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetClientRuleSetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleSet
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetClientRuleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetClientRuleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateClientRuleSetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleSetRefresh
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateClientRuleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateClientRuleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ApproveClientRuleSetVersionResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleSet
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveClientRuleSetVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveClientRuleSetVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RejectClientRuleSetVersionResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleSet
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectClientRuleSetVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectClientRuleSetVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RefreshClientRuleSetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleSetRefresh
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RefreshClientRuleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefreshClientRuleSetResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -18941,6 +19978,94 @@ func (c *ClientWithResponses) TestClientRulePresetWithResponse(ctx context.Conte
 	return ParseTestClientRulePresetResponse(rsp)
 }
 
+// ListClientRuleSetsWithResponse request returning *ListClientRuleSetsResponse
+func (c *ClientWithResponses) ListClientRuleSetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClientRuleSetsResponse, error) {
+	rsp, err := c.ListClientRuleSets(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListClientRuleSetsResponse(rsp)
+}
+
+// CreateClientRuleSetWithBodyWithResponse request with arbitrary body returning *CreateClientRuleSetResponse
+func (c *ClientWithResponses) CreateClientRuleSetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateClientRuleSetResponse, error) {
+	rsp, err := c.CreateClientRuleSetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateClientRuleSetResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateClientRuleSetWithResponse(ctx context.Context, body CreateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateClientRuleSetResponse, error) {
+	rsp, err := c.CreateClientRuleSet(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateClientRuleSetResponse(rsp)
+}
+
+// DeleteClientRuleSetWithResponse request returning *DeleteClientRuleSetResponse
+func (c *ClientWithResponses) DeleteClientRuleSetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteClientRuleSetResponse, error) {
+	rsp, err := c.DeleteClientRuleSet(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteClientRuleSetResponse(rsp)
+}
+
+// GetClientRuleSetWithResponse request returning *GetClientRuleSetResponse
+func (c *ClientWithResponses) GetClientRuleSetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetClientRuleSetResponse, error) {
+	rsp, err := c.GetClientRuleSet(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetClientRuleSetResponse(rsp)
+}
+
+// UpdateClientRuleSetWithBodyWithResponse request with arbitrary body returning *UpdateClientRuleSetResponse
+func (c *ClientWithResponses) UpdateClientRuleSetWithBodyWithResponse(ctx context.Context, id ID, params *UpdateClientRuleSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClientRuleSetResponse, error) {
+	rsp, err := c.UpdateClientRuleSetWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClientRuleSetResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateClientRuleSetWithResponse(ctx context.Context, id ID, params *UpdateClientRuleSetParams, body UpdateClientRuleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClientRuleSetResponse, error) {
+	rsp, err := c.UpdateClientRuleSet(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClientRuleSetResponse(rsp)
+}
+
+// ApproveClientRuleSetVersionWithResponse request returning *ApproveClientRuleSetVersionResponse
+func (c *ClientWithResponses) ApproveClientRuleSetVersionWithResponse(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*ApproveClientRuleSetVersionResponse, error) {
+	rsp, err := c.ApproveClientRuleSetVersion(ctx, id, sha256, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveClientRuleSetVersionResponse(rsp)
+}
+
+// RejectClientRuleSetVersionWithResponse request returning *RejectClientRuleSetVersionResponse
+func (c *ClientWithResponses) RejectClientRuleSetVersionWithResponse(ctx context.Context, id ID, sha256 SHA256, reqEditors ...RequestEditorFn) (*RejectClientRuleSetVersionResponse, error) {
+	rsp, err := c.RejectClientRuleSetVersion(ctx, id, sha256, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectClientRuleSetVersionResponse(rsp)
+}
+
+// RefreshClientRuleSetWithResponse request returning *RefreshClientRuleSetResponse
+func (c *ClientWithResponses) RefreshClientRuleSetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RefreshClientRuleSetResponse, error) {
+	rsp, err := c.RefreshClientRuleSet(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshClientRuleSetResponse(rsp)
+}
+
 // ConvertClientRulesWithBodyWithResponse request with arbitrary body returning *ConvertClientRulesResponse
 func (c *ClientWithResponses) ConvertClientRulesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConvertClientRulesResponse, error) {
 	rsp, err := c.ConvertClientRulesWithBody(ctx, contentType, body, reqEditors...)
@@ -21172,6 +22297,263 @@ func ParseTestClientRulePresetResponse(rsp *http.Response) (*TestClientRulePrese
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ClientRuleTestResults
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListClientRuleSetsResponse parses an HTTP response from a ListClientRuleSetsWithResponse call
+func ParseListClientRuleSetsResponse(rsp *http.Response) (*ListClientRuleSetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListClientRuleSetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleSetList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateClientRuleSetResponse parses an HTTP response from a CreateClientRuleSetWithResponse call
+func ParseCreateClientRuleSetResponse(rsp *http.Response) (*CreateClientRuleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateClientRuleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ClientRuleSetRefresh
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteClientRuleSetResponse parses an HTTP response from a DeleteClientRuleSetWithResponse call
+func ParseDeleteClientRuleSetResponse(rsp *http.Response) (*DeleteClientRuleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteClientRuleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetClientRuleSetResponse parses an HTTP response from a GetClientRuleSetWithResponse call
+func ParseGetClientRuleSetResponse(rsp *http.Response) (*GetClientRuleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetClientRuleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleSet
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateClientRuleSetResponse parses an HTTP response from a UpdateClientRuleSetWithResponse call
+func ParseUpdateClientRuleSetResponse(rsp *http.Response) (*UpdateClientRuleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateClientRuleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleSetRefresh
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveClientRuleSetVersionResponse parses an HTTP response from a ApproveClientRuleSetVersionWithResponse call
+func ParseApproveClientRuleSetVersionResponse(rsp *http.Response) (*ApproveClientRuleSetVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveClientRuleSetVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleSet
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectClientRuleSetVersionResponse parses an HTTP response from a RejectClientRuleSetVersionWithResponse call
+func ParseRejectClientRuleSetVersionResponse(rsp *http.Response) (*RejectClientRuleSetVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectClientRuleSetVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleSet
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRefreshClientRuleSetResponse parses an HTTP response from a RefreshClientRuleSetWithResponse call
+func ParseRefreshClientRuleSetResponse(rsp *http.Response) (*RefreshClientRuleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RefreshClientRuleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleSetRefresh
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
