@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register("tenant get", "show billing settings and the current period", cmdTenantGet)
-	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS] [--publish-note-required true|false]: change tenant settings", cmdTenantSet)
+	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS] [--publish-note-required true|false] [--portal-mfa-required true|false] [--device-self-service true|false] [--device-add-allowance 0-100]: change tenant settings", cmdTenantSet)
 
 	register("subscribers suspend", "SUBSCRIBER: suspend service; open connections close", cmdSubSuspend)
 	register("subscribers resume", "SUBSCRIBER: resume service", cmdSubResume)
@@ -103,6 +103,15 @@ func printTenant(t client.Tenant) {
 		note = "required on every publish"
 	}
 	fmt.Printf("publish note:      %s\n", note)
+	mfa := "optional"
+	if t.PortalMfaRequired {
+		mfa = "required"
+	}
+	self := "operators only"
+	if t.DeviceSelfService {
+		self = "subscribers add and delete their own"
+	}
+	fmt.Printf("portal app codes:  %s\nportal devices:    %s, %d extra a week\n", mfa, self, t.DeviceAddAllowance)
 }
 
 func cmdTenantGet(ctx context.Context, _ []string) error {
@@ -126,6 +135,9 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	offline := fs.Int("offline-fail-closed-hours", -1, "hours without the control plane before ingresses refuse new connections; 0 is fail-open")
 	urlExpiry := fs.String("url-expiry", "", "how long subscription URLs last from each rotation or renewal: never, service or a number of days")
 	noteRequired := fs.String("publish-note-required", "", "true or false: every publish needs a note")
+	portalMFA := fs.String("portal-mfa-required", "", "true or false: subscribers must set up an authenticator app for the portal")
+	selfService := fs.String("device-self-service", "", "true or false: subscribers add and delete their own devices in the portal")
+	allowance := fs.Int("device-add-allowance", -1, "devices a subscriber may add in a week on top of its device limit (0-100)")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -161,6 +173,23 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 			return errors.New("--publish-note-required takes true or false")
 		}
 		body.PublishNoteRequired = &v
+	}
+	for _, b := range []struct {
+		name string
+		val  string
+		to   **bool
+	}{{"--portal-mfa-required", *portalMFA, &body.PortalMfaRequired}, {"--device-self-service", *selfService, &body.DeviceSelfService}} {
+		if b.val == "" {
+			continue
+		}
+		v, err := strconv.ParseBool(b.val)
+		if err != nil {
+			return errors.New(b.name + " takes true or false")
+		}
+		*b.to = &v
+	}
+	if *allowance >= 0 {
+		body.DeviceAddAllowance = allowance
 	}
 	t, err := decode[client.Tenant](c.UpdateTenant(ctx, body))
 	if err != nil || output == "json" {

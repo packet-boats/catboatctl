@@ -196,6 +196,29 @@ URLs signed with the old one keep working until `subscription-keys retire`.
 `config export --format mihomo` writes a whole mihomo profile for a device
 that can't pull a URL.
 
+### Subscriber portal
+
+Subscribers can sign in to a portal on a domain of the portal kind
+(`portal-domains add NAME --kind portal`) to see their service, quota, usage
+and routes, show their devices' URLs and QR codes, report a leaked URL, and,
+when allowed, add and delete their own devices. An operator invites each one
+with a link that works once:
+
+```sh
+catboatctl portal-accounts invite alice --login alice@example.com
+catboatctl portal-accounts show alice
+catboatctl portal-accounts reset-link alice [--email]
+catboatctl portal-accounts reset-mfa alice
+catboatctl portal-accounts disable alice      # or enable, delete
+catboatctl subscribers set-self-service alice on   # or off, tenant
+catboatctl tenant set --portal-mfa-required true --device-self-service true --device-add-allowance 2
+```
+
+The link goes to stdout and is not shown again. When the login is an email
+address and a mail server is set, `invite` also emails it (`--no-email` to
+skip). Disabling or deleting an account ends its sessions; its devices keep
+working.
+
 ### Display names
 
 A Host, Node or route keeps its name, which commands, route files and logs

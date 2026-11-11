@@ -32,8 +32,8 @@ func init() {
 	register("subscription-keys retire", "VERSION [--yes]: stop accepting URLs signed with an old key (tenant_owner)", cmdSigningKeyRetire)
 
 	register("portal show", "the public portal listener and the portal domains", cmdPortalShow)
-	register("portal enable", "[--listen ADDR] [--public-port N]: open the public listener, which serves /sub/* on the portal domains (platform_admin)", cmdPortalEnable)
-	register("portal disable", "close the public listener; subscription URLs stop answering (platform_admin)", cmdPortalDisable)
+	register("portal enable", "[--listen ADDR] [--public-port N]: open the public listener, which serves /sub/* on the portal domains and the subscriber portal on portal-kind domains (platform_admin)", cmdPortalEnable)
+	register("portal disable", "close the public listener; subscription URLs and the subscriber portal stop answering (platform_admin)", cmdPortalDisable)
 	register("portal-domains list", "the portal domains and their certificates, with the listener", cmdPortalShow)
 	register("portal-domains add", "HOSTNAME [--kind subscription|portal]: a name the portal answers for (tenant_owner)", cmdPortalDomainAdd)
 	register("portal-domains remove", "HOSTNAME [--yes]: stop answering for a name; URLs on it stop working (tenant_owner)", cmdPortalDomainRemove)
@@ -487,9 +487,9 @@ func setPortal(ctx context.Context, body client.PortalListenerUpdate) error {
 	}
 	switch {
 	case !l.Enabled:
-		fmt.Println("the portal listener is off; subscription URLs don't answer")
+		fmt.Println("the portal listener is off; subscription URLs and the subscriber portal don't answer")
 	case l.Listening:
-		fmt.Printf("the portal listener is on %s; it serves /sub/* for the portal domains and nothing else\n", l.ListenAddress)
+		fmt.Printf("the portal listener is on %s; it serves /sub/* for the portal domains, and the subscriber portal (/portal) on portal-kind domains\n", l.ListenAddress)
 	default:
 		fmt.Printf("the portal listener is on, but not listening on %s: %s\n", l.ListenAddress, deref(l.Error))
 		return exitError(1)

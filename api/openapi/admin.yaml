@@ -247,7 +247,7 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Host' }
-                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  total: { type: integer, description: "Everything that matches the search and filters, on every page" }
                   offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
@@ -516,7 +516,7 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Node' }
-                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  total: { type: integer, description: "Everything that matches the search and filters, on every page" }
                   offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
@@ -1017,7 +1017,7 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/RouteInstance' }
-                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  total: { type: integer, description: "Everything that matches the search and filters, on every page" }
                   offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
@@ -1268,7 +1268,7 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Subscriber' }
-                  total: { type: integer, description: Everything that matches the search and filters, on every page }
+                  total: { type: integer, description: "Everything that matches the search and filters, on every page" }
                   offset: { type: integer, description: 'Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come' }
                   next_cursor: { type: string, description: Pass as cursor for the next page; absent on the last page }
                   counts:
@@ -2406,6 +2406,112 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SubscriptionURL' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/portal-account:
+    get:
+      operationId: getPortalAccount
+      summary: >-
+        The subscriber's portal login account, if it has one (404
+        no_portal_account otherwise). Portal sign-in is optional: a
+        subscriber without an account gets its configuration from an
+        operator.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Portal account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updatePortalAccount
+      summary: >-
+        Change the login, or disable the account (its sessions end at once
+        and it cannot sign in; the subscriber's service and devices are not
+        affected) and enable it again.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortalAccountUpdate' }
+      responses:
+        '200':
+          description: Portal account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deletePortalAccount
+      summary: Delete the login account; its sessions and links end. The subscriber and its devices stay.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/portal-account:invite:
+    post:
+      operationId: invitePortalAccount
+      summary: >-
+        Make the subscriber's portal account if it has none, and give it a
+        one-time invite link that works for 72 hours. Earlier invite links
+        stop working. The link is emailed when the login is an email
+        address, a mail server is set and email is not false; it is
+        returned either way, for passing on by hand. 409
+        portal_account_active once the subscriber has set a password: use a
+        reset link instead.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortalInvite' }
+      responses:
+        '200':
+          description: The invite link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalLink' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/portal-account:password-reset-link:
+    post:
+      operationId: createPortalResetLink
+      summary: >-
+        A one-time link that sets a new password, for 24 hours; earlier
+        reset links stop working. Using it ends every session of the
+        account. Device keys and subscription URLs are not affected.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortalLinkOptions' }
+      responses:
+        '200':
+          description: The reset link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalLink' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/portal-account:reset-mfa:
+    post:
+      operationId: resetPortalMFA
+      summary: >-
+        For a subscriber who lost their authenticator app: remove it and end
+        every session. The subscriber sets up a new one at the next sign-in
+        when the tenant requires one.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Portal account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalAccount' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscription-signing-keys:
     get:
       operationId: listSigningKeys
@@ -2729,7 +2835,7 @@ components:
           description: The console page that approves it, relative to the Admin API URL; `?code=` with the user code fills it in
           example: /device
         expires_at: { type: string, format: date-time }
-        interval: { type: integer, description: Seconds to wait between redeem calls, example: 5 }
+        interval: { type: integer, description: "Seconds to wait between redeem calls, example: 5" }
     DeviceLoginRedeem:
       type: object
       required: [device_code]
@@ -2741,8 +2847,8 @@ components:
       properties:
         user_code: { type: string }
         state: { type: string, enum: [pending, approved, denied, used, expired] }
-        label: { type: string, description: The label the client sent, such as catboatctl@laptop }
-        source_address: { type: string, description: The address that started the sign-in, as the control plane saw it }
+        label: { type: string, description: "The label the client sent, such as catboatctl@laptop" }
+        source_address: { type: string, description: "The address that started the sign-in, as the control plane saw it" }
         created_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         decided_at: { type: string, format: date-time }
@@ -2824,7 +2930,7 @@ components:
         status: { type: string, enum: [enrolling, ready, unreachable, draining, decommissioned] }
         address: { type: string, description: Address other hops dial (override or detected) }
         detected_address: { type: string }
-        source_address: { type: string, description: Local address the Host dials from, if the Agent pins one }
+        source_address: { type: string, description: "Local address the Host dials from, if the Agent pins one" }
         agent_version: { type: string }
         agent_release: { $ref: '#/components/schemas/AgentRelease' }
         last_seen_at: { type: string, format: date-time }
@@ -2966,7 +3072,7 @@ components:
       properties:
         window: { type: string, enum: ['24h', '7d'] }
         from: { type: string, format: date-time, description: Start of the first slot }
-        to: { type: string, format: date-time, description: End of the last slot, which is still filling }
+        to: { type: string, format: date-time, description: "End of the last slot, which is still filling" }
         system: { $ref: '#/components/schemas/HostSystem' }
         system_step_seconds: { type: integer, description: '300 for 24h, 3600 for 7d' }
         system_series:
@@ -3249,7 +3355,7 @@ components:
         potential_interruption: { type: string }
         route_revision_from: { type: integer, format: int64, description: The live revision; 0 for a new route }
         route_revision_to: { type: integer, format: int64 }
-        egress_from: { type: string, description: Exit before the change, when it changes }
+        egress_from: { type: string, description: "Exit before the change, when it changes" }
         egress_to: { type: string }
         restarts:
           type: array
@@ -3431,7 +3537,7 @@ components:
       properties:
         subscribers: { type: integer, description: Subscribers with a device that can use the route now }
         devices: { type: integer, description: Devices that can use the route now; they lose it }
-        devices_without_routes: { type: integer, description: Of those, the devices that have no other route left }
+        devices_without_routes: { type: integer, description: "Of those, the devices that have no other route left" }
         skipped_hosts:
           type: array
           description: Hosts whose Agent is offline, which are sent nothing
@@ -3569,6 +3675,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 128 }
         sub_url_expiry: { $ref: '#/components/schemas/SubscriberSubURLExpiry' }
+        device_self_service: { type: string, enum: [tenant, "on", "off"], description: 'Whether the subscriber adds and removes its own devices in the portal; tenant follows the tenant setting' }
     RouteInstanceUpdate:
       type: object
       required: [display_name]
@@ -3589,6 +3696,8 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Tag' }
         sub_url_expiry: { $ref: '#/components/schemas/SubscriberSubURLExpiry' }
+        device_self_service: { type: string, enum: [tenant, "on", "off"], description: 'Its own setting for adding and removing devices in the portal; tenant follows the tenant setting' }
+        portal_account: { type: string, enum: [none, invited, invite_expired, active, disabled], description: 'In lists and on GET: the state of its portal login account' }
     CredentialCreate:
       type: object
       required: [name]
@@ -3608,6 +3717,7 @@ components:
         last_fetched_at: { type: string, format: date-time, description: When the device last got its configuration through its subscription URL }
         fetch_sources_24h: { type: integer, description: "Different source addresses that pulled its URL in the last 24 hours; pulls through the tenant's own Hosts and Nodes count once" }
         key_rotated_at: { type: string, format: date-time, description: When its key was last replaced }
+        self_service: { type: boolean, description: The subscriber added it in the portal }
     Assignment:
       type: object
       required: [credential_id, route_instance_id]
@@ -3653,7 +3763,7 @@ components:
           additionalProperties: true
     Tenant:
       type: object
-      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry]
+      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3665,6 +3775,9 @@ components:
         current_period: { $ref: '#/components/schemas/Period' }
         sub_url_expiry: { $ref: '#/components/schemas/SubURLExpiry' }
         publish_note_required: { type: boolean, description: Every publish needs a note }
+        portal_mfa_required: { type: boolean, description: Every portal account must set up an authenticator app }
+        device_self_service: { type: boolean, description: 'Subscribers add and remove their own devices in the portal, unless a subscriber is set otherwise' }
+        device_add_allowance: { type: integer, minimum: 0, maximum: 100, description: 'Devices a subscriber may add in the portal in a rolling 7 days: its device limit plus this' }
     TenantUpdate:
       type: object
       properties:
@@ -3674,6 +3787,9 @@ components:
         offline_fail_closed_hours: { type: integer, nullable: true, minimum: 0, maximum: 720, description: "Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged" }
         sub_url_expiry: { $ref: '#/components/schemas/SubURLExpiry' }
         publish_note_required: { type: boolean, description: Require a note on every publish of the tenant's routes }
+        portal_mfa_required: { type: boolean, description: Require an authenticator app on every portal account; accounts without one set one up at their next sign-in }
+        device_self_service: { type: boolean }
+        device_add_allowance: { type: integer, minimum: 0, maximum: 100 }
     Period:
       type: object
       required: [period, start, end]
@@ -3730,7 +3846,7 @@ components:
         window: { type: string, enum: ['24h', '7d', '30d', period] }
         granularity: { type: string, enum: [hour, day], description: 'hour: UTC hours. day: days in the tenant''s billing time zone.' }
         from: { type: string, format: date-time, description: Start of the first bucket }
-        to: { type: string, format: date-time, description: End of the last bucket, which is still filling }
+        to: { type: string, format: date-time, description: "End of the last bucket, which is still filling" }
         timezone: { type: string, description: The tenant's billing time zone }
         period: { $ref: '#/components/schemas/Period' }
         as_of: { type: string, format: date-time, description: 'Usage in scope is in up to here: the earliest time an entry Host in scope was last heard from, or now when all are reporting' }
@@ -3941,7 +4057,7 @@ components:
       type: object
       required: [license]
       properties:
-        license: { type: string, description: The License file as issued, unchanged }
+        license: { type: string, description: "The License file as issued, unchanged" }
     LicenseUsage:
       type: object
       required: [state, edition, items]
@@ -4419,7 +4535,7 @@ components:
         compilation and deployment never use it.
       required: [addresses, sources]
       properties:
-        primary: { type: string, description: The address auto tags come from. A Host's dial address; a Node's probed egress address, else its endpoint if that is an IP address }
+        primary: { type: string, description: "The address auto tags come from. A Host's dial address; a Node's probed egress address, else its endpoint if that is an IP address" }
         addresses:
           type: array
           items: { $ref: '#/components/schemas/IPAddressInfo' }
@@ -4585,6 +4701,44 @@ components:
         expiry: { $ref: '#/components/schemas/SubURLExpiry' }
         expiry_source: { type: string, enum: [subscriber, tenant], description: Where the expiry setting comes from }
         devices: { type: integer, description: Devices in the group that are not deleted }
+    PortalAccount:
+      type: object
+      required: [login, status, mfa_enabled, created_at, sessions]
+      properties:
+        login: { type: string, description: An email address or a user name the operator chose; unique in the tenant }
+        status: { type: string, enum: [invited, invite_expired, active, disabled], description: 'invited: no password yet; invite_expired: its last invite link ran out unused' }
+        mfa_enabled: { type: boolean, description: The subscriber set up an authenticator app }
+        created_at: { type: string, format: date-time }
+        last_login_at: { type: string, format: date-time }
+        password_set_at: { type: string, format: date-time }
+        invite_expires_at: { type: string, format: date-time, description: 'While invited: when the last invite link stops working' }
+        sessions: { type: integer, description: Live portal sessions }
+    PortalAccountUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        login: { type: string, minLength: 1, maxLength: 254 }
+        status: { type: string, enum: [active, disabled], description: 'disabled ends every session; active enables it again (an account that never set a password stays invited)' }
+    PortalInvite:
+      type: object
+      properties:
+        login: { type: string, minLength: 1, maxLength: 254, description: 'Needed when the subscriber has no account yet; changes the login of one not yet accepted' }
+        email: { type: boolean, default: true, description: Email the link when the login is an email address and a mail server is set }
+    PortalLinkOptions:
+      type: object
+      properties:
+        email: { type: boolean, default: false, description: Email the link when the login is an email address and a mail server is set }
+    PortalLink:
+      type: object
+      required: [kind, path, expires_at, emailed, account]
+      properties:
+        kind: { type: string, enum: [invite, reset] }
+        url: { type: string, description: 'The link; absent while the tenant has no portal-kind domain. It works once.' }
+        path: { type: string, description: The link without the scheme and domain }
+        expires_at: { type: string, format: date-time }
+        emailed: { type: boolean }
+        email_error: { type: string, description: "Why the email was not sent, when it was asked for and failed" }
+        account: { $ref: '#/components/schemas/PortalAccount' }
     DeviceGroupChange:
       type: object
       properties:

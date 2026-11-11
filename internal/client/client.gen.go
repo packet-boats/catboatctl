@@ -326,6 +326,20 @@ const (
 	PlanStepSkipOffline PlanStepSkip = "offline"
 )
 
+// Defines values for PortalAccountStatus.
+const (
+	PortalAccountStatusActive        PortalAccountStatus = "active"
+	PortalAccountStatusDisabled      PortalAccountStatus = "disabled"
+	PortalAccountStatusInviteExpired PortalAccountStatus = "invite_expired"
+	PortalAccountStatusInvited       PortalAccountStatus = "invited"
+)
+
+// Defines values for PortalAccountUpdateStatus.
+const (
+	PortalAccountUpdateStatusActive   PortalAccountUpdateStatus = "active"
+	PortalAccountUpdateStatusDisabled PortalAccountUpdateStatus = "disabled"
+)
+
 // Defines values for PortalCertificateSource.
 const (
 	PortalCertificateSourceAcme     PortalCertificateSource = "acme"
@@ -348,6 +362,12 @@ const (
 const (
 	PortalDomainCreateKindPortal       PortalDomainCreateKind = "portal"
 	PortalDomainCreateKindSubscription PortalDomainCreateKind = "subscription"
+)
+
+// Defines values for PortalLinkKind.
+const (
+	Invite PortalLinkKind = "invite"
+	Reset  PortalLinkKind = "reset"
 )
 
 // Defines values for QuotaPeriod.
@@ -450,12 +470,28 @@ const (
 	SubURLExpiryModeService SubURLExpiryMode = "service"
 )
 
+// Defines values for SubscriberDeviceSelfService.
+const (
+	SubscriberDeviceSelfServiceOff    SubscriberDeviceSelfService = "off"
+	SubscriberDeviceSelfServiceOn     SubscriberDeviceSelfService = "on"
+	SubscriberDeviceSelfServiceTenant SubscriberDeviceSelfService = "tenant"
+)
+
+// Defines values for SubscriberPortalAccount.
+const (
+	SubscriberPortalAccountActive        SubscriberPortalAccount = "active"
+	SubscriberPortalAccountDisabled      SubscriberPortalAccount = "disabled"
+	SubscriberPortalAccountInviteExpired SubscriberPortalAccount = "invite_expired"
+	SubscriberPortalAccountInvited       SubscriberPortalAccount = "invited"
+	SubscriberPortalAccountNone          SubscriberPortalAccount = "none"
+)
+
 // Defines values for SubscriberStatus.
 const (
-	Active    SubscriberStatus = "active"
-	Deleted   SubscriberStatus = "deleted"
-	Expired   SubscriberStatus = "expired"
-	Suspended SubscriberStatus = "suspended"
+	SubscriberStatusActive    SubscriberStatus = "active"
+	SubscriberStatusDeleted   SubscriberStatus = "deleted"
+	SubscriberStatusExpired   SubscriberStatus = "expired"
+	SubscriberStatusSuspended SubscriberStatus = "suspended"
 )
 
 // Defines values for SubscriberSubURLExpiryMode.
@@ -464,6 +500,13 @@ const (
 	SubscriberSubURLExpiryModeNever   SubscriberSubURLExpiryMode = "never"
 	SubscriberSubURLExpiryModeService SubscriberSubURLExpiryMode = "service"
 	SubscriberSubURLExpiryModeTenant  SubscriberSubURLExpiryMode = "tenant"
+)
+
+// Defines values for SubscriberUpdateDeviceSelfService.
+const (
+	SubscriberUpdateDeviceSelfServiceOff    SubscriberUpdateDeviceSelfService = "off"
+	SubscriberUpdateDeviceSelfServiceOn     SubscriberUpdateDeviceSelfService = "on"
+	SubscriberUpdateDeviceSelfServiceTenant SubscriberUpdateDeviceSelfService = "tenant"
 )
 
 // Defines values for TenantChargeMode.
@@ -948,10 +991,13 @@ type Credential struct {
 	KeyRotatedAt *time.Time `json:"key_rotated_at,omitempty"`
 
 	// LastFetchedAt When the device last got its configuration through its subscription URL
-	LastFetchedAt *time.Time       `json:"last_fetched_at,omitempty"`
-	Name          string           `json:"name"`
-	RevokedAt     *time.Time       `json:"revoked_at,omitempty"`
-	Status        CredentialStatus `json:"status"`
+	LastFetchedAt *time.Time `json:"last_fetched_at,omitempty"`
+	Name          string     `json:"name"`
+	RevokedAt     *time.Time `json:"revoked_at,omitempty"`
+
+	// SelfService The subscriber added it in the portal
+	SelfService *bool            `json:"self_service,omitempty"`
+	Status      CredentialStatus `json:"status"`
 }
 
 // CredentialStatus defines model for Credential.Status.
@@ -1070,7 +1116,7 @@ type DeviceLogin struct {
 	DeviceCode string    `json:"device_code"`
 	ExpiresAt  time.Time `json:"expires_at"`
 
-	// Interval Seconds to wait between redeem calls
+	// Interval Seconds to wait between redeem calls, example: 5
 	Interval int `json:"interval"`
 
 	// UserCode Shown to the operator, who checks it in the console. Eight letters in two groups, without easily confused letters.
@@ -1091,10 +1137,10 @@ type DeviceLoginRequest struct {
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
 	ExpiresAt time.Time  `json:"expires_at"`
 
-	// Label The label the client sent
+	// Label The label the client sent, such as catboatctl@laptop
 	Label *string `json:"label,omitempty"`
 
-	// SourceAddress The address that started the sign-in
+	// SourceAddress The address that started the sign-in, as the control plane saw it
 	SourceAddress *string                 `json:"source_address,omitempty"`
 	State         DeviceLoginRequestState `json:"state"`
 	UserCode      string                  `json:"user_code"`
@@ -1260,7 +1306,7 @@ type Host struct {
 	// PolicyStale The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it
 	PolicyStale *bool `json:"policy_stale,omitempty"`
 
-	// SourceAddress Local address the Host dials from
+	// SourceAddress Local address the Host dials from, if the Agent pins one
 	SourceAddress *string    `json:"source_address,omitempty"`
 	Status        HostStatus `json:"status"`
 
@@ -1319,7 +1365,7 @@ type HostStats struct {
 	// SystemStepSeconds 300 for 24h, 3600 for 7d
 	SystemStepSeconds int `json:"system_step_seconds"`
 
-	// To End of the last slot
+	// To End of the last slot, which is still filling
 	To time.Time `json:"to"`
 
 	// TrafficSeries Bytes on the metered interfaces by UTC hour, summed over interfaces, oldest first; hours with no reading are left out
@@ -1545,7 +1591,7 @@ type IPInfo struct {
 	Addresses  []IPAddressInfo `json:"addresses"`
 	LookedUpAt *time.Time      `json:"looked_up_at,omitempty"`
 
-	// Primary The address auto tags come from. A Host's dial address; a Node's probed egress address
+	// Primary The address auto tags come from. A Host's dial address; a Node's probed egress address, else its endpoint if that is an IP address
 	Primary *string        `json:"primary,omitempty"`
 	Sources []IPDataSource `json:"sources"`
 }
@@ -1556,7 +1602,7 @@ type ImpactSummary struct {
 	Changes *RouteChanges `json:"changes,omitempty"`
 	Devices int           `json:"devices"`
 
-	// EgressFrom Exit before the change
+	// EgressFrom Exit before the change, when it changes
 	EgressFrom            *string `json:"egress_from,omitempty"`
 	EgressTo              *string `json:"egress_to,omitempty"`
 	FixedEgressChanges    bool    `json:"fixed_egress_changes"`
@@ -1758,7 +1804,7 @@ type LicenseState string
 
 // LicenseImport defines model for LicenseImport.
 type LicenseImport struct {
-	// License The License file as issued
+	// License The License file as issued, unchanged
 	License string `json:"license"`
 }
 
@@ -2032,6 +2078,42 @@ type PlanStepRole string
 // PlanStepSkip Only in a plan that removes a route. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
 type PlanStepSkip string
 
+// PortalAccount defines model for PortalAccount.
+type PortalAccount struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// InviteExpiresAt While invited: when the last invite link stops working
+	InviteExpiresAt *time.Time `json:"invite_expires_at,omitempty"`
+	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
+
+	// Login An email address or a user name the operator chose; unique in the tenant
+	Login string `json:"login"`
+
+	// MfaEnabled The subscriber set up an authenticator app
+	MfaEnabled    bool       `json:"mfa_enabled"`
+	PasswordSetAt *time.Time `json:"password_set_at,omitempty"`
+
+	// Sessions Live portal sessions
+	Sessions int `json:"sessions"`
+
+	// Status invited: no password yet; invite_expired: its last invite link ran out unused
+	Status PortalAccountStatus `json:"status"`
+}
+
+// PortalAccountStatus invited: no password yet; invite_expired: its last invite link ran out unused
+type PortalAccountStatus string
+
+// PortalAccountUpdate defines model for PortalAccountUpdate.
+type PortalAccountUpdate struct {
+	Login *string `json:"login,omitempty"`
+
+	// Status disabled ends every session; active enables it again (an account that never set a password stays invited)
+	Status *PortalAccountUpdateStatus `json:"status,omitempty"`
+}
+
+// PortalAccountUpdateStatus disabled ends every session; active enables it again (an account that never set a password stays invited)
+type PortalAccountUpdateStatus string
+
 // PortalCertificate defines model for PortalCertificate.
 type PortalCertificate struct {
 	DnsCredential *DNSCredentialRef `json:"dns_credential,omitempty"`
@@ -2104,6 +2186,41 @@ type PortalDomainCreate struct {
 
 // PortalDomainCreateKind subscription: serves /sub/* only, and URLs use it
 type PortalDomainCreateKind string
+
+// PortalInvite defines model for PortalInvite.
+type PortalInvite struct {
+	// Email Email the link when the login is an email address and a mail server is set
+	Email *bool `json:"email,omitempty"`
+
+	// Login Needed when the subscriber has no account yet; changes the login of one not yet accepted
+	Login *string `json:"login,omitempty"`
+}
+
+// PortalLink defines model for PortalLink.
+type PortalLink struct {
+	Account PortalAccount `json:"account"`
+
+	// EmailError Why the email was not sent, when it was asked for and failed
+	EmailError *string        `json:"email_error,omitempty"`
+	Emailed    bool           `json:"emailed"`
+	ExpiresAt  time.Time      `json:"expires_at"`
+	Kind       PortalLinkKind `json:"kind"`
+
+	// Path The link without the scheme and domain
+	Path string `json:"path"`
+
+	// Url The link; absent while the tenant has no portal-kind domain. It works once.
+	Url *string `json:"url,omitempty"`
+}
+
+// PortalLinkKind defines model for PortalLink.Kind.
+type PortalLinkKind string
+
+// PortalLinkOptions defines model for PortalLinkOptions.
+type PortalLinkOptions struct {
+	// Email Email the link when the login is an email address and a mail server is set
+	Email *bool `json:"email,omitempty"`
+}
 
 // PortalListener defines model for PortalListener.
 type PortalListener struct {
@@ -2532,7 +2649,7 @@ type RouteRemovalImpact struct {
 	// Devices Devices that can use the route now; they lose it
 	Devices int `json:"devices"`
 
-	// DevicesWithoutRoutes Of those
+	// DevicesWithoutRoutes Of those, the devices that have no other route left
 	DevicesWithoutRoutes int `json:"devices_without_routes"`
 
 	// SkippedHosts Hosts whose Agent is offline, which are sent nothing
@@ -2655,17 +2772,29 @@ type Subscriber struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// DeviceCount In lists: the devices the subscriber has, revoked ones included and deleted ones not
-	DeviceCount *int               `json:"device_count,omitempty"`
-	ExternalId  *string            `json:"external_id,omitempty"`
-	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
-	PeriodUsage *UsageTotals       `json:"period_usage,omitempty"`
-	Status      SubscriberStatus   `json:"status"`
+	DeviceCount *int `json:"device_count,omitempty"`
+
+	// DeviceSelfService Its own setting for adding and removing devices in the portal; tenant follows the tenant setting
+	DeviceSelfService *SubscriberDeviceSelfService `json:"device_self_service,omitempty"`
+	ExternalId        *string                      `json:"external_id,omitempty"`
+	Id                openapi_types.UUID           `json:"id"`
+	Name              string                       `json:"name"`
+	PeriodUsage       *UsageTotals                 `json:"period_usage,omitempty"`
+
+	// PortalAccount In lists and on GET: the state of its portal login account
+	PortalAccount *SubscriberPortalAccount `json:"portal_account,omitempty"`
+	Status        SubscriberStatus         `json:"status"`
 
 	// SubUrlExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
 	SubUrlExpiry *SubscriberSubURLExpiry `json:"sub_url_expiry,omitempty"`
 	Tags         *[]Tag                  `json:"tags,omitempty"`
 }
+
+// SubscriberDeviceSelfService Its own setting for adding and removing devices in the portal; tenant follows the tenant setting
+type SubscriberDeviceSelfService string
+
+// SubscriberPortalAccount In lists and on GET: the state of its portal login account
+type SubscriberPortalAccount string
 
 // SubscriberStatus defines model for Subscriber.Status.
 type SubscriberStatus string
@@ -2689,11 +2818,16 @@ type SubscriberSubURLExpiryMode string
 
 // SubscriberUpdate defines model for SubscriberUpdate.
 type SubscriberUpdate struct {
-	Name *string `json:"name,omitempty"`
+	// DeviceSelfService Whether the subscriber adds and removes its own devices in the portal; tenant follows the tenant setting
+	DeviceSelfService *SubscriberUpdateDeviceSelfService `json:"device_self_service,omitempty"`
+	Name              *string                            `json:"name,omitempty"`
 
 	// SubUrlExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
 	SubUrlExpiry *SubscriberSubURLExpiry `json:"sub_url_expiry,omitempty"`
 }
+
+// SubscriberUpdateDeviceSelfService Whether the subscriber adds and removes its own devices in the portal; tenant follows the tenant setting
+type SubscriberUpdateDeviceSelfService string
 
 // SubscriberUsage defines model for SubscriberUsage.
 type SubscriberUsage struct {
@@ -2774,16 +2908,25 @@ type TagCount struct {
 // Tenant defines model for Tenant.
 type Tenant struct {
 	// BillingTimezone IANA time zone of day and period boundaries
-	BillingTimezone string             `json:"billing_timezone"`
-	BudgetTtlHours  int                `json:"budget_ttl_hours"`
-	ChargeMode      TenantChargeMode   `json:"charge_mode"`
-	CurrentPeriod   Period             `json:"current_period"`
-	Id              openapi_types.UUID `json:"id"`
-	Name            string             `json:"name"`
+	BillingTimezone string           `json:"billing_timezone"`
+	BudgetTtlHours  int              `json:"budget_ttl_hours"`
+	ChargeMode      TenantChargeMode `json:"charge_mode"`
+	CurrentPeriod   Period           `json:"current_period"`
+
+	// DeviceAddAllowance Devices a subscriber may add in the portal in a rolling 7 days: its device limit plus this
+	DeviceAddAllowance int `json:"device_add_allowance"`
+
+	// DeviceSelfService Subscribers add and remove their own devices in the portal, unless a subscriber is set otherwise
+	DeviceSelfService bool               `json:"device_self_service"`
+	Id                openapi_types.UUID `json:"id"`
+	Name              string             `json:"name"`
 
 	// OfflineFailClosedHours Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        int  `json:"period_anchor_day"`
+
+	// PortalMfaRequired Every portal account must set up an authenticator app
+	PortalMfaRequired bool `json:"portal_mfa_required"`
 
 	// PublishNoteRequired Every publish needs a note
 	PublishNoteRequired *bool `json:"publish_note_required,omitempty"`
@@ -2812,12 +2955,17 @@ type TenantSummary struct {
 
 // TenantUpdate defines model for TenantUpdate.
 type TenantUpdate struct {
-	BillingTimezone *string `json:"billing_timezone,omitempty"`
-	BudgetTtlHours  *int    `json:"budget_ttl_hours,omitempty"`
+	BillingTimezone    *string `json:"billing_timezone,omitempty"`
+	BudgetTtlHours     *int    `json:"budget_ttl_hours,omitempty"`
+	DeviceAddAllowance *int    `json:"device_add_allowance,omitempty"`
+	DeviceSelfService  *bool   `json:"device_self_service,omitempty"`
 
 	// OfflineFailClosedHours Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        *int `json:"period_anchor_day,omitempty"`
+
+	// PortalMfaRequired Require an authenticator app on every portal account; accounts without one set one up at their next sign-in
+	PortalMfaRequired *bool `json:"portal_mfa_required,omitempty"`
 
 	// PublishNoteRequired Require a note on every publish of the tenant's routes
 	PublishNoteRequired *bool `json:"publish_note_required,omitempty"`
@@ -2939,7 +3087,7 @@ type UsageSummary struct {
 	// Timezone The tenant's billing time zone
 	Timezone string `json:"timezone"`
 
-	// To End of the last bucket
+	// To End of the last bucket, which is still filling
 	To time.Time `json:"to"`
 
 	// TopRoutes With top, the routes with the most traffic, most first; retired routes included
@@ -3488,6 +3636,15 @@ type RenewDeviceGroupJSONRequestBody = DeviceGroupChange
 // RotateDeviceGroupJSONRequestBody defines body for RotateDeviceGroup for application/json ContentType.
 type RotateDeviceGroupJSONRequestBody = DeviceGroupChange
 
+// UpdatePortalAccountJSONRequestBody defines body for UpdatePortalAccount for application/json ContentType.
+type UpdatePortalAccountJSONRequestBody = PortalAccountUpdate
+
+// InvitePortalAccountJSONRequestBody defines body for InvitePortalAccount for application/json ContentType.
+type InvitePortalAccountJSONRequestBody = PortalInvite
+
+// CreatePortalResetLinkJSONRequestBody defines body for CreatePortalResetLink for application/json ContentType.
+type CreatePortalResetLinkJSONRequestBody = PortalLinkOptions
+
 // ApplyTagsJSONRequestBody defines body for ApplyTags for application/json ContentType.
 type ApplyTagsJSONRequestBody = TagApply
 
@@ -4021,6 +4178,30 @@ type ClientInterface interface {
 	RotateDeviceGroupWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	RotateDeviceGroup(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePortalAccount request
+	DeletePortalAccount(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPortalAccount request
+	GetPortalAccount(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePortalAccountWithBody request with any body
+	UpdatePortalAccountWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdatePortalAccount(ctx context.Context, id ID, body UpdatePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// InvitePortalAccountWithBody request with any body
+	InvitePortalAccountWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	InvitePortalAccount(ctx context.Context, id ID, body InvitePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePortalResetLinkWithBody request with any body
+	CreatePortalResetLinkWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreatePortalResetLink(ctx context.Context, id ID, body CreatePortalResetLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResetPortalMFA request
+	ResetPortalMFA(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscriberUsage request
 	GetSubscriberUsage(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6029,6 +6210,114 @@ func (c *Client) RotateDeviceGroupWithBody(ctx context.Context, id ID, contentTy
 
 func (c *Client) RotateDeviceGroup(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRotateDeviceGroupRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeletePortalAccount(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePortalAccountRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetPortalAccount(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPortalAccountRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePortalAccountWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePortalAccountRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePortalAccount(ctx context.Context, id ID, body UpdatePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePortalAccountRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) InvitePortalAccountWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInvitePortalAccountRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) InvitePortalAccount(ctx context.Context, id ID, body InvitePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInvitePortalAccountRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreatePortalResetLinkWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortalResetLinkRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreatePortalResetLink(ctx context.Context, id ID, body CreatePortalResetLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortalResetLinkRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ResetPortalMFA(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResetPortalMFARequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -11934,6 +12223,249 @@ func NewRotateDeviceGroupRequestWithBody(server string, id ID, contentType strin
 	return req, nil
 }
 
+// NewDeletePortalAccountRequest generates requests for DeletePortalAccount
+func NewDeletePortalAccountRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/portal-account", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPortalAccountRequest generates requests for GetPortalAccount
+func NewGetPortalAccountRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/portal-account", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePortalAccountRequest calls the generic UpdatePortalAccount builder with application/json body
+func NewUpdatePortalAccountRequest(server string, id ID, body UpdatePortalAccountJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePortalAccountRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdatePortalAccountRequestWithBody generates requests for UpdatePortalAccount with any type of body
+func NewUpdatePortalAccountRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/portal-account", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewInvitePortalAccountRequest calls the generic InvitePortalAccount builder with application/json body
+func NewInvitePortalAccountRequest(server string, id ID, body InvitePortalAccountJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewInvitePortalAccountRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewInvitePortalAccountRequestWithBody generates requests for InvitePortalAccount with any type of body
+func NewInvitePortalAccountRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/portal-account:invite", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreatePortalResetLinkRequest calls the generic CreatePortalResetLink builder with application/json body
+func NewCreatePortalResetLinkRequest(server string, id ID, body CreatePortalResetLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePortalResetLinkRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCreatePortalResetLinkRequestWithBody generates requests for CreatePortalResetLink with any type of body
+func NewCreatePortalResetLinkRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/portal-account:password-reset-link", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewResetPortalMFARequest generates requests for ResetPortalMFA
+func NewResetPortalMFARequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/portal-account:reset-mfa", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetSubscriberUsageRequest generates requests for GetSubscriberUsage
 func NewGetSubscriberUsageRequest(server string, id ID, params *GetSubscriberUsageParams) (*http.Request, error) {
 	var err error
@@ -13022,6 +13554,30 @@ type ClientWithResponsesInterface interface {
 
 	RotateDeviceGroupWithResponse(ctx context.Context, id ID, body RotateDeviceGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateDeviceGroupResponse, error)
 
+	// DeletePortalAccountWithResponse request
+	DeletePortalAccountWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeletePortalAccountResponse, error)
+
+	// GetPortalAccountWithResponse request
+	GetPortalAccountWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetPortalAccountResponse, error)
+
+	// UpdatePortalAccountWithBodyWithResponse request with any body
+	UpdatePortalAccountWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePortalAccountResponse, error)
+
+	UpdatePortalAccountWithResponse(ctx context.Context, id ID, body UpdatePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePortalAccountResponse, error)
+
+	// InvitePortalAccountWithBodyWithResponse request with any body
+	InvitePortalAccountWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InvitePortalAccountResponse, error)
+
+	InvitePortalAccountWithResponse(ctx context.Context, id ID, body InvitePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*InvitePortalAccountResponse, error)
+
+	// CreatePortalResetLinkWithBodyWithResponse request with any body
+	CreatePortalResetLinkWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortalResetLinkResponse, error)
+
+	CreatePortalResetLinkWithResponse(ctx context.Context, id ID, body CreatePortalResetLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortalResetLinkResponse, error)
+
+	// ResetPortalMFAWithResponse request
+	ResetPortalMFAWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResetPortalMFAResponse, error)
+
 	// GetSubscriberUsageWithResponse request
 	GetSubscriberUsageWithResponse(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*GetSubscriberUsageResponse, error)
 
@@ -13697,7 +14253,7 @@ type ListHostsResponse struct {
 		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 		Offset int `json:"offset"`
 
-		// Total Everything that matches the search and filters
+		// Total Everything that matches the search and filters, on every page
 		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
@@ -14547,7 +15103,7 @@ type ListNodesResponse struct {
 		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 		Offset int `json:"offset"`
 
-		// Total Everything that matches the search and filters
+		// Total Everything that matches the search and filters, on every page
 		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
@@ -15326,7 +15882,7 @@ type ListRouteInstancesResponse struct {
 		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 		Offset int `json:"offset"`
 
-		// Total Everything that matches the search and filters
+		// Total Everything that matches the search and filters, on every page
 		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
@@ -15569,7 +16125,7 @@ type ListSubscribersResponse struct {
 		// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 		Offset int `json:"offset"`
 
-		// Total Everything that matches the search and filters
+		// Total Everything that matches the search and filters, on every page
 		Total int `json:"total"`
 	}
 	ApplicationproblemJSONDefault *Problem
@@ -15999,6 +16555,143 @@ func (r RotateDeviceGroupResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RotateDeviceGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeletePortalAccountResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePortalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePortalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetPortalAccountResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalAccount
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPortalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPortalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdatePortalAccountResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalAccount
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePortalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePortalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type InvitePortalAccountResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalLink
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r InvitePortalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r InvitePortalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreatePortalResetLinkResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalLink
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePortalResetLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePortalResetLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ResetPortalMFAResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PortalAccount
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetPortalMFAResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetPortalMFAResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -17771,6 +18464,84 @@ func (c *ClientWithResponses) RotateDeviceGroupWithResponse(ctx context.Context,
 	return ParseRotateDeviceGroupResponse(rsp)
 }
 
+// DeletePortalAccountWithResponse request returning *DeletePortalAccountResponse
+func (c *ClientWithResponses) DeletePortalAccountWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeletePortalAccountResponse, error) {
+	rsp, err := c.DeletePortalAccount(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePortalAccountResponse(rsp)
+}
+
+// GetPortalAccountWithResponse request returning *GetPortalAccountResponse
+func (c *ClientWithResponses) GetPortalAccountWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetPortalAccountResponse, error) {
+	rsp, err := c.GetPortalAccount(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPortalAccountResponse(rsp)
+}
+
+// UpdatePortalAccountWithBodyWithResponse request with arbitrary body returning *UpdatePortalAccountResponse
+func (c *ClientWithResponses) UpdatePortalAccountWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePortalAccountResponse, error) {
+	rsp, err := c.UpdatePortalAccountWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePortalAccountResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdatePortalAccountWithResponse(ctx context.Context, id ID, body UpdatePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePortalAccountResponse, error) {
+	rsp, err := c.UpdatePortalAccount(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePortalAccountResponse(rsp)
+}
+
+// InvitePortalAccountWithBodyWithResponse request with arbitrary body returning *InvitePortalAccountResponse
+func (c *ClientWithResponses) InvitePortalAccountWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InvitePortalAccountResponse, error) {
+	rsp, err := c.InvitePortalAccountWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInvitePortalAccountResponse(rsp)
+}
+
+func (c *ClientWithResponses) InvitePortalAccountWithResponse(ctx context.Context, id ID, body InvitePortalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*InvitePortalAccountResponse, error) {
+	rsp, err := c.InvitePortalAccount(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInvitePortalAccountResponse(rsp)
+}
+
+// CreatePortalResetLinkWithBodyWithResponse request with arbitrary body returning *CreatePortalResetLinkResponse
+func (c *ClientWithResponses) CreatePortalResetLinkWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortalResetLinkResponse, error) {
+	rsp, err := c.CreatePortalResetLinkWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePortalResetLinkResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreatePortalResetLinkWithResponse(ctx context.Context, id ID, body CreatePortalResetLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortalResetLinkResponse, error) {
+	rsp, err := c.CreatePortalResetLink(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePortalResetLinkResponse(rsp)
+}
+
+// ResetPortalMFAWithResponse request returning *ResetPortalMFAResponse
+func (c *ClientWithResponses) ResetPortalMFAWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResetPortalMFAResponse, error) {
+	rsp, err := c.ResetPortalMFA(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResetPortalMFAResponse(rsp)
+}
+
 // GetSubscriberUsageWithResponse request returning *GetSubscriberUsageResponse
 func (c *ClientWithResponses) GetSubscriberUsageWithResponse(ctx context.Context, id ID, params *GetSubscriberUsageParams, reqEditors ...RequestEditorFn) (*GetSubscriberUsageResponse, error) {
 	rsp, err := c.GetSubscriberUsage(ctx, id, params, reqEditors...)
@@ -18831,7 +19602,7 @@ func ParseListHostsResponse(rsp *http.Response) (*ListHostsResponse, error) {
 			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 			Offset int `json:"offset"`
 
-			// Total Everything that matches the search and filters
+			// Total Everything that matches the search and filters, on every page
 			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -20035,7 +20806,7 @@ func ParseListNodesResponse(rsp *http.Response) (*ListNodesResponse, error) {
 			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 			Offset int `json:"offset"`
 
-			// Total Everything that matches the search and filters
+			// Total Everything that matches the search and filters, on every page
 			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -21138,7 +21909,7 @@ func ParseListRouteInstancesResponse(rsp *http.Response) (*ListRouteInstancesRes
 			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 			Offset int `json:"offset"`
 
-			// Total Everything that matches the search and filters
+			// Total Everything that matches the search and filters, on every page
 			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -21481,7 +22252,7 @@ func ParseListSubscribersResponse(rsp *http.Response) (*ListSubscribersResponse,
 			// Offset Where this page starts among the matches, from 0: (page - 1) × limit, or how far a cursor has come
 			Offset int `json:"offset"`
 
-			// Total Everything that matches the search and filters
+			// Total Everything that matches the search and filters, on every page
 			Total int `json:"total"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -22066,6 +22837,197 @@ func ParseRotateDeviceGroupResponse(rsp *http.Response) (*RotateDeviceGroupRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DeviceGroup
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePortalAccountResponse parses an HTTP response from a DeletePortalAccountWithResponse call
+func ParseDeletePortalAccountResponse(rsp *http.Response) (*DeletePortalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePortalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPortalAccountResponse parses an HTTP response from a GetPortalAccountWithResponse call
+func ParseGetPortalAccountResponse(rsp *http.Response) (*GetPortalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPortalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalAccount
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePortalAccountResponse parses an HTTP response from a UpdatePortalAccountWithResponse call
+func ParseUpdatePortalAccountResponse(rsp *http.Response) (*UpdatePortalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePortalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalAccount
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseInvitePortalAccountResponse parses an HTTP response from a InvitePortalAccountWithResponse call
+func ParseInvitePortalAccountResponse(rsp *http.Response) (*InvitePortalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &InvitePortalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePortalResetLinkResponse parses an HTTP response from a CreatePortalResetLinkWithResponse call
+func ParseCreatePortalResetLinkResponse(rsp *http.Response) (*CreatePortalResetLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePortalResetLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResetPortalMFAResponse parses an HTTP response from a ResetPortalMFAWithResponse call
+func ParseResetPortalMFAResponse(rsp *http.Response) (*ResetPortalMFAResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResetPortalMFAResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PortalAccount
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
