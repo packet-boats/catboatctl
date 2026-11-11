@@ -245,6 +245,44 @@ flagged device gets a new URL and key, as with `devices report-leak`, and the
 subscriber is emailed when their login is an email address and a mail server
 is set. Only the tenant owner changes the rules.
 
+### Client rules
+
+A device's client configuration decides what goes through Catboat, what goes
+directly and what is refused, and which routes the client offers in which
+route groups. A preset holds the rules and groups; every device uses the
+tenant's default preset unless it chose another, and can add rules and groups
+of its own that go first. The built-in preset, All through Catboat, sends
+everything through Catboat and LAN and local addresses directly. Presets are
+YAML files: `show` writes one with the routes it may name, `apply` creates or
+changes the preset the file names, and `test` says where destinations go
+before anything is saved.
+
+```sh
+catboatctl client-rules list
+catboatctl client-rules show Streaming > streaming.yaml
+catboatctl client-rules test -f streaming.yaml www.example.com 192.168.1.1
+catboatctl client-rules apply -f streaming.yaml [--default] [--subscriber-selectable=false]
+catboatctl client-rules set-default builtin        # or a preset's name
+catboatctl client-rules delete Streaming
+catboatctl client-rules settings --lan-bypass=false --subscriber-override=true --urltest-url https://cp.example/204
+
+catboatctl devices rules --subscriber alice --device phone > phone.yaml
+catboatctl devices set-rules --subscriber alice --device phone -f phone.yaml [--preset Streaming|default]
+catboatctl devices test-rules --subscriber alice --device phone www.example.com
+catboatctl devices reset-rules --subscriber alice --device phone
+catboatctl subscribers set-rule-override alice off  # or on, tenant
+```
+
+A rule matches domains, domains and the names under them, domains that
+contain a word, or IP ranges, and sends them through Catboat, through a route
+or group, directly, or nowhere. Groups nest at most three deep below the top
+group, Catboat, and pick their member in the client or by latency. A device
+gets only the groups and rules its routes can serve; a rule whose route it
+doesn't have goes through Catboat. Devices take a change at their next
+update, within 12 hours, and their subscription URLs stay the same.
+Subscribers change their own devices' rules in the portal unless the tenant
+or `set-rule-override` says otherwise.
+
 ### Display names
 
 A Host, Node or route keeps its name, which commands, route files and logs

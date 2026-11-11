@@ -108,6 +108,75 @@ const (
 	ClientConfigFormatUri     ClientConfigFormat = "uri"
 )
 
+// Defines values for ClientRuleAction.
+const (
+	ClientRuleActionDirect ClientRuleAction = "direct"
+	ClientRuleActionProxy  ClientRuleAction = "proxy"
+	ClientRuleActionReject ClientRuleAction = "reject"
+	ClientRuleActionRoute  ClientRuleAction = "route"
+)
+
+// Defines values for ClientRuleGroupType.
+const (
+	ClientRuleGroupTypeAuto   ClientRuleGroupType = "auto"
+	ClientRuleGroupTypeSelect ClientRuleGroupType = "select"
+)
+
+// Defines values for ClientRulePlanFinal.
+const (
+	ClientRulePlanFinalDirect ClientRulePlanFinal = "direct"
+	ClientRulePlanFinalProxy  ClientRulePlanFinal = "proxy"
+)
+
+// Defines values for ClientRulePlanGroupType.
+const (
+	ClientRulePlanGroupTypeAuto   ClientRulePlanGroupType = "auto"
+	ClientRulePlanGroupTypeSelect ClientRulePlanGroupType = "select"
+)
+
+// Defines values for ClientRulePlanRuleAction.
+const (
+	ClientRulePlanRuleActionDirect ClientRulePlanRuleAction = "direct"
+	ClientRulePlanRuleActionProxy  ClientRulePlanRuleAction = "proxy"
+	ClientRulePlanRuleActionReject ClientRulePlanRuleAction = "reject"
+	ClientRulePlanRuleActionRoute  ClientRulePlanRuleAction = "route"
+)
+
+// Defines values for ClientRulePlanRuleSource.
+const (
+	ClientRulePlanRuleSourceDevice ClientRulePlanRuleSource = "device"
+	ClientRulePlanRuleSourcePreset ClientRulePlanRuleSource = "preset"
+)
+
+// Defines values for ClientRulePresetSpecFinal.
+const (
+	ClientRulePresetSpecFinalDirect ClientRulePresetSpecFinal = "direct"
+	ClientRulePresetSpecFinalProxy  ClientRulePresetSpecFinal = "proxy"
+)
+
+// Defines values for ClientRuleTestResultAction.
+const (
+	Direct ClientRuleTestResultAction = "direct"
+	Reject ClientRuleTestResultAction = "reject"
+	Route  ClientRuleTestResultAction = "route"
+)
+
+// Defines values for ClientRuleTestResultKind.
+const (
+	Domain  ClientRuleTestResultKind = "domain"
+	Invalid ClientRuleTestResultKind = "invalid"
+	Ip      ClientRuleTestResultKind = "ip"
+)
+
+// Defines values for ClientRuleTestStepSource.
+const (
+	ClientRuleTestStepSourceDevice ClientRuleTestStepSource = "device"
+	ClientRuleTestStepSourceFinal  ClientRuleTestStepSource = "final"
+	ClientRuleTestStepSourceIpv6   ClientRuleTestStepSource = "ipv6"
+	ClientRuleTestStepSourceLan    ClientRuleTestStepSource = "lan"
+	ClientRuleTestStepSourcePreset ClientRuleTestStepSource = "preset"
+)
+
 // Defines values for CredentialLeakSuspected.
 const (
 	CredentialLeakSuspectedKeyShared  CredentialLeakSuspected = "key_shared"
@@ -485,6 +554,13 @@ const (
 	SubURLExpiryModeService SubURLExpiryMode = "service"
 )
 
+// Defines values for SubscriberClientRuleOverride.
+const (
+	SubscriberClientRuleOverrideOff    SubscriberClientRuleOverride = "off"
+	SubscriberClientRuleOverrideOn     SubscriberClientRuleOverride = "on"
+	SubscriberClientRuleOverrideTenant SubscriberClientRuleOverride = "tenant"
+)
+
 // Defines values for SubscriberDeviceSelfService.
 const (
 	SubscriberDeviceSelfServiceOff    SubscriberDeviceSelfService = "off"
@@ -515,6 +591,13 @@ const (
 	SubscriberSubURLExpiryModeNever   SubscriberSubURLExpiryMode = "never"
 	SubscriberSubURLExpiryModeService SubscriberSubURLExpiryMode = "service"
 	SubscriberSubURLExpiryModeTenant  SubscriberSubURLExpiryMode = "tenant"
+)
+
+// Defines values for SubscriberUpdateClientRuleOverride.
+const (
+	SubscriberUpdateClientRuleOverrideOff    SubscriberUpdateClientRuleOverride = "off"
+	SubscriberUpdateClientRuleOverrideOn     SubscriberUpdateClientRuleOverride = "on"
+	SubscriberUpdateClientRuleOverrideTenant SubscriberUpdateClientRuleOverride = "tenant"
 )
 
 // Defines values for SubscriberUpdateDeviceSelfService.
@@ -904,6 +987,230 @@ type ClientConfig struct {
 // ClientConfigFormat defines model for ClientConfig.Format.
 type ClientConfigFormat string
 
+// ClientRule defines model for ClientRule.
+type ClientRule struct {
+	// Action proxy: the top group Catboat; route: the target
+	Action ClientRuleAction `json:"action"`
+
+	// Match One kind of condition and its values; any value matches
+	Match ClientRuleMatch `json:"match"`
+
+	// Target route/<route ID> or group/<name>, for the route action only
+	Target *string `json:"target,omitempty"`
+}
+
+// ClientRuleAction proxy: the top group Catboat; route: the target
+type ClientRuleAction string
+
+// ClientRuleGroup defines model for ClientRuleGroup.
+type ClientRuleGroup struct {
+	// Default The member a select group starts on; the first when absent
+	Default *string `json:"default,omitempty"`
+
+	// Members route/<route ID> and group/<name>, in order
+	Members []string `json:"members"`
+	Name    string   `json:"name"`
+
+	// Type select: chosen in the client; auto: the member with the lowest latency
+	Type ClientRuleGroupType `json:"type"`
+}
+
+// ClientRuleGroupType select: chosen in the client; auto: the member with the lowest latency
+type ClientRuleGroupType string
+
+// ClientRuleMatch One kind of condition and its values; any value matches
+type ClientRuleMatch struct {
+	Domain        *[]string `json:"domain,omitempty"`
+	DomainKeyword *[]string `json:"domain_keyword,omitempty"`
+
+	// DomainSuffix The domain and every name under it
+	DomainSuffix *[]string `json:"domain_suffix,omitempty"`
+
+	// IpCidr IPv4 or IPv6 prefixes, or single addresses
+	IpCidr *[]string `json:"ip_cidr,omitempty"`
+}
+
+// ClientRulePlan What the device's configuration does, with its routes
+type ClientRulePlan struct {
+	Final      ClientRulePlanFinal   `json:"final"`
+	Groups     []ClientRulePlanGroup `json:"groups"`
+	LanBypass  bool                  `json:"lan_bypass"`
+	RejectQuic bool                  `json:"reject_quic"`
+	Rules      []ClientRulePlanRule  `json:"rules"`
+	Top        []string              `json:"top"`
+}
+
+// ClientRulePlanFinal defines model for ClientRulePlan.Final.
+type ClientRulePlanFinal string
+
+// ClientRulePlanGroup defines model for ClientRulePlanGroup.
+type ClientRulePlanGroup struct {
+	Default *string `json:"default,omitempty"`
+
+	// Members Names in the configuration
+	Members []string                `json:"members"`
+	Name    string                  `json:"name"`
+	Type    ClientRulePlanGroupType `json:"type"`
+}
+
+// ClientRulePlanGroupType defines model for ClientRulePlanGroup.Type.
+type ClientRulePlanGroupType string
+
+// ClientRulePlanRule defines model for ClientRulePlanRule.
+type ClientRulePlanRule struct {
+	Action ClientRulePlanRuleAction `json:"action"`
+	Index  int                      `json:"index"`
+	Source ClientRulePlanRuleSource `json:"source"`
+
+	// Target The group's or route's name in the configuration
+	Target *string `json:"target,omitempty"`
+
+	// Unavailable The rule's route or group isn't the device's, so it goes through Catboat
+	Unavailable *bool `json:"unavailable,omitempty"`
+}
+
+// ClientRulePlanRuleAction defines model for ClientRulePlanRule.Action.
+type ClientRulePlanRuleAction string
+
+// ClientRulePlanRuleSource defines model for ClientRulePlanRule.Source.
+type ClientRulePlanRuleSource string
+
+// ClientRulePreset defines model for ClientRulePreset.
+type ClientRulePreset struct {
+	// Builtin All through Catboat: no rules or groups; it changes only with the tenant settings
+	Builtin     bool   `json:"builtin"`
+	Description string `json:"description"`
+
+	// Devices Devices that use it
+	Devices int `json:"devices"`
+
+	// Id The built-in preset is 00000000-0000-0000-0000-000000000000
+	Id   openapi_types.UUID   `json:"id"`
+	Name string               `json:"name"`
+	Spec ClientRulePresetSpec `json:"spec"`
+
+	// SubscriberSelectable Subscribers may choose it for their devices
+	SubscriberSelectable bool `json:"subscriber_selectable"`
+
+	// TenantDefault What devices use unless they chose another
+	TenantDefault bool       `json:"tenant_default"`
+	UpdatedAt     *time.Time `json:"updated_at,omitempty"`
+	Version       int        `json:"version"`
+}
+
+// ClientRulePresetList defines model for ClientRulePresetList.
+type ClientRulePresetList struct {
+	Items []ClientRulePreset `json:"items"`
+
+	// Routes The routes a preset may name
+	Routes []ClientRuleRoute `json:"routes"`
+}
+
+// ClientRulePresetRef defines model for ClientRulePresetRef.
+type ClientRulePresetRef struct {
+	Builtin     bool               `json:"builtin"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+}
+
+// ClientRulePresetSpec defines model for ClientRulePresetSpec.
+type ClientRulePresetSpec struct {
+	// Final What traffic that matches no rule does
+	Final  ClientRulePresetSpecFinal `json:"final"`
+	Groups []ClientRuleGroup         `json:"groups"`
+
+	// LanBypass LAN and local addresses go directly
+	LanBypass bool `json:"lan_bypass"`
+
+	// RejectQuic Refuse UDP 443, so that browsers use HTTP/2 over TCP
+	RejectQuic bool         `json:"reject_quic"`
+	Rules      []ClientRule `json:"rules"`
+
+	// Top The top group Catboat's members in order; empty lists every route
+	Top []string `json:"top"`
+}
+
+// ClientRulePresetSpecFinal What traffic that matches no rule does
+type ClientRulePresetSpecFinal string
+
+// ClientRulePresetTest defines model for ClientRulePresetTest.
+type ClientRulePresetTest struct {
+	// Inputs Domains or IP addresses
+	Inputs []string             `json:"inputs"`
+	Spec   ClientRulePresetSpec `json:"spec"`
+}
+
+// ClientRulePresetWrite defines model for ClientRulePresetWrite.
+type ClientRulePresetWrite struct {
+	Description          *string               `json:"description,omitempty"`
+	Name                 *string               `json:"name,omitempty"`
+	Spec                 *ClientRulePresetSpec `json:"spec,omitempty"`
+	SubscriberSelectable *bool                 `json:"subscriber_selectable,omitempty"`
+
+	// TenantDefault true makes it the default in place of the current one
+	TenantDefault *bool `json:"tenant_default,omitempty"`
+}
+
+// ClientRuleRoute defines model for ClientRuleRoute.
+type ClientRuleRoute struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The route's display name
+	Name string `json:"name"`
+
+	// State The route's lifecycle state
+	State *string `json:"state,omitempty"`
+}
+
+// ClientRuleTestResult defines model for ClientRuleTestResult.
+type ClientRuleTestResult struct {
+	Action *ClientRuleTestResultAction `json:"action,omitempty"`
+
+	// Auto An auto group on the way picks by latency
+	Auto  *bool                    `json:"auto,omitempty"`
+	Input string                   `json:"input"`
+	Kind  ClientRuleTestResultKind `json:"kind"`
+
+	// Path Each group's default member down to a route
+	Path *[]string `json:"path,omitempty"`
+
+	// Steps The rules checked in order; the last matched
+	Steps []ClientRuleTestStep `json:"steps"`
+
+	// Target The group or route the rule sends to
+	Target      *string `json:"target,omitempty"`
+	Unavailable *bool   `json:"unavailable,omitempty"`
+}
+
+// ClientRuleTestResultAction defines model for ClientRuleTestResult.Action.
+type ClientRuleTestResultAction string
+
+// ClientRuleTestResultKind defines model for ClientRuleTestResult.Kind.
+type ClientRuleTestResultKind string
+
+// ClientRuleTestResults defines model for ClientRuleTestResults.
+type ClientRuleTestResults struct {
+	Results []ClientRuleTestResult `json:"results"`
+}
+
+// ClientRuleTestStep defines model for ClientRuleTestStep.
+type ClientRuleTestStep struct {
+	Index   int                      `json:"index"`
+	Matched bool                     `json:"matched"`
+	Source  ClientRuleTestStepSource `json:"source"`
+}
+
+// ClientRuleTestStepSource defines model for ClientRuleTestStep.Source.
+type ClientRuleTestStepSource string
+
+// ClientRulesConvert defines model for ClientRulesConvert.
+type ClientRulesConvert struct {
+	Device *DeviceRulesWrite      `json:"device,omitempty"`
+	Preset *ClientRulePresetWrite `json:"preset,omitempty"`
+	Yaml   *string                `json:"yaml,omitempty"`
+}
+
 // ConfigChange defines model for ConfigChange.
 type ConfigChange struct {
 	From *interface{} `json:"from,omitempty"`
@@ -1181,6 +1488,63 @@ type DeviceLoginRequestState string
 // DeviceLoginStart defines model for DeviceLoginStart.
 type DeviceLoginStart struct {
 	Label *string `json:"label,omitempty"`
+}
+
+// DeviceRules defines model for DeviceRules.
+type DeviceRules struct {
+	// Groups The device's own groups
+	Groups []ClientRuleGroup `json:"groups"`
+
+	// LanBypass The device's own setting; absent: the preset's
+	LanBypass *bool `json:"lan_bypass,omitempty"`
+
+	// OverrideAllowed The subscriber may change these rules in the portal
+	OverrideAllowed bool `json:"override_allowed"`
+
+	// Plan What the device's configuration does, with its routes
+	Plan   ClientRulePlan      `json:"plan"`
+	Preset ClientRulePresetRef `json:"preset"`
+
+	// PresetId The preset the device chose; absent: the tenant's default
+	PresetId   *openapi_types.UUID  `json:"preset_id,omitempty"`
+	PresetSpec ClientRulePresetSpec `json:"preset_spec"`
+
+	// Presets The presets the device may choose
+	Presets []ClientRulePresetRef `json:"presets"`
+
+	// Routes The routes the device may use
+	Routes []ClientRuleRoute `json:"routes"`
+
+	// Rules The device's own rules, before the preset's
+	Rules []ClientRule `json:"rules"`
+
+	// Top The top group's members; absent: the preset's
+	Top *[]string `json:"top,omitempty"`
+
+	// Version For If-Match
+	Version int `json:"version"`
+}
+
+// DeviceRulesTest defines model for DeviceRulesTest.
+type DeviceRulesTest struct {
+	// Inputs Domains or IP addresses
+	Inputs []string          `json:"inputs"`
+	Rules  *DeviceRulesWrite `json:"rules,omitempty"`
+}
+
+// DeviceRulesWrite defines model for DeviceRulesWrite.
+type DeviceRulesWrite struct {
+	Groups []ClientRuleGroup `json:"groups"`
+
+	// LanBypass Absent: the preset's
+	LanBypass *bool `json:"lan_bypass,omitempty"`
+
+	// PresetId Absent: the tenant's default
+	PresetId *openapi_types.UUID `json:"preset_id,omitempty"`
+	Rules    []ClientRule        `json:"rules"`
+
+	// Top Absent: the preset's
+	Top *[]string `json:"top,omitempty"`
 }
 
 // DeviceUsage defines model for DeviceUsage.
@@ -2844,7 +3208,9 @@ type SubURLExpiryMode string
 
 // Subscriber defines model for Subscriber.
 type Subscriber struct {
-	CreatedAt time.Time `json:"created_at"`
+	// ClientRuleOverride Its own setting for changing its devices' client rules in the portal; tenant follows the tenant setting
+	ClientRuleOverride *SubscriberClientRuleOverride `json:"client_rule_override,omitempty"`
+	CreatedAt          time.Time                     `json:"created_at"`
 
 	// DeviceCount In lists: the devices the subscriber has, revoked ones included and deleted ones not
 	DeviceCount *int `json:"device_count,omitempty"`
@@ -2864,6 +3230,9 @@ type Subscriber struct {
 	SubUrlExpiry *SubscriberSubURLExpiry `json:"sub_url_expiry,omitempty"`
 	Tags         *[]Tag                  `json:"tags,omitempty"`
 }
+
+// SubscriberClientRuleOverride Its own setting for changing its devices' client rules in the portal; tenant follows the tenant setting
+type SubscriberClientRuleOverride string
 
 // SubscriberDeviceSelfService Its own setting for adding and removing devices in the portal; tenant follows the tenant setting
 type SubscriberDeviceSelfService string
@@ -2893,6 +3262,9 @@ type SubscriberSubURLExpiryMode string
 
 // SubscriberUpdate defines model for SubscriberUpdate.
 type SubscriberUpdate struct {
+	// ClientRuleOverride Whether the subscriber changes its devices' client rules in the portal; tenant follows the tenant setting
+	ClientRuleOverride *SubscriberUpdateClientRuleOverride `json:"client_rule_override,omitempty"`
+
 	// DeviceSelfService Whether the subscriber adds and removes its own devices in the portal; tenant follows the tenant setting
 	DeviceSelfService *SubscriberUpdateDeviceSelfService `json:"device_self_service,omitempty"`
 	Name              *string                            `json:"name,omitempty"`
@@ -2900,6 +3272,9 @@ type SubscriberUpdate struct {
 	// SubUrlExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
 	SubUrlExpiry *SubscriberSubURLExpiry `json:"sub_url_expiry,omitempty"`
 }
+
+// SubscriberUpdateClientRuleOverride Whether the subscriber changes its devices' client rules in the portal; tenant follows the tenant setting
+type SubscriberUpdateClientRuleOverride string
 
 // SubscriberUpdateDeviceSelfService Whether the subscriber adds and removes its own devices in the portal; tenant follows the tenant setting
 type SubscriberUpdateDeviceSelfService string
@@ -2986,7 +3361,16 @@ type Tenant struct {
 	BillingTimezone string           `json:"billing_timezone"`
 	BudgetTtlHours  int              `json:"budget_ttl_hours"`
 	ChargeMode      TenantChargeMode `json:"charge_mode"`
-	CurrentPeriod   Period           `json:"current_period"`
+
+	// ClientLanBypass The built-in client rule preset sends LAN and local addresses directly
+	ClientLanBypass bool `json:"client_lan_bypass"`
+
+	// ClientRuleOverride Subscribers change their devices' client rules in the portal, unless a subscriber is set otherwise
+	ClientRuleOverride bool `json:"client_rule_override"`
+
+	// ClientUrltestUrl What auto route groups measure latency against
+	ClientUrltestUrl string `json:"client_urltest_url"`
+	CurrentPeriod    Period `json:"current_period"`
 
 	// DeviceAddAllowance Devices a subscriber may add in the portal in a rolling 7 days: its device limit plus this
 	DeviceAddAllowance int `json:"device_add_allowance"`
@@ -3032,6 +3416,11 @@ type TenantSummary struct {
 type TenantUpdate struct {
 	BillingTimezone    *string `json:"billing_timezone,omitempty"`
 	BudgetTtlHours     *int    `json:"budget_ttl_hours,omitempty"`
+	ClientLanBypass    *bool   `json:"client_lan_bypass,omitempty"`
+	ClientRuleOverride *bool   `json:"client_rule_override,omitempty"`
+
+	// ClientUrltestUrl An https URL
+	ClientUrltestUrl   *string `json:"client_urltest_url,omitempty"`
 	DeviceAddAllowance *int    `json:"device_add_allowance,omitempty"`
 	DeviceSelfService  *bool   `json:"device_self_service,omitempty"`
 
@@ -3295,6 +3684,11 @@ type ListAuditEventsParams struct {
 	Limit      *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UpdateClientRulePresetParams defines parameters for UpdateClientRulePreset.
+type UpdateClientRulePresetParams struct {
+	IfMatch string `json:"If-Match"`
+}
+
 // ApplyDeploymentPlanParams defines parameters for ApplyDeploymentPlan.
 type ApplyDeploymentPlanParams struct {
 	// IdempotencyKey Required for apply, creating subscribers and creating devices
@@ -3553,6 +3947,11 @@ type ExportCredentialConfigParams struct {
 // ExportCredentialConfigParamsFormat defines parameters for ExportCredentialConfig.
 type ExportCredentialConfigParamsFormat string
 
+// SetDeviceRulesParams defines parameters for SetDeviceRules.
+type SetDeviceRulesParams struct {
+	IfMatch string `json:"If-Match"`
+}
+
 // GetSubscriberUsageParams defines parameters for GetSubscriberUsage.
 type GetSubscriberUsageParams struct {
 	// Period Period label such as 2026-10 (the month the period starts in); default the current period
@@ -3602,6 +4001,18 @@ type UpdateAlertChannelJSONRequestBody = AlertChannelUpdate
 
 // CreateCliSessionJSONRequestBody defines body for CreateCliSession for application/json ContentType.
 type CreateCliSessionJSONRequestBody = LoginRequest
+
+// CreateClientRulePresetJSONRequestBody defines body for CreateClientRulePreset for application/json ContentType.
+type CreateClientRulePresetJSONRequestBody = ClientRulePresetWrite
+
+// UpdateClientRulePresetJSONRequestBody defines body for UpdateClientRulePreset for application/json ContentType.
+type UpdateClientRulePresetJSONRequestBody = ClientRulePresetWrite
+
+// TestClientRulePresetJSONRequestBody defines body for TestClientRulePreset for application/json ContentType.
+type TestClientRulePresetJSONRequestBody = ClientRulePresetTest
+
+// ConvertClientRulesJSONRequestBody defines body for ConvertClientRules for application/json ContentType.
+type ConvertClientRulesJSONRequestBody = ClientRulesConvert
 
 // UpdateConsoleCertificateJSONRequestBody defines body for UpdateConsoleCertificate for application/json ContentType.
 type UpdateConsoleCertificateJSONRequestBody = ConsoleCertificateUpdate
@@ -3707,6 +4118,12 @@ type PutAssignmentsJSONRequestBody = Assignments
 
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CredentialCreate
+
+// SetDeviceRulesJSONRequestBody defines body for SetDeviceRules for application/json ContentType.
+type SetDeviceRulesJSONRequestBody = DeviceRulesWrite
+
+// TestDeviceRulesJSONRequestBody defines body for TestDeviceRules for application/json ContentType.
+type TestDeviceRulesJSONRequestBody = DeviceRulesTest
 
 // RenewDeviceGroupJSONRequestBody defines body for RenewDeviceGroup for application/json ContentType.
 type RenewDeviceGroupJSONRequestBody = DeviceGroupChange
@@ -3852,6 +4269,35 @@ type ClientInterface interface {
 
 	// RevokeCliSession request
 	RevokeCliSession(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListClientRulePresets request
+	ListClientRulePresets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateClientRulePresetWithBody request with any body
+	CreateClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateClientRulePreset(ctx context.Context, body CreateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteClientRulePreset request
+	DeleteClientRulePreset(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetClientRulePreset request
+	GetClientRulePreset(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClientRulePresetWithBody request with any body
+	UpdateClientRulePresetWithBody(ctx context.Context, id ID, params *UpdateClientRulePresetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateClientRulePreset(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestClientRulePresetWithBody request with any body
+	TestClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	TestClientRulePreset(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConvertClientRulesWithBody request with any body
+	ConvertClientRulesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ConvertClientRules(ctx context.Context, body ConvertClientRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetConsoleCertificate request
 	GetConsoleCertificate(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4232,6 +4678,22 @@ type ClientInterface interface {
 	// ExportCredentialConfig request
 	ExportCredentialConfig(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ResetDeviceRules request
+	ResetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDeviceRules request
+	GetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetDeviceRulesWithBody request with any body
+	SetDeviceRulesWithBody(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, body SetDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestDeviceRulesWithBody request with any body
+	TestDeviceRulesWithBody(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	TestDeviceRules(ctx context.Context, id ID, credentialId CredentialID, body TestDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSubscriptionURL request
 	GetSubscriptionURL(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -4523,6 +4985,138 @@ func (c *Client) CreateCliSession(ctx context.Context, body CreateCliSessionJSON
 
 func (c *Client) RevokeCliSession(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCliSessionRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListClientRulePresets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListClientRulePresetsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateClientRulePresetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateClientRulePreset(ctx context.Context, body CreateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateClientRulePresetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteClientRulePreset(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteClientRulePresetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetClientRulePreset(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetClientRulePresetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateClientRulePresetWithBody(ctx context.Context, id ID, params *UpdateClientRulePresetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClientRulePresetRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateClientRulePreset(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClientRulePresetRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestClientRulePresetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestClientRulePreset(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestClientRulePresetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConvertClientRulesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConvertClientRulesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ConvertClientRules(ctx context.Context, body ConvertClientRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConvertClientRulesRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6189,6 +6783,78 @@ func (c *Client) ExportCredentialConfig(ctx context.Context, id ID, credentialId
 	return c.Client.Do(req)
 }
 
+func (c *Client) ResetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResetDeviceRulesRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeviceRulesRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetDeviceRulesWithBody(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDeviceRulesRequestWithBody(c.Server, id, credentialId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, body SetDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDeviceRulesRequest(c.Server, id, credentialId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestDeviceRulesWithBody(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestDeviceRulesRequestWithBody(c.Server, id, credentialId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestDeviceRules(ctx context.Context, id ID, credentialId CredentialID, body TestDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestDeviceRulesRequest(c.Server, id, credentialId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetSubscriptionURL(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSubscriptionURLRequest(c.Server, id, credentialId)
 	if err != nil {
@@ -7168,6 +7834,281 @@ func NewRevokeCliSessionRequest(server string, id ID) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListClientRulePresetsRequest generates requests for ListClientRulePresets
+func NewListClientRulePresetsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateClientRulePresetRequest calls the generic CreateClientRulePreset builder with application/json body
+func NewCreateClientRulePresetRequest(server string, body CreateClientRulePresetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateClientRulePresetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateClientRulePresetRequestWithBody generates requests for CreateClientRulePreset with any type of body
+func NewCreateClientRulePresetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteClientRulePresetRequest generates requests for DeleteClientRulePreset
+func NewDeleteClientRulePresetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetClientRulePresetRequest generates requests for GetClientRulePreset
+func NewGetClientRulePresetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateClientRulePresetRequest calls the generic UpdateClientRulePreset builder with application/json body
+func NewUpdateClientRulePresetRequest(server string, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateClientRulePresetRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewUpdateClientRulePresetRequestWithBody generates requests for UpdateClientRulePreset with any type of body
+func NewUpdateClientRulePresetRequestWithBody(server string, id ID, params *UpdateClientRulePresetParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewTestClientRulePresetRequest calls the generic TestClientRulePreset builder with application/json body
+func NewTestClientRulePresetRequest(server string, body TestClientRulePresetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTestClientRulePresetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTestClientRulePresetRequestWithBody generates requests for TestClientRulePreset with any type of body
+func NewTestClientRulePresetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets:test")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewConvertClientRulesRequest calls the generic ConvertClientRules builder with application/json body
+func NewConvertClientRulesRequest(server string, body ConvertClientRulesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConvertClientRulesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewConvertClientRulesRequestWithBody generates requests for ConvertClientRules with any type of body
+func NewConvertClientRulesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rules:convert")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -12022,6 +12963,209 @@ func NewExportCredentialConfigRequest(server string, id ID, credentialId openapi
 	return req, nil
 }
 
+// NewResetDeviceRulesRequest generates requests for ResetDeviceRules
+func NewResetDeviceRulesRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/rules", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetDeviceRulesRequest generates requests for GetDeviceRules
+func NewGetDeviceRulesRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/rules", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetDeviceRulesRequest calls the generic SetDeviceRules builder with application/json body
+func NewSetDeviceRulesRequest(server string, id ID, credentialId CredentialID, params *SetDeviceRulesParams, body SetDeviceRulesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetDeviceRulesRequestWithBody(server, id, credentialId, params, "application/json", bodyReader)
+}
+
+// NewSetDeviceRulesRequestWithBody generates requests for SetDeviceRules with any type of body
+func NewSetDeviceRulesRequestWithBody(server string, id ID, credentialId CredentialID, params *SetDeviceRulesParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/rules", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewTestDeviceRulesRequest calls the generic TestDeviceRules builder with application/json body
+func NewTestDeviceRulesRequest(server string, id ID, credentialId CredentialID, body TestDeviceRulesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTestDeviceRulesRequestWithBody(server, id, credentialId, "application/json", bodyReader)
+}
+
+// NewTestDeviceRulesRequestWithBody generates requests for TestDeviceRules with any type of body
+func NewTestDeviceRulesRequestWithBody(server string, id ID, credentialId CredentialID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/rules:test", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetSubscriptionURLRequest generates requests for GetSubscriptionURL
 func NewGetSubscriptionURLRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
 	var err error
@@ -13346,6 +14490,35 @@ type ClientWithResponsesInterface interface {
 	// RevokeCliSessionWithResponse request
 	RevokeCliSessionWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RevokeCliSessionResponse, error)
 
+	// ListClientRulePresetsWithResponse request
+	ListClientRulePresetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClientRulePresetsResponse, error)
+
+	// CreateClientRulePresetWithBodyWithResponse request with any body
+	CreateClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateClientRulePresetResponse, error)
+
+	CreateClientRulePresetWithResponse(ctx context.Context, body CreateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateClientRulePresetResponse, error)
+
+	// DeleteClientRulePresetWithResponse request
+	DeleteClientRulePresetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteClientRulePresetResponse, error)
+
+	// GetClientRulePresetWithResponse request
+	GetClientRulePresetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetClientRulePresetResponse, error)
+
+	// UpdateClientRulePresetWithBodyWithResponse request with any body
+	UpdateClientRulePresetWithBodyWithResponse(ctx context.Context, id ID, params *UpdateClientRulePresetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClientRulePresetResponse, error)
+
+	UpdateClientRulePresetWithResponse(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClientRulePresetResponse, error)
+
+	// TestClientRulePresetWithBodyWithResponse request with any body
+	TestClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error)
+
+	TestClientRulePresetWithResponse(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error)
+
+	// ConvertClientRulesWithBodyWithResponse request with any body
+	ConvertClientRulesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConvertClientRulesResponse, error)
+
+	ConvertClientRulesWithResponse(ctx context.Context, body ConvertClientRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*ConvertClientRulesResponse, error)
+
 	// GetConsoleCertificateWithResponse request
 	GetConsoleCertificateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConsoleCertificateResponse, error)
 
@@ -13724,6 +14897,22 @@ type ClientWithResponsesInterface interface {
 
 	// ExportCredentialConfigWithResponse request
 	ExportCredentialConfigWithResponse(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*ExportCredentialConfigResponse, error)
+
+	// ResetDeviceRulesWithResponse request
+	ResetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ResetDeviceRulesResponse, error)
+
+	// GetDeviceRulesWithResponse request
+	GetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetDeviceRulesResponse, error)
+
+	// SetDeviceRulesWithBodyWithResponse request with any body
+	SetDeviceRulesWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetDeviceRulesResponse, error)
+
+	SetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, body SetDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetDeviceRulesResponse, error)
+
+	// TestDeviceRulesWithBodyWithResponse request with any body
+	TestDeviceRulesWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestDeviceRulesResponse, error)
+
+	TestDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, body TestDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*TestDeviceRulesResponse, error)
 
 	// GetSubscriptionURLWithResponse request
 	GetSubscriptionURLWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetSubscriptionURLResponse, error)
@@ -14137,6 +15326,166 @@ func (r RevokeCliSessionResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RevokeCliSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListClientRulePresetsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRulePresetList
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListClientRulePresetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListClientRulePresetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *ClientRulePreset
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRulePreset
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRulePreset
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type TestClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleTestResults
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r TestClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ConvertClientRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRulesConvert
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ConvertClientRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConvertClientRulesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -16584,6 +17933,98 @@ func (r ExportCredentialConfigResponse) StatusCode() int {
 	return 0
 }
 
+type ResetDeviceRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceRules
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetDeviceRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetDeviceRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetDeviceRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceRules
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDeviceRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDeviceRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SetDeviceRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceRules
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r SetDeviceRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetDeviceRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type TestDeviceRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRuleTestResults
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r TestDeviceRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestDeviceRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetSubscriptionURLResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -17420,6 +18861,101 @@ func (c *ClientWithResponses) RevokeCliSessionWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseRevokeCliSessionResponse(rsp)
+}
+
+// ListClientRulePresetsWithResponse request returning *ListClientRulePresetsResponse
+func (c *ClientWithResponses) ListClientRulePresetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClientRulePresetsResponse, error) {
+	rsp, err := c.ListClientRulePresets(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListClientRulePresetsResponse(rsp)
+}
+
+// CreateClientRulePresetWithBodyWithResponse request with arbitrary body returning *CreateClientRulePresetResponse
+func (c *ClientWithResponses) CreateClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateClientRulePresetResponse, error) {
+	rsp, err := c.CreateClientRulePresetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateClientRulePresetResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateClientRulePresetWithResponse(ctx context.Context, body CreateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateClientRulePresetResponse, error) {
+	rsp, err := c.CreateClientRulePreset(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateClientRulePresetResponse(rsp)
+}
+
+// DeleteClientRulePresetWithResponse request returning *DeleteClientRulePresetResponse
+func (c *ClientWithResponses) DeleteClientRulePresetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteClientRulePresetResponse, error) {
+	rsp, err := c.DeleteClientRulePreset(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteClientRulePresetResponse(rsp)
+}
+
+// GetClientRulePresetWithResponse request returning *GetClientRulePresetResponse
+func (c *ClientWithResponses) GetClientRulePresetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetClientRulePresetResponse, error) {
+	rsp, err := c.GetClientRulePreset(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetClientRulePresetResponse(rsp)
+}
+
+// UpdateClientRulePresetWithBodyWithResponse request with arbitrary body returning *UpdateClientRulePresetResponse
+func (c *ClientWithResponses) UpdateClientRulePresetWithBodyWithResponse(ctx context.Context, id ID, params *UpdateClientRulePresetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClientRulePresetResponse, error) {
+	rsp, err := c.UpdateClientRulePresetWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClientRulePresetResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateClientRulePresetWithResponse(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClientRulePresetResponse, error) {
+	rsp, err := c.UpdateClientRulePreset(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClientRulePresetResponse(rsp)
+}
+
+// TestClientRulePresetWithBodyWithResponse request with arbitrary body returning *TestClientRulePresetResponse
+func (c *ClientWithResponses) TestClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error) {
+	rsp, err := c.TestClientRulePresetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestClientRulePresetResponse(rsp)
+}
+
+func (c *ClientWithResponses) TestClientRulePresetWithResponse(ctx context.Context, body TestClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error) {
+	rsp, err := c.TestClientRulePreset(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestClientRulePresetResponse(rsp)
+}
+
+// ConvertClientRulesWithBodyWithResponse request with arbitrary body returning *ConvertClientRulesResponse
+func (c *ClientWithResponses) ConvertClientRulesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConvertClientRulesResponse, error) {
+	rsp, err := c.ConvertClientRulesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConvertClientRulesResponse(rsp)
+}
+
+func (c *ClientWithResponses) ConvertClientRulesWithResponse(ctx context.Context, body ConvertClientRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*ConvertClientRulesResponse, error) {
+	rsp, err := c.ConvertClientRules(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConvertClientRulesResponse(rsp)
 }
 
 // GetConsoleCertificateWithResponse request returning *GetConsoleCertificateResponse
@@ -18629,6 +20165,58 @@ func (c *ClientWithResponses) ExportCredentialConfigWithResponse(ctx context.Con
 	return ParseExportCredentialConfigResponse(rsp)
 }
 
+// ResetDeviceRulesWithResponse request returning *ResetDeviceRulesResponse
+func (c *ClientWithResponses) ResetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ResetDeviceRulesResponse, error) {
+	rsp, err := c.ResetDeviceRules(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResetDeviceRulesResponse(rsp)
+}
+
+// GetDeviceRulesWithResponse request returning *GetDeviceRulesResponse
+func (c *ClientWithResponses) GetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetDeviceRulesResponse, error) {
+	rsp, err := c.GetDeviceRules(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDeviceRulesResponse(rsp)
+}
+
+// SetDeviceRulesWithBodyWithResponse request with arbitrary body returning *SetDeviceRulesResponse
+func (c *ClientWithResponses) SetDeviceRulesWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetDeviceRulesResponse, error) {
+	rsp, err := c.SetDeviceRulesWithBody(ctx, id, credentialId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDeviceRulesResponse(rsp)
+}
+
+func (c *ClientWithResponses) SetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, params *SetDeviceRulesParams, body SetDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetDeviceRulesResponse, error) {
+	rsp, err := c.SetDeviceRules(ctx, id, credentialId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDeviceRulesResponse(rsp)
+}
+
+// TestDeviceRulesWithBodyWithResponse request with arbitrary body returning *TestDeviceRulesResponse
+func (c *ClientWithResponses) TestDeviceRulesWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestDeviceRulesResponse, error) {
+	rsp, err := c.TestDeviceRulesWithBody(ctx, id, credentialId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestDeviceRulesResponse(rsp)
+}
+
+func (c *ClientWithResponses) TestDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, body TestDeviceRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*TestDeviceRulesResponse, error) {
+	rsp, err := c.TestDeviceRules(ctx, id, credentialId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestDeviceRulesResponse(rsp)
+}
+
 // GetSubscriptionURLWithResponse request returning *GetSubscriptionURLResponse
 func (c *ClientWithResponses) GetSubscriptionURLWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetSubscriptionURLResponse, error) {
 	rsp, err := c.GetSubscriptionURL(ctx, id, credentialId, reqEditors...)
@@ -19398,6 +20986,230 @@ func ParseRevokeCliSessionResponse(rsp *http.Response) (*RevokeCliSessionRespons
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListClientRulePresetsResponse parses an HTTP response from a ListClientRulePresetsWithResponse call
+func ParseListClientRulePresetsResponse(rsp *http.Response) (*ListClientRulePresetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListClientRulePresetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRulePresetList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateClientRulePresetResponse parses an HTTP response from a CreateClientRulePresetWithResponse call
+func ParseCreateClientRulePresetResponse(rsp *http.Response) (*CreateClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ClientRulePreset
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteClientRulePresetResponse parses an HTTP response from a DeleteClientRulePresetWithResponse call
+func ParseDeleteClientRulePresetResponse(rsp *http.Response) (*DeleteClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetClientRulePresetResponse parses an HTTP response from a GetClientRulePresetWithResponse call
+func ParseGetClientRulePresetResponse(rsp *http.Response) (*GetClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRulePreset
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateClientRulePresetResponse parses an HTTP response from a UpdateClientRulePresetWithResponse call
+func ParseUpdateClientRulePresetResponse(rsp *http.Response) (*UpdateClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRulePreset
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTestClientRulePresetResponse parses an HTTP response from a TestClientRulePresetWithResponse call
+func ParseTestClientRulePresetResponse(rsp *http.Response) (*TestClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleTestResults
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConvertClientRulesResponse parses an HTTP response from a ConvertClientRulesWithResponse call
+func ParseConvertClientRulesResponse(rsp *http.Response) (*ConvertClientRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConvertClientRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRulesConvert
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -22852,6 +24664,138 @@ func ParseExportCredentialConfigResponse(rsp *http.Response) (*ExportCredentialC
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ClientConfig
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResetDeviceRulesResponse parses an HTTP response from a ResetDeviceRulesWithResponse call
+func ParseResetDeviceRulesResponse(rsp *http.Response) (*ResetDeviceRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResetDeviceRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceRules
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDeviceRulesResponse parses an HTTP response from a GetDeviceRulesWithResponse call
+func ParseGetDeviceRulesResponse(rsp *http.Response) (*GetDeviceRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDeviceRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceRules
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetDeviceRulesResponse parses an HTTP response from a SetDeviceRulesWithResponse call
+func ParseSetDeviceRulesResponse(rsp *http.Response) (*SetDeviceRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetDeviceRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceRules
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTestDeviceRulesResponse parses an HTTP response from a TestDeviceRulesWithResponse call
+func ParseTestDeviceRulesResponse(rsp *http.Response) (*TestDeviceRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestDeviceRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRuleTestResults
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

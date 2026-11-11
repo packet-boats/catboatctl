@@ -112,6 +112,11 @@ func printTenant(t client.Tenant) {
 		self = "subscribers add and delete their own"
 	}
 	fmt.Printf("portal app codes:  %s\nportal devices:    %s, %d extra a week\n", mfa, self, t.DeviceAddAllowance)
+	rules := "operators only"
+	if t.ClientRuleOverride {
+		rules = "subscribers change them in the portal"
+	}
+	fmt.Printf("client rules:      %s; LAN directly in the built-in preset: %s\n", rules, onOff(t.ClientLanBypass))
 }
 
 func cmdTenantGet(ctx context.Context, _ []string) error {

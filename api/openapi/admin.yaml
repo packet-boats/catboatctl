@@ -1511,6 +1511,192 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LeakRule' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-presets:
+    get:
+      operationId: listClientRulePresets
+      summary: The client rule presets, the built-in one first, and the routes a preset may name
+      responses:
+        '200':
+          description: Presets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulePresetList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createClientRulePreset
+      summary: Add a client rule preset. Audited as client_rule_preset.create.
+      description: >-
+        name is required. Problems in the rules and groups are 422
+        invalid_fields, each at a JSON pointer into spec.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRulePresetWrite' }
+      responses:
+        '201':
+          description: Preset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulePreset' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-presets/{id}:
+    get:
+      operationId: getClientRulePreset
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Preset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulePreset' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateClientRulePreset
+      summary: Change a preset; devices take it at their next pull. Audited as client_rule_preset.update.
+      description: >-
+        If-Match carries the version read (412 etag_mismatch when it
+        changed). The built-in preset takes only tenant_default: true; its
+        LAN setting is the tenant's client_lan_bypass. The answer's devices
+        is how many devices the change reaches.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRulePresetWrite' }
+      responses:
+        '200':
+          description: Preset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulePreset' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteClientRulePreset
+      summary: Delete a preset. Audited as client_rule_preset.delete.
+      description: >-
+        409 resource_in_use while it is the tenant's default or a device
+        chose it; the built-in preset can't be deleted.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-presets:test:
+    post:
+      operationId: testClientRulePreset
+      summary: Where destinations go under a preset, saved or not, with every route of the tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRulePresetTest' }
+      responses:
+        '200':
+          description: One result per input, in order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleTestResults' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rules:convert:
+    post:
+      operationId: convertClientRules
+      summary: Turn a preset's or a device's rules into their YAML view, or the YAML view back
+      description: >-
+        Send yaml to read it, or preset or device to write it. A YAML view
+        that doesn't parse is 422 with the line in the message. Nothing is
+        checked or saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRulesConvert' }
+      responses:
+        '200':
+          description: Both forms
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulesConvert' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}/rules:
+    get:
+      operationId: getDeviceRules
+      summary: A device's client rules, its preset and what its configuration does with them
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRules' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setDeviceRules
+      summary: Change a device's rules for the subscriber; the device takes them at its next pull. Audited as credential.client_rules.update.
+      description: >-
+        If-Match carries the version read (412 etag_mismatch when the
+        subscriber or another operator saved first). The audit records the
+        preset and how many rules and groups, never the rules themselves.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRulesWrite' }
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRules' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetDeviceRules
+      summary: Put a device back on the tenant's default preset without changes of its own. Audited as credential.client_rules.reset.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRules' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}/rules:test:
+    post:
+      operationId: testDeviceRules
+      summary: Where destinations go for a device, with its rules saved or as sent
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRulesTest' }
+      responses:
+        '200':
+          description: One result per input, in order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRuleTestResults' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}:suspend:
     post:
       operationId: suspendSubscriber
@@ -3717,6 +3903,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 128 }
         sub_url_expiry: { $ref: '#/components/schemas/SubscriberSubURLExpiry' }
         device_self_service: { type: string, enum: [tenant, "on", "off"], description: 'Whether the subscriber adds and removes its own devices in the portal; tenant follows the tenant setting' }
+        client_rule_override: { type: string, enum: [tenant, "on", "off"], description: "Whether the subscriber changes its devices' client rules in the portal; tenant follows the tenant setting" }
     RouteInstanceUpdate:
       type: object
       required: [display_name]
@@ -3738,6 +3925,7 @@ components:
           items: { $ref: '#/components/schemas/Tag' }
         sub_url_expiry: { $ref: '#/components/schemas/SubscriberSubURLExpiry' }
         device_self_service: { type: string, enum: [tenant, "on", "off"], description: 'Its own setting for adding and removing devices in the portal; tenant follows the tenant setting' }
+        client_rule_override: { type: string, enum: [tenant, "on", "off"], description: "Its own setting for changing its devices' client rules in the portal; tenant follows the tenant setting" }
         portal_account: { type: string, enum: [none, invited, invite_expired, active, disabled], description: 'In lists and on GET: the state of its portal login account' }
     CredentialCreate:
       type: object
@@ -3808,7 +3996,7 @@ components:
           additionalProperties: true
     Tenant:
       type: object
-      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance]
+      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance, client_lan_bypass, client_rule_override, client_urltest_url]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3823,6 +4011,9 @@ components:
         portal_mfa_required: { type: boolean, description: Every portal account must set up an authenticator app }
         device_self_service: { type: boolean, description: 'Subscribers add and remove their own devices in the portal, unless a subscriber is set otherwise' }
         device_add_allowance: { type: integer, minimum: 0, maximum: 100, description: 'Devices a subscriber may add in the portal in a rolling 7 days: its device limit plus this' }
+        client_lan_bypass: { type: boolean, description: 'The built-in client rule preset sends LAN and local addresses directly' }
+        client_rule_override: { type: boolean, description: "Subscribers change their devices' client rules in the portal, unless a subscriber is set otherwise" }
+        client_urltest_url: { type: string, description: What auto route groups measure latency against }
     TenantUpdate:
       type: object
       properties:
@@ -3835,6 +4026,9 @@ components:
         portal_mfa_required: { type: boolean, description: Require an authenticator app on every portal account; accounts without one set one up at their next sign-in }
         device_self_service: { type: boolean }
         device_add_allowance: { type: integer, minimum: 0, maximum: 100 }
+        client_lan_bypass: { type: boolean }
+        client_rule_override: { type: boolean }
+        client_urltest_url: { type: string, maxLength: 512, description: An https URL }
     Period:
       type: object
       required: [period, start, end]
@@ -4302,6 +4496,177 @@ components:
         networks_threshold: { type: integer, minimum: 1, maximum: 1000 }
         auto_action: { type: boolean }
         reset: { type: boolean, description: "Go back to the defaults; other fields are ignored" }
+    ClientRuleMatch:
+      type: object
+      description: One kind of condition and its values; any value matches
+      properties:
+        domain: { type: array, items: { type: string } }
+        domain_suffix: { type: array, items: { type: string }, description: The domain and every name under it }
+        domain_keyword: { type: array, items: { type: string } }
+        ip_cidr: { type: array, items: { type: string }, description: 'IPv4 or IPv6 prefixes, or single addresses' }
+    ClientRule:
+      type: object
+      required: [match, action]
+      properties:
+        match: { $ref: '#/components/schemas/ClientRuleMatch' }
+        action: { type: string, enum: [proxy, route, direct, reject], description: 'proxy: the top group Catboat; route: the target' }
+        target: { type: string, description: 'route/<route ID> or group/<name>, for the route action only' }
+    ClientRuleGroup:
+      type: object
+      required: [name, type, members]
+      properties:
+        name: { type: string, maxLength: 64 }
+        type: { type: string, enum: [select, auto], description: 'select: chosen in the client; auto: the member with the lowest latency' }
+        members: { type: array, items: { type: string }, description: 'route/<route ID> and group/<name>, in order' }
+        default: { type: string, description: The member a select group starts on; the first when absent }
+    ClientRulePresetSpec:
+      type: object
+      required: [lan_bypass, reject_quic, final, groups, top, rules]
+      properties:
+        lan_bypass: { type: boolean, description: LAN and local addresses go directly }
+        reject_quic: { type: boolean, description: 'Refuse UDP 443, so that browsers use HTTP/2 over TCP' }
+        final: { type: string, enum: [proxy, direct], description: What traffic that matches no rule does }
+        groups: { type: array, items: { $ref: '#/components/schemas/ClientRuleGroup' } }
+        top: { type: array, items: { type: string }, description: "The top group Catboat's members in order; empty lists every route" }
+        rules: { type: array, items: { $ref: '#/components/schemas/ClientRule' } }
+    ClientRulePreset:
+      type: object
+      required: [id, name, description, builtin, tenant_default, subscriber_selectable, version, devices, spec]
+      properties:
+        id: { type: string, format: uuid, description: 'The built-in preset is 00000000-0000-0000-0000-000000000000' }
+        name: { type: string }
+        description: { type: string }
+        builtin: { type: boolean, description: 'All through Catboat: no rules or groups; it changes only with the tenant settings' }
+        tenant_default: { type: boolean, description: What devices use unless they chose another }
+        subscriber_selectable: { type: boolean, description: Subscribers may choose it for their devices }
+        version: { type: integer }
+        devices: { type: integer, description: Devices that use it }
+        spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        updated_at: { type: string, format: date-time }
+    ClientRulePresetWrite:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        description: { type: string, maxLength: 500 }
+        subscriber_selectable: { type: boolean }
+        tenant_default: { type: boolean, description: 'true makes it the default in place of the current one' }
+        spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+    ClientRuleRoute:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: The route's display name, or its name }
+        state: { type: string, description: The route's lifecycle state }
+    ClientRulePresetList:
+      type: object
+      required: [items, routes]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ClientRulePreset' } }
+        routes: { type: array, items: { $ref: '#/components/schemas/ClientRuleRoute' }, description: The routes a preset may name }
+    ClientRulePlanGroup:
+      type: object
+      required: [name, type, members]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [select, auto] }
+        members: { type: array, items: { type: string }, description: Names in the configuration }
+        default: { type: string }
+    ClientRulePlanRule:
+      type: object
+      required: [source, index, action]
+      properties:
+        source: { type: string, enum: [device, preset] }
+        index: { type: integer }
+        action: { type: string, enum: [proxy, route, direct, reject] }
+        target: { type: string, description: "The group's or route's name in the configuration" }
+        unavailable: { type: boolean, description: "The rule's route or group isn't the device's, so it goes through Catboat" }
+    ClientRulePlan:
+      type: object
+      description: What the device's configuration does, with its routes
+      required: [lan_bypass, reject_quic, final, groups, top, rules]
+      properties:
+        lan_bypass: { type: boolean }
+        reject_quic: { type: boolean }
+        final: { type: string, enum: [proxy, direct] }
+        groups: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanGroup' } }
+        top: { type: array, items: { type: string } }
+        rules: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanRule' } }
+    ClientRulePresetRef:
+      type: object
+      required: [id, name, description, builtin]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        builtin: { type: boolean }
+    DeviceRules:
+      type: object
+      required: [version, preset, preset_spec, override_allowed, groups, rules, routes, presets, plan]
+      properties:
+        version: { type: integer, description: For If-Match }
+        preset_id: { type: string, format: uuid, description: "The preset the device chose; absent: the tenant's default" }
+        preset: { $ref: '#/components/schemas/ClientRulePresetRef' }
+        preset_spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        override_allowed: { type: boolean, description: The subscriber may change these rules in the portal }
+        lan_bypass: { type: boolean, description: "The device's own setting; absent: the preset's" }
+        groups: { type: array, items: { $ref: '#/components/schemas/ClientRuleGroup' }, description: The device's own groups }
+        top: { type: array, items: { type: string }, description: "The top group's members; absent: the preset's" }
+        rules: { type: array, items: { $ref: '#/components/schemas/ClientRule' }, description: "The device's own rules, before the preset's" }
+        routes: { type: array, items: { $ref: '#/components/schemas/ClientRuleRoute' }, description: The routes the device may use }
+        presets: { type: array, items: { $ref: '#/components/schemas/ClientRulePresetRef' }, description: The presets the device may choose }
+        plan: { $ref: '#/components/schemas/ClientRulePlan' }
+    DeviceRulesWrite:
+      type: object
+      required: [groups, rules]
+      properties:
+        preset_id: { type: string, format: uuid, description: "Absent: the tenant's default" }
+        lan_bypass: { type: boolean, description: "Absent: the preset's" }
+        groups: { type: array, items: { $ref: '#/components/schemas/ClientRuleGroup' } }
+        top: { type: array, items: { type: string }, description: "Absent: the preset's" }
+        rules: { type: array, items: { $ref: '#/components/schemas/ClientRule' } }
+    ClientRulePresetTest:
+      type: object
+      required: [spec, inputs]
+      properties:
+        spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        inputs: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: Domains or IP addresses }
+    DeviceRulesTest:
+      type: object
+      required: [inputs]
+      properties:
+        rules: { $ref: '#/components/schemas/DeviceRulesWrite' }
+        inputs: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: Domains or IP addresses }
+    ClientRuleTestStep:
+      type: object
+      required: [source, index, matched]
+      properties:
+        source: { type: string, enum: [lan, device, preset, ipv6, final] }
+        index: { type: integer }
+        matched: { type: boolean }
+    ClientRuleTestResult:
+      type: object
+      required: [input, kind, steps]
+      properties:
+        input: { type: string }
+        kind: { type: string, enum: [domain, ip, invalid] }
+        steps: { type: array, items: { $ref: '#/components/schemas/ClientRuleTestStep' }, description: The rules checked in order; the last matched }
+        action: { type: string, enum: [route, direct, reject] }
+        target: { type: string, description: The group or route the rule sends to }
+        path: { type: array, items: { type: string }, description: "Each group's default member down to a route" }
+        auto: { type: boolean, description: An auto group on the way picks by latency, so the route may differ }
+        unavailable: { type: boolean }
+    ClientRuleTestResults:
+      type: object
+      required: [results]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/ClientRuleTestResult' } }
+    ClientRulesConvert:
+      type: object
+      properties:
+        yaml: { type: string }
+        preset: { $ref: '#/components/schemas/ClientRulePresetWrite' }
+        device: { $ref: '#/components/schemas/DeviceRulesWrite' }
     Alert:
       type: object
       required: [id, type, subject_type, subject_id, state, opened_at, last_seen_at, occurrences]
