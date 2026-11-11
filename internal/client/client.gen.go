@@ -299,6 +299,7 @@ const (
 
 // Defines values for CredentialLeakSuspected.
 const (
+	CredentialLeakSuspectedKeyRegions CredentialLeakSuspected = "key_regions"
 	CredentialLeakSuspectedKeyShared  CredentialLeakSuspected = "key_shared"
 	CredentialLeakSuspectedPullRate   CredentialLeakSuspected = "pull_rate"
 	CredentialLeakSuspectedUrlSources CredentialLeakSuspected = "url_sources"
@@ -430,6 +431,7 @@ const (
 // Defines values for LeakRuleRule.
 const (
 	LeakRuleRuleDeviceChurn LeakRuleRule = "device_churn"
+	LeakRuleRuleKeyRegions  LeakRuleRule = "key_regions"
 	LeakRuleRuleKeyShared   LeakRuleRule = "key_shared"
 	LeakRuleRulePullRate    LeakRuleRule = "pull_rate"
 	LeakRuleRuleUrlSources  LeakRuleRule = "url_sources"
@@ -802,6 +804,7 @@ const (
 // Defines values for UpdateLeakRuleParamsRule.
 const (
 	DeviceChurn UpdateLeakRuleParamsRule = "device_churn"
+	KeyRegions  UpdateLeakRuleParamsRule = "key_regions"
 	KeyShared   UpdateLeakRuleParamsRule = "key_shared"
 	PullRate    UpdateLeakRuleParamsRule = "pull_rate"
 	UrlSources  UpdateLeakRuleParamsRule = "url_sources"
@@ -2528,11 +2531,14 @@ type LeakRule struct {
 	DefaultThreshold         int  `json:"default_threshold"`
 	Enabled                  bool `json:"enabled"`
 
+	// NeedsIpInfo key_regions: runs only while IP info is on; see ip_info
+	NeedsIpInfo *bool `json:"needs_ip_info,omitempty"`
+
 	// NetworksThreshold url_sources only: also alert above this many networks (IPv4 /24 or IPv6 /48)
 	NetworksThreshold *int         `json:"networks_threshold,omitempty"`
 	Rule              LeakRuleRule `json:"rule"`
 
-	// Threshold url_sources: alert above this many sources (IPv4 address or IPv6 /64) in the window. key_shared: alert at this many closings over max_ips_per_device. pull_rate: alert at this many pulls refused by the pull limit. device_churn: alert at this many devices deleted within a day of being added, or when the 7-day add limit is reached.
+	// Threshold url_sources: alert above this many sources (IPv4 address or IPv6 /64) in the window. key_shared: alert at this many closings over max_ips_per_device. key_regions: alert at this many minutes in the window in which the device's key carried traffic from two or more countries or regions at once. pull_rate: alert at this many pulls refused by the pull limit. device_churn: alert at this many devices deleted within a day of being added, or when the 7-day add limit is reached.
 	Threshold int `json:"threshold"`
 
 	// UpdatedAt Absent until the rule is first changed
@@ -2559,8 +2565,11 @@ type LeakRuleUpdate struct {
 // LeakRules defines model for LeakRules.
 type LeakRules struct {
 	// AutoActionsAvailable The edition has leak_auto_actions, so auto_action runs
-	AutoActionsAvailable bool       `json:"auto_actions_available"`
-	Items                []LeakRule `json:"items"`
+	AutoActionsAvailable bool `json:"auto_actions_available"`
+
+	// IpInfo IP info is on (download or files mode) with databases in use, so rules that need it run
+	IpInfo bool       `json:"ip_info"`
+	Items  []LeakRule `json:"items"`
 }
 
 // License defines model for License.

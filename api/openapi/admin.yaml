@@ -1498,7 +1498,7 @@ paths:
         - name: rule
           in: path
           required: true
-          schema: { type: string, enum: [url_sources, key_shared, pull_rate, device_churn] }
+          schema: { type: string, enum: [url_sources, key_shared, key_regions, pull_rate, device_churn] }
       requestBody:
         required: true
         content:
@@ -4082,7 +4082,7 @@ components:
         leak_suspected:
           type: array
           description: The leak detection rules with an open alert about this device
-          items: { type: string, enum: [url_sources, key_shared, pull_rate] }
+          items: { type: string, enum: [url_sources, key_shared, key_regions, pull_rate] }
     Assignment:
       type: object
       required: [credential_id, route_instance_id]
@@ -4594,31 +4594,35 @@ components:
         to_id: { type: string, format: uuid, description: A Host or a Node of the same tenant }
     LeakRules:
       type: object
-      required: [items, auto_actions_available]
+      required: [items, auto_actions_available, ip_info]
       properties:
         items:
           type: array
           items: { $ref: '#/components/schemas/LeakRule' }
         auto_actions_available: { type: boolean, description: "The edition has leak_auto_actions, so auto_action runs" }
+        ip_info: { type: boolean, description: "IP info is on (download or files mode) with databases in use, so rules that need it run" }
     LeakRule:
       type: object
       required: [rule, enabled, threshold, window_hours, auto_action, auto_action_supported, default_threshold]
       properties:
-        rule: { type: string, enum: [url_sources, key_shared, pull_rate, device_churn] }
+        rule: { type: string, enum: [url_sources, key_shared, key_regions, pull_rate, device_churn] }
         enabled: { type: boolean }
         threshold:
           type: integer
           description: >-
             url_sources: alert above this many sources (IPv4 address or IPv6
             /64) in the window. key_shared: alert at this many closings over
-            max_ips_per_device. pull_rate: alert at this many pulls refused
-            by the pull limit. device_churn: alert at this many devices
-            deleted within a day of being added, or when the 7-day add limit
-            is reached.
+            max_ips_per_device. key_regions: alert at this many minutes in
+            the window in which the device's key carried traffic from two or
+            more countries or regions at once. pull_rate: alert at this many
+            pulls refused by the pull limit. device_churn: alert at this many
+            devices deleted within a day of being added, or when the 7-day
+            add limit is reached.
         networks_threshold: { type: integer, description: "url_sources only: also alert above this many networks (IPv4 /24 or IPv6 /48)" }
         window_hours: { type: integer, description: "24, or 168 for device_churn" }
         auto_action: { type: boolean, description: "Run the URL leak action on a flagged device that is not deleted" }
         auto_action_supported: { type: boolean, description: "false for device_churn" }
+        needs_ip_info: { type: boolean, description: "key_regions: runs only while IP info is on; see ip_info" }
         default_threshold: { type: integer }
         default_networks_threshold: { type: integer }
         updated_at: { type: string, format: date-time, description: Absent until the rule is first changed }

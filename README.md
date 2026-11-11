@@ -222,11 +222,13 @@ working.
 ### Leak and sharing detection
 
 Catboat looks for subscription URLs and device keys that seem shared. Every
-five minutes it checks four rules: a device's current URL pulled from more
+five minutes it checks five rules: a device's current URL pulled from more
 than 4 places or 3 networks in 24 hours (`url_sources`), a device key that
-went over its address limit 3 times in 24 hours (`key_shared`), a URL refused
-3 times for pulling too often (`pull_rate`), and a subscriber who adds and
-deletes devices in the portal again and again over 7 days (`device_churn`).
+went over its address limit 3 times in 24 hours (`key_shared`), a device key
+that carried traffic from two countries or regions at once for 30 minutes in
+24 hours (`key_regions`, only while IP info is on), a URL refused 3 times for
+pulling too often (`pull_rate`), and a subscriber who adds and deletes
+devices in the portal again and again over 7 days (`device_churn`).
 A rule that fires opens an alert, writes the audit log and tells the
 subscriber in the portal; `devices list` shows the device in its FLAGGED
 column. The alert closes by itself once the device no longer meets the rule,
