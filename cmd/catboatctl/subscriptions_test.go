@@ -83,6 +83,9 @@ func newSubServer(t *testing.T) *subServer {
 			"POST /v1/subscribers/" + aliceID + "/credentials/" + phoneID + ":reissue-url",
 			"POST /v1/subscribers/" + aliceID + "/credentials/" + phoneID + ":report-leak":
 			out = url
+		case "POST /v1/subscribers/" + aliceID + "/credentials/" + phoneID + ":rotate-key":
+			out = map[string]any{"id": phoneID, "name": "phone", "status": "active", "created_at": "2026-11-01T00:00:00Z",
+				"key_rotated_at": "2026-11-11T10:00:00Z", "previous_key_until": "2026-11-12T10:00:00Z"}
 		case "GET /v1/subscribers/" + aliceID + "/device-group", "POST /v1/subscribers/" + aliceID + "/device-group:rotate",
 			"POST /v1/subscribers/" + aliceID + "/device-group:renew", "POST /v1/subscribers/" + aliceID + "/device-group:report-leak":
 			out = group
@@ -154,8 +157,14 @@ func TestDeviceURLCommands(t *testing.T) {
 	if _, err := stdout(t, func() error { return cmdDeviceReissueURL(ctx, []string{"--subscriber", "alice", "--device", "phone"}) }); err != nil {
 		t.Fatal(err)
 	}
+	// A routine key rotation doesn't ask: the device keeps working.
+	out, err = stdout(t, func() error { return cmdDeviceRotateKey(ctx, []string{"--subscriber", "alice", "--device", "phone"}) })
+	if err != nil || !strings.Contains(out, "device phone has a new key") || !strings.Contains(out, "old key works until 2026-11-1") {
+		t.Fatalf("rotate-key: %q %v", out, err)
+	}
 	reqs := ss.requests()
-	if len(reqs) != 2 || !strings.Contains(reqs[0], phoneID+":report-leak") || !strings.Contains(reqs[1], phoneID+":reissue-url") {
+	if len(reqs) != 3 || !strings.Contains(reqs[0], phoneID+":report-leak") || !strings.Contains(reqs[1], phoneID+":reissue-url") ||
+		!strings.Contains(reqs[2], phoneID+":rotate-key") {
 		t.Fatalf("sent: %v", reqs)
 	}
 }

@@ -1666,7 +1666,10 @@ type Credential struct {
 	// LeakSuspected The leak detection rules with an open alert about this device
 	LeakSuspected *[]CredentialLeakSuspected `json:"leak_suspected,omitempty"`
 	Name          string                     `json:"name"`
-	RevokedAt     *time.Time                 `json:"revoked_at,omitempty"`
+
+	// PreviousKeyUntil After a routine key rotation, when the device's old key stops working; absent once it has
+	PreviousKeyUntil *time.Time `json:"previous_key_until,omitempty"`
+	RevokedAt        *time.Time `json:"revoked_at,omitempty"`
 
 	// SelfService The subscriber added it in the portal
 	SelfService *bool            `json:"self_service,omitempty"`
@@ -5110,6 +5113,9 @@ type ClientInterface interface {
 	// RevokeCredential request
 	RevokeCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RotateCredentialKey request
+	RotateCredentialKey(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetDeviceGroup request
 	GetDeviceGroup(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7417,6 +7423,18 @@ func (c *Client) ReportSubscriptionURLLeak(ctx context.Context, id ID, credentia
 
 func (c *Client) RevokeCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCredentialRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RotateCredentialKey(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateCredentialKeyRequest(c.Server, id, credentialId)
 	if err != nil {
 		return nil, err
 	}
@@ -14165,6 +14183,47 @@ func NewRevokeCredentialRequest(server string, id ID, credentialId CredentialID)
 	return req, nil
 }
 
+// NewRotateCredentialKeyRequest generates requests for RotateCredentialKey
+func NewRotateCredentialKeyRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s:rotate-key", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetDeviceGroupRequest generates requests for GetDeviceGroup
 func NewGetDeviceGroupRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -15788,6 +15847,9 @@ type ClientWithResponsesInterface interface {
 
 	// RevokeCredentialWithResponse request
 	RevokeCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RevokeCredentialResponse, error)
+
+	// RotateCredentialKeyWithResponse request
+	RotateCredentialKeyWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RotateCredentialKeyResponse, error)
 
 	// GetDeviceGroupWithResponse request
 	GetDeviceGroupWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetDeviceGroupResponse, error)
@@ -19163,6 +19225,29 @@ func (r RevokeCredentialResponse) StatusCode() int {
 	return 0
 }
 
+type RotateCredentialKeyResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Credential
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateCredentialKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateCredentialKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetDeviceGroupResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -21385,6 +21470,15 @@ func (c *ClientWithResponses) RevokeCredentialWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseRevokeCredentialResponse(rsp)
+}
+
+// RotateCredentialKeyWithResponse request returning *RotateCredentialKeyResponse
+func (c *ClientWithResponses) RotateCredentialKeyWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*RotateCredentialKeyResponse, error) {
+	rsp, err := c.RotateCredentialKey(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateCredentialKeyResponse(rsp)
 }
 
 // GetDeviceGroupWithResponse request returning *GetDeviceGroupResponse
@@ -26312,6 +26406,39 @@ func ParseRevokeCredentialResponse(rsp *http.Response) (*RevokeCredentialRespons
 	}
 
 	response := &RevokeCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Credential
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateCredentialKeyResponse parses an HTTP response from a RotateCredentialKeyWithResponse call
+func ParseRotateCredentialKeyResponse(rsp *http.Response) (*RotateCredentialKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateCredentialKeyResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

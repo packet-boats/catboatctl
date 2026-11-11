@@ -189,6 +189,9 @@ A subscriber's devices form one device group. `device-group rotate` gives
 every device a new URL and keeps their keys and connections; `devices
 reissue-url` does it for one device. `devices report-leak` and `device-group
 report-leak` also replace the keys and close the old keys' connections.
+`devices rotate-key` replaces one device's key in a routine rotation: the URL
+stays, so the device gets the new key at its next update, and the old key
+keeps working until 10 minutes after that update, 24 hours at most.
 `tenant set --url-expiry` and `subscribers set-url-expiry` set how long URLs
 last (`never`, `service` or a number of days); `device-group renew` sets the
 end again from now. `subscription-keys rotate` makes a new signing key, and

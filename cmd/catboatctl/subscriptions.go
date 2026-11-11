@@ -20,6 +20,7 @@ func init() {
 	register("devices url", "--subscriber S --device D [--format singbox|mihomo|uri]: the device's subscription URL; whoever has it gets the device's key", cmdDeviceURL)
 	register("devices reissue-url", "--subscriber S --device D: give the device a new subscription URL; the old one stops working, the key stays", cmdDeviceReissueURL)
 	register("devices report-leak", "--subscriber S --device D [--yes]: new URL and new key for a leaked device; its connections close", cmdDeviceReportLeak)
+	register("devices rotate-key", "--subscriber S --device D: a new key in a routine rotation; the URL stays and the old key works until the device updates, 24 hours at most", cmdDeviceRotateKey)
 
 	register("device-group show", "SUBSCRIBER: the subscriber's device group: generation, URL expiry, devices", cmdGroupShow)
 	register("device-group rotate", "SUBSCRIBER [--expiry never|service|DAYS]: new URLs for every device of the subscriber; keys and connections stay", cmdGroupRotate)
@@ -171,6 +172,22 @@ func cmdDeviceReportLeak(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "device %s has a new key and a new URL; give the device this one:\n", dev.Name)
 	printURL(u, "")
+	return nil
+}
+
+func cmdDeviceRotateKey(ctx context.Context, args []string) error {
+	c, sub, dev, err := deviceFlags(ctx, "devices rotate-key", args, nil)
+	if err != nil {
+		return err
+	}
+	cr, err := decode[client.Credential](c.RotateCredentialKey(ctx, sub.Id, dev.Id))
+	if err != nil || output == "json" {
+		return orJSON(cr, err)
+	}
+	fmt.Printf("device %s has a new key; it gets it at its next update, with the same URL\n", dev.Name)
+	if cr.PreviousKeyUntil != nil {
+		fmt.Printf("its old key works until %s at the latest, and stops 10 minutes after the device updates\n", cr.PreviousKeyUntil.Local().Format(time.RFC3339))
+	}
 	return nil
 }
 

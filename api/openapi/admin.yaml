@@ -2759,6 +2759,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SubscriptionURL' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}:rotate-key:
+    post:
+      operationId: rotateCredentialKey
+      summary: >-
+        Give the device a new key in a routine rotation. Its URL stays, so
+        it gets the new key at its next pull, and its old key keeps working
+        for 24 hours, or until 10 minutes after that pull if sooner; then
+        the connections made with the old key are closed. A key from an
+        earlier rotation that still worked stops at once. For a URL or key
+        that leaked, use :report-leak.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: The device, with when its old key stops working
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Credential' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/portal-account:
     get:
       operationId: getPortalAccount
@@ -4078,6 +4098,7 @@ components:
         last_fetched_at: { type: string, format: date-time, description: When the device last got its configuration through its subscription URL }
         fetch_sources_24h: { type: integer, description: "Different source addresses that pulled its URL in the last 24 hours; pulls through the tenant's own Hosts and Nodes count once" }
         key_rotated_at: { type: string, format: date-time, description: When its key was last replaced }
+        previous_key_until: { type: string, format: date-time, description: "After a routine key rotation, when the device's old key stops working; absent once it has" }
         self_service: { type: boolean, description: The subscriber added it in the portal }
         leak_suspected:
           type: array
