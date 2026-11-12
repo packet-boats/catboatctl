@@ -236,11 +236,31 @@ func cmdRouteReplaceNode(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	return applyReplacement(ctx, c, rep, replaceOpts{yes: *yes, unencrypted: *unenc, egress: *egress, shared: *shared, note: *note, timeout: *timeout})
+}
+
+// replaceOpts are what a replacement's preview needs to be published.
+type replaceOpts struct {
+	yes, unencrypted, egress, shared bool
+	note                             string
+	timeout                          time.Duration
+}
+
+// applyReplacement shows a planned replacement's routes and plans, asks
+// unless told not to, publishes them one after another and follows them.
+func applyReplacement(ctx context.Context, c *client.Client, rep client.NodeReplacement, o replaceOpts) error {
 	if output != "json" {
-		fmt.Printf("replace %s with %s on %s\n", rep.Node.Name, rep.With.Name, plural(len(rep.Routes), "route"))
+		if rep.Kind == client.Ipv6Off {
+			fmt.Printf("turn %s's IPv6 off: %s back on IPv4 first\n", rep.Node.Name, plural(len(rep.Routes), "route"))
+		} else {
+			fmt.Printf("replace %s with %s on %s\n", rep.Node.Name, rep.With.Name, plural(len(rep.Routes), "route"))
+		}
 		for _, r := range rep.Routes {
 			fmt.Printf("\nroute %s\n", r.Name)
-			if r.EntryChanged {
+			switch {
+			case r.EntryChanged && rep.Kind == client.Ipv6Off:
+				fmt.Println("  the entry goes back to IPv4: its address changes, so every device of the route must import its configuration again")
+			case r.EntryChanged:
 				fmt.Println("  the entry changes: its address and keys are new, so every device of the route must import its configuration again")
 			}
 			if r.Plan != nil {
@@ -252,20 +272,20 @@ func cmdRouteReplaceNode(ctx context.Context, args []string) error {
 	for _, rc := range rep.RequiredConfirmations {
 		switch rc {
 		case string(client.UnencryptedSegment):
-			if !*unenc {
+			if !o.unencrypted {
 				return errors.New("a plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
 			}
 		case string(client.FixedEgressChange):
-			if !*egress {
+			if !o.egress {
 				return errors.New("a route's exit changes; pass --confirm-egress-change to accept it")
 			}
 		case string(client.RealitySharedAddress):
-			if !*shared {
+			if !o.shared {
 				return errors.New("an entry's site also serves other sites; pass --confirm-shared-address to accept it")
 			}
 		}
 	}
-	if !*yes {
+	if !o.yes {
 		q := fmt.Sprintf("publish %s one after another? [y/N] ", plural(len(rep.Routes), "route"))
 		if a, err := readLine(q); err != nil || (a != "y" && a != "yes") {
 			return errors.New("not applied; nothing was published")
@@ -275,17 +295,17 @@ func cmdRouteReplaceNode(ctx context.Context, args []string) error {
 	if len(rep.RequiredConfirmations) > 0 {
 		apply.Confirm = &rep.RequiredConfirmations
 	}
-	if *note != "" {
-		apply.Note = note
+	if o.note != "" {
+		apply.Note = &o.note
 	}
-	rep, err = decode[client.NodeReplacement](c.ApplyNodeReplacement(ctx, rep.Id, apply))
+	rep, err := decode[client.NodeReplacement](c.ApplyNodeReplacement(ctx, rep.Id, apply))
 	if err != nil {
 		return err
 	}
 	if output != "json" {
 		fmt.Printf("replacement %s started\n", rep.Id)
 	}
-	return watchReplacement(ctx, c, rep.Id, *timeout)
+	return watchReplacement(ctx, c, rep.Id, o.timeout)
 }
 
 // watchReplacement prints each route as it moves on, until the replacement

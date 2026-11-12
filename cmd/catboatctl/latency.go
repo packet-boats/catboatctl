@@ -19,23 +19,31 @@ import (
 )
 
 func init() {
-	register("latency list", "[--from HOST]: round trips between Hosts and to Nodes over the last 24 hours", cmdLatencyList)
-	register("latency measure", "HOST HOST|NODE: measure from a Host to another Host or a Node now", cmdLatencyMeasure)
+	register("latency list", "[--from HOST] [--family ipv4|ipv6]: round trips between Hosts and to Nodes over the last 24 hours; ipv6, between Hosts over their stable IPv6 addresses", cmdLatencyList)
+	register("latency measure", "HOST HOST|NODE [--family ipv4|ipv6]: measure from a Host to another Host or a Node now; ipv6, as an IPv6 link would go", cmdLatencyMeasure)
 }
 
 func cmdLatencyList(ctx context.Context, args []string) error {
 	fs := flags("latency list")
 	from := fs.String("from", "", "only what this Host measured")
+	family := fs.String("family", "ipv4", "ipv4, or ipv6 for the checks between Hosts' stable IPv6 addresses")
 	if pos, err := parse(fs, args); err != nil {
 		return err
 	} else if len(pos) > 0 {
-		return errors.New("usage: latency list [--from HOST]")
+		return errors.New("usage: latency list [--from HOST] [--family ipv4|ipv6]")
+	}
+	if err := checkFamily(*family); err != nil {
+		return err
 	}
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
 	var p client.GetLatencyMatrixParams
+	if *family == "ipv6" {
+		f := client.GetLatencyMatrixParamsFamilyIpv6
+		p.Family = &f
+	}
 	if *from != "" {
 		h, err := resolveHost(ctx, c, *from)
 		if err != nil {
@@ -52,7 +60,11 @@ func cmdLatencyList(ctx context.Context, args []string) error {
 		return nil
 	}
 	names := latencyNames(ctx, c, m)
-	writeLatency(os.Stdout, m.Pairs, names, time.Now())
+	if *family == "ipv6" && len(m.Pairs) == 0 {
+		fmt.Println("No IPv6 checks yet. A Host is checked over IPv6 once its IPv6 switch is on, from the Hosts with a stable IPv6 address and ipv6_outbound verified or declared.")
+	} else {
+		writeLatency(os.Stdout, m.Pairs, names, time.Now())
+	}
 	for _, r := range m.Responders {
 		if !r.Listening {
 			fmt.Printf("%s is not answering latency checks on port %d: %s\n", nameOf(names, r.HostId), deref(r.Port), orDash(deref(r.Error)))
@@ -64,26 +76,48 @@ func cmdLatencyList(ctx context.Context, args []string) error {
 }
 
 func cmdLatencyMeasure(ctx context.Context, args []string) error {
-	if len(args) != 2 {
-		return errors.New("usage: latency measure HOST HOST|NODE")
+	fs := flags("latency measure")
+	family := fs.String("family", "ipv4", "ipv4, or ipv6 from one Host's stable IPv6 address to the other's")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return errors.New("usage: latency measure HOST HOST|NODE [--family ipv4|ipv6]")
+	}
+	if err := checkFamily(*family); err != nil {
+		return err
 	}
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
-	h, err := resolveHost(ctx, c, args[0])
+	h, err := resolveHost(ctx, c, pos[0])
 	if err != nil {
 		return err
 	}
-	to, err := resolveHop(ctx, c, args[1])
+	to, err := resolveHop(ctx, c, pos[1])
 	if err != nil {
 		return err
 	}
-	p, err := decode[client.LatencyPair](c.MeasureLatency(ctx, client.LatencyMeasureRequest{FromHostId: h.Id, ToId: to}))
+	body := client.LatencyMeasureRequest{FromHostId: h.Id, ToId: to}
+	if *family == "ipv6" {
+		f := client.LatencyMeasureRequestFamilyIpv6
+		body.Family = &f
+	}
+	p, err := decode[client.LatencyPair](c.MeasureLatency(ctx, body))
 	if err != nil || output == "json" {
 		return orJSON(p, err)
 	}
 	writeLatency(os.Stdout, []client.LatencyPair{p}, latencyNames(ctx, c, client.LatencyMatrix{Pairs: []client.LatencyPair{p}}), time.Now())
+	return nil
+}
+
+// checkFamily checks a --family flag.
+func checkFamily(f string) error {
+	if f != "ipv4" && f != "ipv6" {
+		return errors.New("--family takes ipv4 or ipv6")
+	}
 	return nil
 }
 

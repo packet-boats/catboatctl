@@ -74,7 +74,7 @@ func init() {
 	register("hosts set-address", "HOST ADDRESS: set the address other hops dial (\"\" clears)", cmdHostSetAddress)
 	register("hosts engine", "HOST --version V [--wait]: install an engine version from the signed manifest", cmdHostEngine)
 	register("hosts probe", "HOST [--wait]: probe what the Host reaches as a route's exit (UDP, IPv6)", cmdHostProbe)
-	register("hosts override", "HOST udp_outbound|ipv6_egress --state declared|false --reason: override a probe result", cmdHostOverride)
+	register("hosts override", "HOST udp_outbound|ipv6_egress|ipv6_address|ipv6_outbound --state declared|false [--value ADDRESS] --reason: override a probe result; ipv6_address declared takes the Host's stable IPv6 address", cmdHostOverride)
 
 	register("nodes import", "--name [--display-name] --endpoint HOST:PORT --dialed-from HOST[,HOST...] [--username --password-file] [--wait]: import a SOCKS5 Node that these Hosts may dial", cmdNodeImport)
 	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--tag T,...] [--sort F] [--limit N]: list Nodes", cmdNodeList)
@@ -484,17 +484,24 @@ func cmdHostGet(ctx context.Context, args []string) error {
 		return err
 	}
 	h, err := resolveHost(ctx, c, args[0])
+	if err == nil && uuid.Validate(args[0]) != nil {
+		// A Host found by name comes from the list, without what only a
+		// single Host shows.
+		h, err = decode[client.Host](c.GetHost(ctx, h.Id))
+	}
 	if err != nil || output == "json" {
 		return orJSON(h, err)
 	}
-	printHost(h)
+	printHost(h, ipv6CheckNames(ctx, c, h))
 	return nil
 }
 
 // hostCapOrder lists what a Host reaches as a route's exit.
 var hostCapOrder = []string{"udp_outbound", "ipv6_egress"}
 
-func printHost(h client.Host) {
+// printHost shows a Host; names are those of the Hosts that checked its
+// IPv6.
+func printHost(h client.Host, names map[uuid.UUID]string) {
 	printHosts([]client.Host{h})
 	if v := deref(h.AgentVersion); v != "" {
 		fmt.Printf("\nagent %s", v)
@@ -522,6 +529,7 @@ func printHost(h client.Host) {
 		fmt.Println("\nas an exit:")
 		printCaps(*h.Capabilities, hostCapOrder)
 	}
+	printHostIPv6(os.Stdout, h, names)
 	printIPInfo(h.IpInfo)
 	printTags(h.Tags)
 }
@@ -561,7 +569,7 @@ func cmdHostProbe(ctx context.Context, args []string) error {
 	if output == "json" {
 		return printJSON(h)
 	}
-	printHost(h)
+	printHost(h, ipv6CheckNames(ctx, c, h))
 	return nil
 }
 
@@ -581,13 +589,14 @@ func lastChecked(h client.Host) time.Time {
 func cmdHostOverride(ctx context.Context, args []string) error {
 	fs := flags("hosts override")
 	state := fs.String("state", "", "declared or false")
+	value := fs.String("value", "", "for ipv6_address declared: the Host's stable global IPv6 address, such as 2001:db8::10/64")
 	reason := fs.String("reason", "", "why the probe result is overridden (audited)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 2 {
-		return errors.New("usage: hosts override HOST udp_outbound|ipv6_egress --state declared|false --reason R")
+		return errors.New("usage: hosts override HOST udp_outbound|ipv6_egress|ipv6_address|ipv6_outbound --state declared|false [--value ADDRESS] --reason R")
 	}
 	c, _, err := api()
 	if err != nil {
@@ -598,11 +607,14 @@ func cmdHostOverride(ctx context.Context, args []string) error {
 		return err
 	}
 	body := client.CapabilityOverride{State: client.CapabilityOverrideState(*state), Reason: *reason}
+	if *value != "" {
+		body.Value = value
+	}
 	h, err = decode[client.Host](c.OverrideHostCapability(ctx, h.Id, client.OverrideHostCapabilityParamsProperty(pos[1]), body))
 	if err != nil || output == "json" {
 		return orJSON(h, err)
 	}
-	printHost(h)
+	printHost(h, ipv6CheckNames(ctx, c, h))
 	return nil
 }
 

@@ -379,6 +379,13 @@ const (
 	HostStatusUnreachable    HostStatus = "unreachable"
 )
 
+// Defines values for HostIPv6Inbound.
+const (
+	HostIPv6InboundFalse    HostIPv6Inbound = "false"
+	HostIPv6InboundUnknown  HostIPv6Inbound = "unknown"
+	HostIPv6InboundVerified HostIPv6Inbound = "verified"
+)
+
 // Defines values for HostRemovalAgent.
 const (
 	HostRemovalAgentCleanedUp       HostRemovalAgent = "cleaned_up"
@@ -407,6 +414,12 @@ const (
 	RealitySharedAddress ImpactSummaryRequiredConfirmations = "reality_shared_address"
 	RouteRemoval         ImpactSummaryRequiredConfirmations = "route_removal"
 	UnencryptedSegment   ImpactSummaryRequiredConfirmations = "unencrypted_segment"
+)
+
+// Defines values for LatencyMeasureRequestFamily.
+const (
+	LatencyMeasureRequestFamilyIpv4 LatencyMeasureRequestFamily = "ipv4"
+	LatencyMeasureRequestFamilyIpv6 LatencyMeasureRequestFamily = "ipv6"
 )
 
 // Defines values for LatencyPairFamily.
@@ -486,6 +499,12 @@ const (
 const (
 	NodeRefKindHost NodeRefKind = "host"
 	NodeRefKindNode NodeRefKind = "node"
+)
+
+// Defines values for NodeReplacementKind.
+const (
+	Ipv6Off NodeReplacementKind = "ipv6_off"
+	Replace NodeReplacementKind = "replace"
 )
 
 // Defines values for NodeReplacementState.
@@ -632,10 +651,10 @@ const (
 
 // Defines values for RouteInstanceHealthState.
 const (
-	RouteInstanceHealthStateDegraded RouteInstanceHealthState = "degraded"
-	RouteInstanceHealthStateDown     RouteInstanceHealthState = "down"
-	RouteInstanceHealthStateHealthy  RouteInstanceHealthState = "healthy"
-	RouteInstanceHealthStateUnknown  RouteInstanceHealthState = "unknown"
+	Degraded RouteInstanceHealthState = "degraded"
+	Down     RouteInstanceHealthState = "down"
+	Healthy  RouteInstanceHealthState = "healthy"
+	Unknown  RouteInstanceHealthState = "unknown"
 )
 
 // Defines values for RouteInstanceLifecycleState.
@@ -736,6 +755,12 @@ const (
 	TenantChargeModeRouteCoefficient TenantChargeMode = "route_coefficient"
 )
 
+// Defines values for TopologyHopLinkFamily.
+const (
+	TopologyHopLinkFamilyIpv4 TopologyHopLinkFamily = "ipv4"
+	TopologyHopLinkFamilyIpv6 TopologyHopLinkFamily = "ipv6"
+)
+
 // Defines values for TopologyHopRole.
 const (
 	Egress  TopologyHopRole = "egress"
@@ -784,14 +809,28 @@ const (
 
 // Defines values for OverrideHostCapabilityParamsProperty.
 const (
-	Ipv6Egress  OverrideHostCapabilityParamsProperty = "ipv6_egress"
-	UdpOutbound OverrideHostCapabilityParamsProperty = "udp_outbound"
+	Ipv6Address  OverrideHostCapabilityParamsProperty = "ipv6_address"
+	Ipv6Egress   OverrideHostCapabilityParamsProperty = "ipv6_egress"
+	Ipv6Outbound OverrideHostCapabilityParamsProperty = "ipv6_outbound"
+	UdpOutbound  OverrideHostCapabilityParamsProperty = "udp_outbound"
 )
 
 // Defines values for GetHostStatsParamsWindow.
 const (
 	GetHostStatsParamsWindowN24h GetHostStatsParamsWindow = "24h"
 	GetHostStatsParamsWindowN7d  GetHostStatsParamsWindow = "7d"
+)
+
+// Defines values for GetLatencyMatrixParamsFamily.
+const (
+	GetLatencyMatrixParamsFamilyIpv4 GetLatencyMatrixParamsFamily = "ipv4"
+	GetLatencyMatrixParamsFamilyIpv6 GetLatencyMatrixParamsFamily = "ipv6"
+)
+
+// Defines values for ListLatencySamplesParamsFamily.
+const (
+	ListLatencySamplesParamsFamilyIpv4 ListLatencySamplesParamsFamily = "ipv4"
+	ListLatencySamplesParamsFamilyIpv6 ListLatencySamplesParamsFamily = "ipv6"
 )
 
 // Defines values for ExportCredentialConfigParamsFormat.
@@ -2029,7 +2068,7 @@ type Host struct {
 	AgentRelease *AgentRelease `json:"agent_release,omitempty"`
 	AgentVersion *string       `json:"agent_version,omitempty"`
 
-	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them). The Agent probes them when it connects and on request; unknown counts as unsupported.
+	// Capabilities What the Host reaches when a route leaves from it: udp_outbound (UDP to destinations, needed by routes that forward UDP) and ipv6_egress (IPv6 destinations, needed by routes that reach them); ipv6_address (a stable global IPv6 address, the value with its prefix length) and ipv6_outbound (IPv6 out from that address, unchanged on the way, and a 64 KiB answer over it), which IPv6 entries and links need. The Agent probes them when it connects and on request; unknown counts as unsupported.
 	Capabilities *map[string]Capability `json:"capabilities,omitempty"`
 
 	// DecommissionedAt When the Host was removed; absent for a Host in use
@@ -2044,7 +2083,10 @@ type Host struct {
 	Id          openapi_types.UUID      `json:"id"`
 
 	// IpInfo What the IP databases say about a Host's or Node's addresses, looked up on the control plane. Reference data, not probe results: validation, compilation and deployment never use it.
-	IpInfo     *IPInfo    `json:"ip_info,omitempty"`
+	IpInfo *IPInfo `json:"ip_info,omitempty"`
+
+	// Ipv6 The Host's IPv6 for entries and links
+	Ipv6       *HostIPv6  `json:"ipv6,omitempty"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 
 	// Name Stable name: lowercase letters, digits and hyphens; routes refer to it
@@ -2068,6 +2110,49 @@ type Host struct {
 
 // HostStatus defines model for Host.Status.
 type HostStatus string
+
+// HostIPv6 The Host's IPv6 for entries and links
+type HostIPv6 struct {
+	// Address The stable IPv6 address entries listen on and links leave from and arrive at; absent when none is verified or declared
+	Address *string `json:"address,omitempty"`
+
+	// Checks The other Hosts' last check of the address over IPv6 in the last 24 hours; only on a single Host
+	Checks *[]HostIPv6Check `json:"checks,omitempty"`
+
+	// Enabled The operator's switch: only then may the Host's entries and links use IPv6
+	Enabled bool `json:"enabled"`
+
+	// Inbound Whether the tenant's other Hosts reach the address over IPv6, from their checks of the last 24 hours: verified when some Host's last check got through, false when every Host's failed, unknown when none checked. An IPv6 or dual entry needs it not false. Only on a single Host.
+	Inbound *HostIPv6Inbound `json:"inbound,omitempty"`
+
+	// Ready ipv6_address and ipv6_outbound are verified or declared, so the switch can be turned on
+	Ready bool `json:"ready"`
+
+	// Routes The active routes that use the Host's IPv6, in their entry or a link; only on a single Host
+	Routes *[]ResourceRef `json:"routes,omitempty"`
+}
+
+// HostIPv6Inbound Whether the tenant's other Hosts reach the address over IPv6, from their checks of the last 24 hours: verified when some Host's last check got through, false when every Host's failed, unknown when none checked. An IPv6 or dual entry needs it not false. Only on a single Host.
+type HostIPv6Inbound string
+
+// HostIPv6Change defines model for HostIPv6Change.
+type HostIPv6Change struct {
+	Host   Host             `json:"host"`
+	Revert *NodeReplacement `json:"revert,omitempty"`
+}
+
+// HostIPv6Check defines model for HostIPv6Check.
+type HostIPv6Check struct {
+	Error      *string            `json:"error,omitempty"`
+	FromHostId openapi_types.UUID `json:"from_host_id"`
+	MeasuredAt time.Time          `json:"measured_at"`
+	Ok         bool               `json:"ok"`
+}
+
+// HostIPv6Update defines model for HostIPv6Update.
+type HostIPv6Update struct {
+	Enabled bool `json:"enabled"`
+}
 
 // HostRemoval defines model for HostRemoval.
 type HostRemoval struct {
@@ -2443,11 +2528,16 @@ type LatencyMatrix struct {
 
 // LatencyMeasureRequest defines model for LatencyMeasureRequest.
 type LatencyMeasureRequest struct {
-	FromHostId openapi_types.UUID `json:"from_host_id"`
+	// Family ipv4 by default; ipv6 checks from one stable IPv6 address to the other, as an IPv6 link would go
+	Family     *LatencyMeasureRequestFamily `json:"family,omitempty"`
+	FromHostId openapi_types.UUID           `json:"from_host_id"`
 
 	// ToId A Host or a Node of the same tenant
 	ToId openapi_types.UUID `json:"to_id"`
 }
+
+// LatencyMeasureRequestFamily ipv4 by default; ipv6 checks from one stable IPv6 address to the other, as an IPv6 link would go
+type LatencyMeasureRequestFamily string
 
 // LatencyPair What one Host measured to another Host or a Node over the last 24 hours. A round trip is that of a TCP handshake; each measurement takes the median and the 95th percentile of its handshakes.
 type LatencyPair struct {
@@ -2741,12 +2831,15 @@ type NodeRefKind string
 
 // NodeReplacement defines model for NodeReplacement.
 type NodeReplacement struct {
-	Confirmed             *[]string              `json:"confirmed,omitempty"`
-	CreatedAt             time.Time              `json:"created_at"`
-	Error                 *string                `json:"error,omitempty"`
-	ExpiresAt             time.Time              `json:"expires_at"`
-	FinishedAt            *time.Time             `json:"finished_at,omitempty"`
-	Id                    openapi_types.UUID     `json:"id"`
+	Confirmed  *[]string          `json:"confirmed,omitempty"`
+	CreatedAt  time.Time          `json:"created_at"`
+	Error      *string            `json:"error,omitempty"`
+	ExpiresAt  time.Time          `json:"expires_at"`
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Kind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published.
+	Kind                  NodeReplacementKind    `json:"kind"`
 	Node                  NodeRef                `json:"node"`
 	RequiredConfirmations []string               `json:"required_confirmations"`
 	Routes                []NodeReplacementRoute `json:"routes"`
@@ -2754,6 +2847,9 @@ type NodeReplacement struct {
 	State                 NodeReplacementState   `json:"state"`
 	With                  NodeRef                `json:"with"`
 }
+
+// NodeReplacementKind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published.
+type NodeReplacementKind string
 
 // NodeReplacementState defines model for NodeReplacement.State.
 type NodeReplacementState string
@@ -2783,7 +2879,7 @@ type NodeReplacementCreate struct {
 type NodeReplacementRoute struct {
 	DraftId openapi_types.UUID `json:"draft_id"`
 
-	// EntryChanged The entry is replaced: its address changes and clients must update their configuration
+	// EntryChanged The entry is replaced, or goes back to IPv4: its clients' address changes and they must update their configuration
 	EntryChanged    bool                      `json:"entry_changed"`
 	Error           *string                   `json:"error,omitempty"`
 	Name            string                    `json:"name"`
@@ -3100,7 +3196,7 @@ type QuotaWrite struct {
 	// MaxDevices Subscriber scope only
 	MaxDevices *int `json:"max_devices"`
 
-	// MaxIpsPerDevice Distinct sources per device per Host (IPv6 by /64); 0 means no limit
+	// MaxIpsPerDevice Distinct sources per device per Host (IPv6 by the tenant's ipv6_source_prefix, /64 by default); 0 means no limit
 	MaxIpsPerDevice *int               `json:"max_ips_per_device,omitempty"`
 	SoftLimitBytes  *int64             `json:"soft_limit_bytes"`
 	SubscriberId    openapi_types.UUID `json:"subscriber_id"`
@@ -3742,7 +3838,10 @@ type Tenant struct {
 	// DeviceSelfService Subscribers add and remove their own devices in the portal, unless a subscriber is set otherwise
 	DeviceSelfService bool               `json:"device_self_service"`
 	Id                openapi_types.UUID `json:"id"`
-	Name              string             `json:"name"`
+
+	// Ipv6SourcePrefix max_ips_per_device counts a device's IPv6 sources by this prefix, 64 by default: addresses in one /64 are one source
+	Ipv6SourcePrefix int    `json:"ipv6_source_prefix"`
+	Name             string `json:"name"`
 
 	// OfflineFailClosedHours Ingress Agents refuse new connections, and keep existing ones, once the control plane has been out of reach this many hours; null keeps them open (fail-open, the default)
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
@@ -3789,6 +3888,9 @@ type TenantUpdate struct {
 	DeviceAddAllowance *int    `json:"device_add_allowance,omitempty"`
 	DeviceSelfService  *bool   `json:"device_self_service,omitempty"`
 
+	// Ipv6SourcePrefix Takes effect on the open connections at once; no data moves
+	Ipv6SourcePrefix *int `json:"ipv6_source_prefix,omitempty"`
+
 	// OfflineFailClosedHours Hours without the control plane before ingress Agents refuse new connections; 0 restores fail-open, null or absent leaves it unchanged
 	OfflineFailClosedHours *int `json:"offline_fail_closed_hours"`
 	PeriodAnchorDay        *int `json:"period_anchor_day,omitempty"`
@@ -3817,11 +3919,17 @@ type TopologyHop struct {
 	// Kind host, or the external Node type
 	Kind string `json:"kind"`
 
+	// LinkFamily The address family of the link from the previous Host; on a Host after the first. Over ipv6 the address is the Host's stable IPv6 address
+	LinkFamily *TopologyHopLinkFamily `json:"link_family,omitempty"`
+
 	// LinkProtocol Protocol from the previous hop
 	LinkProtocol *string         `json:"link_protocol,omitempty"`
 	Name         string          `json:"name"`
 	Role         TopologyHopRole `json:"role"`
 }
+
+// TopologyHopLinkFamily The address family of the link from the previous Host; on a Host after the first. Over ipv6 the address is the Host's stable IPv6 address
+type TopologyHopLinkFamily string
 
 // TopologyHopRole defines model for TopologyHop.Role.
 type TopologyHopRole string
@@ -4132,7 +4240,13 @@ type GetHostUpgradePreviewParams struct {
 type GetLatencyMatrixParams struct {
 	// FromHostId Only the pairs measured from this Host
 	FromHostId *openapi_types.UUID `form:"from_host_id,omitempty" json:"from_host_id,omitempty"`
+
+	// Family ipv4 (the default), or the checks over IPv6 between Hosts that have it
+	Family *GetLatencyMatrixParamsFamily `form:"family,omitempty" json:"family,omitempty"`
 }
+
+// GetLatencyMatrixParamsFamily defines parameters for GetLatencyMatrix.
+type GetLatencyMatrixParamsFamily string
 
 // ListLatencySamplesParams defines parameters for ListLatencySamples.
 type ListLatencySamplesParams struct {
@@ -4141,7 +4255,13 @@ type ListLatencySamplesParams struct {
 
 	// FromHostId Only the measurements from this Host
 	FromHostId *openapi_types.UUID `form:"from_host_id,omitempty" json:"from_host_id,omitempty"`
+
+	// Family ipv4 (the default), or the checks over IPv6 between Hosts that have it
+	Family *ListLatencySamplesParamsFamily `form:"family,omitempty" json:"family,omitempty"`
 }
+
+// ListLatencySamplesParamsFamily defines parameters for ListLatencySamples.
+type ListLatencySamplesParamsFamily string
 
 // ListNodesParams defines parameters for ListNodes.
 type ListNodesParams struct {
@@ -4419,6 +4539,9 @@ type OverrideHostCapabilityJSONRequestBody = CapabilityOverride
 
 // SetHostEngineJSONRequestBody defines body for SetHostEngine for application/json ContentType.
 type SetHostEngineJSONRequestBody = EngineRequest
+
+// SetHostIPv6JSONRequestBody defines body for SetHostIPv6 for application/json ContentType.
+type SetHostIPv6JSONRequestBody = HostIPv6Update
 
 // ProbeRealityTargetsJSONRequestBody defines body for ProbeRealityTargets for application/json ContentType.
 type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
@@ -4792,6 +4915,11 @@ type ClientInterface interface {
 
 	// GetHostInterfaceUsage request
 	GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetHostIPv6WithBody request with any body
+	SetHostIPv6WithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SetHostIPv6(ctx context.Context, id ID, body SetHostIPv6JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRealityChecks request
 	ListRealityChecks(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6031,6 +6159,30 @@ func (c *Client) SetHostEngine(ctx context.Context, id ID, body SetHostEngineJSO
 
 func (c *Client) GetHostInterfaceUsage(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHostInterfaceUsageRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetHostIPv6WithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetHostIPv6RequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetHostIPv6(ctx context.Context, id ID, body SetHostIPv6JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetHostIPv6Request(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10043,6 +10195,53 @@ func NewGetHostInterfaceUsageRequest(server string, id ID, params *GetHostInterf
 	return req, nil
 }
 
+// NewSetHostIPv6Request calls the generic SetHostIPv6 builder with application/json body
+func NewSetHostIPv6Request(server string, id ID, body SetHostIPv6JSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetHostIPv6RequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSetHostIPv6RequestWithBody generates requests for SetHostIPv6 with any type of body
+func NewSetHostIPv6RequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/ipv6", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRealityChecksRequest generates requests for ListRealityChecks
 func NewListRealityChecksRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -10571,6 +10770,22 @@ func NewGetLatencyMatrixRequest(server string, params *GetLatencyMatrixParams) (
 
 		}
 
+		if params.Family != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "family", runtime.ParamLocationQuery, *params.Family); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		queryURL.RawQuery = queryValues.Encode()
 	}
 
@@ -10619,6 +10834,22 @@ func NewListLatencySamplesRequest(server string, params *ListLatencySamplesParam
 		if params.FromHostId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from_host_id", runtime.ParamLocationQuery, *params.FromHostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Family != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "family", runtime.ParamLocationQuery, *params.Family); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -15528,6 +15759,11 @@ type ClientWithResponsesInterface interface {
 	// GetHostInterfaceUsageWithResponse request
 	GetHostInterfaceUsageWithResponse(ctx context.Context, id ID, params *GetHostInterfaceUsageParams, reqEditors ...RequestEditorFn) (*GetHostInterfaceUsageResponse, error)
 
+	// SetHostIPv6WithBodyWithResponse request with any body
+	SetHostIPv6WithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostIPv6Response, error)
+
+	SetHostIPv6WithResponse(ctx context.Context, id ID, body SetHostIPv6JSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostIPv6Response, error)
+
 	// ListRealityChecksWithResponse request
 	ListRealityChecksWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListRealityChecksResponse, error)
 
@@ -17145,6 +17381,29 @@ func (r GetHostInterfaceUsageResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetHostInterfaceUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SetHostIPv6Response struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostIPv6Change
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r SetHostIPv6Response) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetHostIPv6Response) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -20456,6 +20715,23 @@ func (c *ClientWithResponses) GetHostInterfaceUsageWithResponse(ctx context.Cont
 	return ParseGetHostInterfaceUsageResponse(rsp)
 }
 
+// SetHostIPv6WithBodyWithResponse request with arbitrary body returning *SetHostIPv6Response
+func (c *ClientWithResponses) SetHostIPv6WithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostIPv6Response, error) {
+	rsp, err := c.SetHostIPv6WithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetHostIPv6Response(rsp)
+}
+
+func (c *ClientWithResponses) SetHostIPv6WithResponse(ctx context.Context, id ID, body SetHostIPv6JSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostIPv6Response, error) {
+	rsp, err := c.SetHostIPv6(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetHostIPv6Response(rsp)
+}
+
 // ListRealityChecksWithResponse request returning *ListRealityChecksResponse
 func (c *ClientWithResponses) ListRealityChecksWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListRealityChecksResponse, error) {
 	rsp, err := c.ListRealityChecks(ctx, id, reqEditors...)
@@ -23477,6 +23753,39 @@ func ParseGetHostInterfaceUsageResponse(rsp *http.Response) (*GetHostInterfaceUs
 		var dest struct {
 			Items []InterfaceUsageDay `json:"items"`
 		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetHostIPv6Response parses an HTTP response from a SetHostIPv6WithResponse call
+func ParseSetHostIPv6Response(rsp *http.Response) (*SetHostIPv6Response, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetHostIPv6Response{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostIPv6Change
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

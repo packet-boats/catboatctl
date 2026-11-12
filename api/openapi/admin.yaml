@@ -332,7 +332,7 @@ paths:
         - name: property
           in: path
           required: true
-          schema: { type: string, enum: [udp_outbound, ipv6_egress] }
+          schema: { type: string, enum: [udp_outbound, ipv6_egress, ipv6_address, ipv6_outbound] }
       requestBody:
         required: true
         content:
@@ -344,6 +344,30 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Host' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/ipv6:
+    put:
+      operationId: setHostIPv6
+      summary: >-
+        Turn the Host's IPv6 on or off. Only a Host with IPv6 on may have IPv6 entries and links; turning it on
+        changes no route. It takes ipv6_address and ipv6_outbound verified or declared: 409 ipv6_not_ready
+        otherwise, and 409 agent_upgrade_required when the Agent can't use IPv6. Turning it off while active routes
+        use IPv6 on the Host leaves it on and returns revert, which publishes those routes back to IPv4 when applied
+        with POST /v1/node-replacements/{id}:apply, then turns it off. 409 ipv6_only_host when the Host has no IPv4
+        address for those routes to use. Audited as host.ipv6.enable and host.ipv6.disable.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostIPv6Update' }
+      responses:
+        '200':
+          description: The Host, and the revert to apply when routes use its IPv6
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostIPv6Change' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/hosts/{id}/engine:
     put:
@@ -766,6 +790,10 @@ paths:
           in: query
           description: Only the pairs measured from this Host
           schema: { type: string, format: uuid }
+        - name: family
+          in: query
+          description: 'ipv4 (the default), or the checks over IPv6 between Hosts that have it'
+          schema: { type: string, enum: [ipv4, ipv6] }
       responses:
         '200':
           description: Latency matrix
@@ -789,6 +817,10 @@ paths:
           in: query
           description: Only the measurements from this Host
           schema: { type: string, format: uuid }
+        - name: family
+          in: query
+          description: 'ipv4 (the default), or the checks over IPv6 between Hosts that have it'
+          schema: { type: string, enum: [ipv4, ipv6] }
       responses:
         '200':
           description: Measurements
@@ -807,9 +839,10 @@ paths:
       operationId: measureLatency
       summary: >-
         Measure one pair now, from a Host to another Host or to a Node, and wait for the result. At most once a
-        minute for each pair: 429 rate_limited. 409 agent_unavailable while the Host's Agent is offline; 409
-        agent_upgrade_required when it cannot measure latency; 409 latency_off when the control plane doesn't
-        measure latency.
+        minute for each pair and family: 429 rate_limited. 409 agent_unavailable while the Host's Agent is offline;
+        409 agent_upgrade_required when it cannot measure latency; 409 latency_off when the control plane doesn't
+        measure latency. Over IPv6, between Hosts only: 409 ipv6_unavailable when the first Host has no stable
+        address with outbound IPv6, or the second has its IPv6 off.
       requestBody:
         required: true
         content:
@@ -3325,9 +3358,12 @@ components:
             What the Host reaches when a route leaves from it: udp_outbound
             (UDP to destinations, needed by routes that forward UDP) and
             ipv6_egress (IPv6 destinations, needed by routes that reach
-            them). The Agent probes them when it connects and on request;
-            unknown counts as unsupported.
+            them); ipv6_address (a stable global IPv6 address, the value with its prefix length) and
+            ipv6_outbound (IPv6 out from that address, unchanged on the way, and a 64 KiB answer over it), which
+            IPv6 entries and links need. The Agent probes them when it connects and on request; unknown counts
+            as unsupported.
           additionalProperties: { $ref: '#/components/schemas/Capability' }
+        ipv6: { $ref: '#/components/schemas/HostIPv6' }
         facts:
           type: object
           additionalProperties: true
@@ -3336,6 +3372,48 @@ components:
         tags:
           type: array
           items: { $ref: '#/components/schemas/Tag' }
+    HostIPv6:
+      type: object
+      description: The Host's IPv6 for entries and links
+      required: [enabled, ready]
+      properties:
+        enabled: { type: boolean, description: "The operator's switch: only then may the Host's entries and links use IPv6" }
+        ready: { type: boolean, description: 'ipv6_address and ipv6_outbound are verified or declared, so the switch can be turned on' }
+        address: { type: string, description: 'The stable IPv6 address entries listen on and links leave from and arrive at; absent when none is verified or declared' }
+        inbound:
+          type: string
+          enum: [verified, 'false', unknown]
+          description: >-
+            Whether the tenant's other Hosts reach the address over IPv6, from their checks of the last 24 hours:
+            verified when some Host's last check got through, false when every Host's failed, unknown when none
+            checked. An IPv6 or dual entry needs it not false. Only on a single Host.
+        checks:
+          type: array
+          description: The other Hosts' last check of the address over IPv6 in the last 24 hours; only on a single Host
+          items: { $ref: '#/components/schemas/HostIPv6Check' }
+        routes:
+          type: array
+          description: The active routes that use the Host's IPv6, in their entry or a link; only on a single Host
+          items: { $ref: '#/components/schemas/ResourceRef' }
+    HostIPv6Check:
+      type: object
+      required: [from_host_id, ok, measured_at]
+      properties:
+        from_host_id: { type: string, format: uuid }
+        ok: { type: boolean }
+        measured_at: { type: string, format: date-time }
+        error: { type: string }
+    HostIPv6Update:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    HostIPv6Change:
+      type: object
+      required: [host]
+      properties:
+        host: { $ref: '#/components/schemas/Host' }
+        revert: { $ref: '#/components/schemas/NodeReplacement' }
     AgentRelease:
       type: object
       description: What the Host's Agent keeps of its own releases, from its last heartbeat; absent before an Agent that upgrades itself
@@ -4149,7 +4227,7 @@ components:
           additionalProperties: true
     Tenant:
       type: object
-      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance, client_lan_bypass, client_rule_override, client_urltest_url, allow_subscriber_rule_set_urls]
+      required: [id, name, billing_timezone, period_anchor_day, budget_ttl_hours, charge_mode, current_period, sub_url_expiry, portal_mfa_required, device_self_service, device_add_allowance, client_lan_bypass, client_rule_override, client_urltest_url, allow_subscriber_rule_set_urls, ipv6_source_prefix]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -4168,6 +4246,7 @@ components:
         client_rule_override: { type: boolean, description: "Subscribers change their devices' client rules in the portal, unless a subscriber is set otherwise" }
         client_urltest_url: { type: string, description: What auto route groups measure latency against }
         allow_subscriber_rule_set_urls: { type: boolean, description: "Devices may have rule sets of their own by URL, which their clients download through Catboat" }
+        ipv6_source_prefix: { type: integer, minimum: 48, maximum: 128, description: "max_ips_per_device counts a device's IPv6 sources by this prefix, 64 by default: addresses in one /64 are one source" }
     TenantUpdate:
       type: object
       properties:
@@ -4184,6 +4263,7 @@ components:
         client_rule_override: { type: boolean }
         client_urltest_url: { type: string, maxLength: 512, description: An https URL }
         allow_subscriber_rule_set_urls: { type: boolean }
+        ipv6_source_prefix: { type: integer, minimum: 48, maximum: 128, description: 'Takes effect on the open connections at once; no data moves' }
     Period:
       type: object
       required: [period, start, end]
@@ -4200,7 +4280,7 @@ components:
         hard_limit_bytes: { type: integer, format: int64, minimum: 0, nullable: true, description: Quota bytes per period; enforced by the ingress Agents with local budget slices }
         soft_limit_bytes: { type: integer, format: int64, minimum: 0, nullable: true }
         max_devices: { type: integer, minimum: 0, nullable: true, description: Subscriber scope only }
-        max_ips_per_device: { type: integer, minimum: 0, default: 2, description: Distinct sources per device per Host (IPv6 by /64); 0 means no limit }
+        max_ips_per_device: { type: integer, minimum: 0, default: 2, description: "Distinct sources per device per Host (IPv6 by the tenant's ipv6_source_prefix, /64 by default); 0 means no limit" }
         expires_at: { type: string, format: date-time, nullable: true, description: Service ends; the subscriber becomes expired }
     Quota:
       type: object
@@ -4397,6 +4477,7 @@ components:
         address: { type: string, description: 'host:port the previous hop dials (no credentials)' }
         link_protocol: { type: string, description: Protocol from the previous hop }
         encrypted: { type: boolean, description: The segment from the previous hop is encrypted }
+        link_family: { type: string, enum: [ipv4, ipv6], description: 'The address family of the link from the previous Host; on a Host after the first. Over ipv6 the address is the Host''s stable IPv6 address' }
     License:
       type: object
       required: [state, edition, entitlements]
@@ -4613,6 +4694,7 @@ components:
       properties:
         from_host_id: { type: string, format: uuid }
         to_id: { type: string, format: uuid, description: A Host or a Node of the same tenant }
+        family: { type: string, enum: [ipv4, ipv6], description: 'ipv4 by default; ipv6 checks from one stable IPv6 address to the other, as an IPv6 link would go' }
     LeakRules:
       type: object
       required: [items, auto_actions_available, ip_info]
@@ -5135,9 +5217,15 @@ components:
         note: { type: string, maxLength: 200, description: 'Stored with each route''s new revision; required when the tenant sets publish_note_required' }
     NodeReplacement:
       type: object
-      required: [id, node, with, state, routes, required_confirmations, created_at, expires_at]
+      required: [id, kind, node, with, state, routes, required_confirmations, created_at, expires_at]
       properties:
         id: { type: string, format: uuid }
+        kind:
+          type: string
+          enum: [replace, ipv6_off]
+          description: >-
+            replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries
+            and links on it go back to IPv4, with is node, and the switch turns off once they all published.
         node: { $ref: '#/components/schemas/NodeRef' }
         with: { $ref: '#/components/schemas/NodeRef' }
         state: { type: string, enum: [planned, running, succeeded, failed, interrupted] }
@@ -5162,7 +5250,7 @@ components:
         route_instance_id: { type: string, format: uuid }
         name: { type: string }
         state: { type: string, enum: [planned, running, succeeded, failed, skipped] }
-        entry_changed: { type: boolean, description: 'The entry is replaced: its address changes and clients must update their configuration' }
+        entry_changed: { type: boolean, description: "The entry is replaced, or goes back to IPv4: its clients' address changes and they must update their configuration" }
         draft_id: { type: string, format: uuid }
         plan: { $ref: '#/components/schemas/DeploymentPlan' }
         operation_id: { type: string, format: uuid }

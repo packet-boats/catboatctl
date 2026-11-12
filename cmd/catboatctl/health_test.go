@@ -36,7 +36,7 @@ func healthServer(t *testing.T) *[]string {
 	channel := `{"id":"` + hChannel + `","name":"ops","kind":"webhook","target":"https://hooks.example.com/catboat","events":["route.down"],"enabled":true,
 		"allow_private_target":false,"platform_alerts":false,"created_at":"2026-11-10T09:00:00Z","updated_at":"2026-11-10T09:00:00Z"}`
 	replacement := func(state, routeState, op string) string {
-		return `{"id":"` + hRep + `","state":"` + state + `","node":{"id":"` + hHostA + `","name":"vps-a","kind":"host"},
+		return `{"id":"` + hRep + `","kind":"replace","state":"` + state + `","node":{"id":"` + hHostA + `","name":"vps-a","kind":"host"},
 			"with":{"id":"` + hHostD + `","name":"vps-d","kind":"host"},"required_confirmations":["fixed_egress_change"],
 			"created_at":"2026-11-10T09:00:00Z","expires_at":"2026-11-10T10:00:00Z",
 			"routes":[{"route_instance_id":"` + hRoute + `","name":"west","draft_id":"` + hPlan + `","state":"` + routeState + `","entry_changed":true` + op + `,

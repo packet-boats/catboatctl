@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register("tenant get", "show billing settings and the current period", cmdTenantGet)
-	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS] [--publish-note-required true|false] [--portal-mfa-required true|false] [--device-self-service true|false] [--device-add-allowance 0-100]: change tenant settings", cmdTenantSet)
+	register("tenant set", "[--billing-timezone TZ] [--anchor-day 1-28] [--budget-ttl-hours 24-168] [--offline-fail-closed-hours 0-720] [--url-expiry never|service|DAYS] [--publish-note-required true|false] [--portal-mfa-required true|false] [--device-self-service true|false] [--device-add-allowance 0-100] [--ipv6-source-prefix 48-128]: change tenant settings", cmdTenantSet)
 
 	register("subscribers suspend", "SUBSCRIBER: suspend service; open connections close", cmdSubSuspend)
 	register("subscribers resume", "SUBSCRIBER: resume service", cmdSubResume)
@@ -117,6 +117,7 @@ func printTenant(t client.Tenant) {
 		rules = "subscribers change them in the portal"
 	}
 	fmt.Printf("client rules:      %s; LAN directly in the built-in preset: %s\n", rules, onOff(t.ClientLanBypass))
+	fmt.Printf("IPv6 sources:      one per /%d for device IP limits\n", t.Ipv6SourcePrefix)
 }
 
 func cmdTenantGet(ctx context.Context, _ []string) error {
@@ -143,6 +144,7 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	portalMFA := fs.String("portal-mfa-required", "", "true or false: subscribers must set up an authenticator app for the portal")
 	selfService := fs.String("device-self-service", "", "true or false: subscribers add and delete their own devices in the portal")
 	allowance := fs.Int("device-add-allowance", -1, "devices a subscriber may add in a week on top of its device limit (0-100)")
+	v6prefix := fs.Int("ipv6-source-prefix", 0, "max_ips_per_device counts IPv6 sources by this prefix (48-128): addresses in one /64 are one source by default")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -195,6 +197,9 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	}
 	if *allowance >= 0 {
 		body.DeviceAddAllowance = allowance
+	}
+	if *v6prefix != 0 {
+		body.Ipv6SourcePrefix = v6prefix
 	}
 	t, err := decode[client.Tenant](c.UpdateTenant(ctx, body))
 	if err != nil || output == "json" {
