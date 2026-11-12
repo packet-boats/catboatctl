@@ -101,6 +101,30 @@ const (
 	CapabilityOverrideStateFalse    CapabilityOverrideState = "false"
 )
 
+// Defines values for CertificateKeyMode.
+const (
+	CertificateKeyModeHostKey CertificateKeyMode = "host_key"
+	CertificateKeyModeShared  CertificateKeyMode = "shared"
+)
+
+// Defines values for CertificateSource.
+const (
+	CertificateSourceAcme     CertificateSource = "acme"
+	CertificateSourceUploaded CertificateSource = "uploaded"
+)
+
+// Defines values for CertificateCreateKeyMode.
+const (
+	CertificateCreateKeyModeHostKey CertificateCreateKeyMode = "host_key"
+	CertificateCreateKeyModeShared  CertificateCreateKeyMode = "shared"
+)
+
+// Defines values for CertificateCreateSource.
+const (
+	CertificateCreateSourceAcme     CertificateCreateSource = "acme"
+	CertificateCreateSourceUploaded CertificateCreateSource = "uploaded"
+)
+
 // Defines values for ClientConfigFormat.
 const (
 	ClientConfigFormatMihomo  ClientConfigFormat = "mihomo"
@@ -608,13 +632,13 @@ const (
 
 // Defines values for RealityCheckFailures.
 const (
-	Certificate   RealityCheckFailures = "certificate"
-	H2            RealityCheckFailures = "h2"
-	Handshake     RealityCheckFailures = "handshake"
-	SharedAddress RealityCheckFailures = "shared_address"
-	TcpConnect    RealityCheckFailures = "tcp_connect"
-	Tls13         RealityCheckFailures = "tls13"
-	X25519        RealityCheckFailures = "x25519"
+	RealityCheckFailuresCertificate   RealityCheckFailures = "certificate"
+	RealityCheckFailuresH2            RealityCheckFailures = "h2"
+	RealityCheckFailuresHandshake     RealityCheckFailures = "handshake"
+	RealityCheckFailuresSharedAddress RealityCheckFailures = "shared_address"
+	RealityCheckFailuresTcpConnect    RealityCheckFailures = "tcp_connect"
+	RealityCheckFailuresTls13         RealityCheckFailures = "tls13"
+	RealityCheckFailuresX25519        RealityCheckFailures = "x25519"
 )
 
 // Defines values for RouteCheckKind.
@@ -1118,6 +1142,116 @@ type CapabilityOverride struct {
 
 // CapabilityOverrideState defines model for CapabilityOverride.State.
 type CapabilityOverrideState string
+
+// Certificate defines model for Certificate.
+type Certificate struct {
+	CreatedAt     time.Time         `json:"created_at"`
+	CreatedBy     *string           `json:"created_by,omitempty"`
+	DirectoryUrl  *string           `json:"directory_url,omitempty"`
+	DnsCredential *DNSCredentialRef `json:"dns_credential,omitempty"`
+	DnsNames      []string          `json:"dns_names"`
+
+	// Failures Attempts that failed in a row
+	Failures *int `json:"failures,omitempty"`
+
+	// HasSct The names are in the public Certificate Transparency logs: always for ACME, and for an uploaded certificate that carries SCTs
+	HasSct bool         `json:"has_sct"`
+	Host   *ResourceRef `json:"host,omitempty"`
+
+	// Hosts The Hosts that hold it, with what each last reported serving
+	Hosts  []CertificateHost  `json:"hosts"`
+	Id     openapi_types.UUID `json:"id"`
+	Issuer *string            `json:"issuer,omitempty"`
+
+	// KeyMode host_key: the Host's Agent made the key and keeps it, and only that Host's entries can use the certificate. shared: the control plane holds the key and sends it to each Host whose entries use it; uploaded certificates are shared.
+	KeyMode   CertificateKeyMode `json:"key_mode"`
+	LastError *string            `json:"last_error,omitempty"`
+
+	// NextAttemptAt When a failed issuance or renewal is tried again
+	NextAttemptAt                *time.Time `json:"next_attempt_at,omitempty"`
+	NotAfter                     *time.Time `json:"not_after,omitempty"`
+	NotBefore                    *time.Time `json:"not_before,omitempty"`
+	PublicHostnameAcknowledgedAt *time.Time `json:"public_hostname_acknowledged_at,omitempty"`
+	PublicHostnameAcknowledgedBy *string    `json:"public_hostname_acknowledged_by,omitempty"`
+
+	// RenewAfter From the CA's renewal information (ARI) when it offers it, else two thirds into the lifetime
+	RenewAfter *time.Time `json:"renew_after,omitempty"`
+
+	// Routes Published routes whose entries use it
+	Routes []ResourceRef     `json:"routes"`
+	Serial *string           `json:"serial,omitempty"`
+	Source CertificateSource `json:"source"`
+
+	// State issuing, active, failed, renewing, renew_failed or expired. While renewing, the certificate in use is still served.
+	State string `json:"state"`
+}
+
+// CertificateKeyMode host_key: the Host's Agent made the key and keeps it, and only that Host's entries can use the certificate. shared: the control plane holds the key and sends it to each Host whose entries use it; uploaded certificates are shared.
+type CertificateKeyMode string
+
+// CertificateSource defines model for Certificate.Source.
+type CertificateSource string
+
+// CertificateCreate defines model for CertificateCreate.
+type CertificateCreate struct {
+	// AcknowledgePublicHostname acme: required true; the names go into the public Certificate Transparency logs
+	AcknowledgePublicHostname *bool `json:"acknowledge_public_hostname,omitempty"`
+
+	// AgreeToTerms acme: required true; you agree to the CA's subscriber agreement
+	AgreeToTerms *bool `json:"agree_to_terms,omitempty"`
+
+	// CertificatePem uploaded: the certificate chain, leaf first
+	CertificatePem *string `json:"certificate_pem,omitempty"`
+
+	// DirectoryUrl acme: the CA's ACME directory (default Let's Encrypt)
+	DirectoryUrl *string `json:"directory_url,omitempty"`
+
+	// DnsCredentialId acme: the DNS credential for DNS-01; its zones must hold every name
+	DnsCredentialId *openapi_types.UUID `json:"dns_credential_id,omitempty"`
+
+	// DnsNames acme: names such as edge.example.com; at most one wildcard, which needs key_mode shared
+	DnsNames *[]string `json:"dns_names,omitempty"`
+
+	// HostId acme host_key: the entry Host that makes and keeps the key
+	HostId *openapi_types.UUID `json:"host_id,omitempty"`
+
+	// KeyMode acme: host_key (default) or shared
+	KeyMode *CertificateCreateKeyMode `json:"key_mode,omitempty"`
+
+	// PrivateKeyPem uploaded: its key; sealed, and never returned
+	PrivateKeyPem *string                 `json:"private_key_pem,omitempty"`
+	Source        CertificateCreateSource `json:"source"`
+}
+
+// CertificateCreateKeyMode acme: host_key (default) or shared
+type CertificateCreateKeyMode string
+
+// CertificateCreateSource defines model for CertificateCreate.Source.
+type CertificateCreateSource string
+
+// CertificateHost defines model for CertificateHost.
+type CertificateHost struct {
+	// Current The Host serves the certificate the control plane last got
+	Current bool `json:"current"`
+
+	// Error Why the last install on this Host failed
+	Error      *string     `json:"error,omitempty"`
+	Host       ResourceRef `json:"host"`
+	NotAfter   *time.Time  `json:"not_after,omitempty"`
+	ReportedAt *time.Time  `json:"reported_at,omitempty"`
+
+	// Serial The serial the Host serves; absent before the first install
+	Serial *string `json:"serial,omitempty"`
+}
+
+// CertificateUpload defines model for CertificateUpload.
+type CertificateUpload struct {
+	// CertificatePem The certificate chain, leaf first
+	CertificatePem string `json:"certificate_pem"`
+
+	// PrivateKeyPem Its key; sealed, and never returned
+	PrivateKeyPem string `json:"private_key_pem"`
+}
 
 // CliSession defines model for CliSession.
 type CliSession struct {
@@ -4492,6 +4626,12 @@ type CreateAlertChannelJSONRequestBody = AlertChannelCreate
 // UpdateAlertChannelJSONRequestBody defines body for UpdateAlertChannel for application/json ContentType.
 type UpdateAlertChannelJSONRequestBody = AlertChannelUpdate
 
+// CreateCertificateJSONRequestBody defines body for CreateCertificate for application/json ContentType.
+type CreateCertificateJSONRequestBody = CertificateCreate
+
+// ReplaceCertificateJSONRequestBody defines body for ReplaceCertificate for application/json ContentType.
+type ReplaceCertificateJSONRequestBody = CertificateUpload
+
 // CreateCliSessionJSONRequestBody defines body for CreateCliSession for application/json ContentType.
 type CreateCliSessionJSONRequestBody = LoginRequest
 
@@ -4760,6 +4900,31 @@ type ClientInterface interface {
 
 	// ListAuditEvents request
 	ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCertificates request
+	ListCertificates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCertificateWithBody request with any body
+	CreateCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateCertificate(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteCertificate request
+	DeleteCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCertificate request
+	GetCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceCertificateWithBody request with any body
+	ReplaceCertificateWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ReplaceCertificate(ctx context.Context, id ID, body ReplaceCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewCertificate request
+	RenewCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeCertificate request
+	RevokeCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCliSessions request
 	ListCliSessions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5475,6 +5640,114 @@ func (c *Client) ListAlerts(ctx context.Context, params *ListAlertsParams, reqEd
 
 func (c *Client) ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAuditEventsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListCertificates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCertificatesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCertificateRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateCertificate(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCertificateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteCertificateRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCertificateRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReplaceCertificateWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceCertificateRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReplaceCertificate(ctx context.Context, id ID, body ReplaceCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceCertificateRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenewCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewCertificateRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RevokeCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeCertificateRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -8424,6 +8697,256 @@ func NewListAuditEventsRequest(server string, params *ListAuditEventsParams) (*h
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListCertificatesRequest generates requests for ListCertificates
+func NewListCertificatesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateCertificateRequest calls the generic CreateCertificate builder with application/json body
+func NewCreateCertificateRequest(server string, body CreateCertificateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCertificateRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateCertificateRequestWithBody generates requests for CreateCertificate with any type of body
+func NewCreateCertificateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteCertificateRequest generates requests for DeleteCertificate
+func NewDeleteCertificateRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetCertificateRequest generates requests for GetCertificate
+func NewGetCertificateRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceCertificateRequest calls the generic ReplaceCertificate builder with application/json body
+func NewReplaceCertificateRequest(server string, id ID, body ReplaceCertificateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceCertificateRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewReplaceCertificateRequestWithBody generates requests for ReplaceCertificate with any type of body
+func NewReplaceCertificateRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRenewCertificateRequest generates requests for RenewCertificate
+func NewRenewCertificateRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates/%s:renew", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeCertificateRequest generates requests for RevokeCertificate
+func NewRevokeCertificateRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/certificates/%s:revoke", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -15604,6 +16127,31 @@ type ClientWithResponsesInterface interface {
 	// ListAuditEventsWithResponse request
 	ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error)
 
+	// ListCertificatesWithResponse request
+	ListCertificatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCertificatesResponse, error)
+
+	// CreateCertificateWithBodyWithResponse request with any body
+	CreateCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error)
+
+	CreateCertificateWithResponse(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error)
+
+	// DeleteCertificateWithResponse request
+	DeleteCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteCertificateResponse, error)
+
+	// GetCertificateWithResponse request
+	GetCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetCertificateResponse, error)
+
+	// ReplaceCertificateWithBodyWithResponse request with any body
+	ReplaceCertificateWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceCertificateResponse, error)
+
+	ReplaceCertificateWithResponse(ctx context.Context, id ID, body ReplaceCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceCertificateResponse, error)
+
+	// RenewCertificateWithResponse request
+	RenewCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RenewCertificateResponse, error)
+
+	// RevokeCertificateWithResponse request
+	RevokeCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RevokeCertificateResponse, error)
+
 	// ListCliSessionsWithResponse request
 	ListCliSessionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCliSessionsResponse, error)
 
@@ -16415,6 +16963,169 @@ func (r ListAuditEventsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListAuditEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListCertificatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []Certificate `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCertificatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCertificatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *Certificate
+	JSON202                       *Certificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Certificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ReplaceCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Certificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RenewCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *Certificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RevokeCertificateResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *Certificate
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeCertificateResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -20218,6 +20929,85 @@ func (c *ClientWithResponses) ListAuditEventsWithResponse(ctx context.Context, p
 	return ParseListAuditEventsResponse(rsp)
 }
 
+// ListCertificatesWithResponse request returning *ListCertificatesResponse
+func (c *ClientWithResponses) ListCertificatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCertificatesResponse, error) {
+	rsp, err := c.ListCertificates(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCertificatesResponse(rsp)
+}
+
+// CreateCertificateWithBodyWithResponse request with arbitrary body returning *CreateCertificateResponse
+func (c *ClientWithResponses) CreateCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error) {
+	rsp, err := c.CreateCertificateWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCertificateResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateCertificateWithResponse(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error) {
+	rsp, err := c.CreateCertificate(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCertificateResponse(rsp)
+}
+
+// DeleteCertificateWithResponse request returning *DeleteCertificateResponse
+func (c *ClientWithResponses) DeleteCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteCertificateResponse, error) {
+	rsp, err := c.DeleteCertificate(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteCertificateResponse(rsp)
+}
+
+// GetCertificateWithResponse request returning *GetCertificateResponse
+func (c *ClientWithResponses) GetCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetCertificateResponse, error) {
+	rsp, err := c.GetCertificate(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCertificateResponse(rsp)
+}
+
+// ReplaceCertificateWithBodyWithResponse request with arbitrary body returning *ReplaceCertificateResponse
+func (c *ClientWithResponses) ReplaceCertificateWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceCertificateResponse, error) {
+	rsp, err := c.ReplaceCertificateWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceCertificateResponse(rsp)
+}
+
+func (c *ClientWithResponses) ReplaceCertificateWithResponse(ctx context.Context, id ID, body ReplaceCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceCertificateResponse, error) {
+	rsp, err := c.ReplaceCertificate(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceCertificateResponse(rsp)
+}
+
+// RenewCertificateWithResponse request returning *RenewCertificateResponse
+func (c *ClientWithResponses) RenewCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RenewCertificateResponse, error) {
+	rsp, err := c.RenewCertificate(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewCertificateResponse(rsp)
+}
+
+// RevokeCertificateWithResponse request returning *RevokeCertificateResponse
+func (c *ClientWithResponses) RevokeCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RevokeCertificateResponse, error) {
+	rsp, err := c.RevokeCertificate(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeCertificateResponse(rsp)
+}
+
 // ListCliSessionsWithResponse request returning *ListCliSessionsResponse
 func (c *ClientWithResponses) ListCliSessionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCliSessionsResponse, error) {
 	rsp, err := c.ListCliSessions(ctx, reqEditors...)
@@ -22381,6 +23171,239 @@ func ParseListAuditEventsResponse(rsp *http.Response) (*ListAuditEventsResponse,
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListCertificatesResponse parses an HTTP response from a ListCertificatesWithResponse call
+func ParseListCertificatesResponse(rsp *http.Response) (*ListCertificatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCertificatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []Certificate `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateCertificateResponse parses an HTTP response from a CreateCertificateWithResponse call
+func ParseCreateCertificateResponse(rsp *http.Response) (*CreateCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Certificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Certificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteCertificateResponse parses an HTTP response from a DeleteCertificateWithResponse call
+func ParseDeleteCertificateResponse(rsp *http.Response) (*DeleteCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCertificateResponse parses an HTTP response from a GetCertificateWithResponse call
+func ParseGetCertificateResponse(rsp *http.Response) (*GetCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Certificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReplaceCertificateResponse parses an HTTP response from a ReplaceCertificateWithResponse call
+func ParseReplaceCertificateResponse(rsp *http.Response) (*ReplaceCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Certificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewCertificateResponse parses an HTTP response from a RenewCertificateWithResponse call
+func ParseRenewCertificateResponse(rsp *http.Response) (*RenewCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Certificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeCertificateResponse parses an HTTP response from a RevokeCertificateWithResponse call
+func ParseRevokeCertificateResponse(rsp *http.Response) (*RevokeCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Certificate
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

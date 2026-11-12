@@ -165,6 +165,43 @@ It also asks you to agree to the CA's subscriber agreement.
 installation certificate. The installation's own name always keeps the
 installation certificate, so catboatctl logins that pin the CA go on working.
 
+### Certificates for Hysteria2 and Trojan entries
+
+A Hysteria2 or Trojan entry serves a certificate its Host makes, which
+clients pin. It can serve one from an ACME CA instead, or one you upload, so
+that clients check it the way browsers do, and Trojan routes get `trojan://`
+share links:
+
+```sh
+catboatctl certificates request --name edge.example.com --dns-credential lab --host edge-1
+#   or one certificate for several Hosts: --shared, which a wildcard needs
+#   or your own:  catboatctl certificates upload --cert edge.crt --key edge.key
+catboatctl certificates get edge.example.com
+```
+
+With `--host`, the Host's Agent makes the key and never sends it anywhere,
+and only that Host's entries can use the certificate. Renewals reuse its
+request, so the Host may be offline then; it gets the new chain when it
+connects, and its engine loads it without dropping connections. With
+`--shared`, the control plane keeps the key, sealed, and sends it to each Host
+whose entries use the certificate. A route uses one by its ID, with the server
+name clients send on it:
+
+```json
+"access": {"kind": "trojan", "nodeRef": "edge-1",
+           "tls": {"serverName": "edge.example.com", "certificate": "<certificate ID>"}}
+```
+
+The names of a certificate from a public CA go into the Certificate
+Transparency logs, as for the console's, so anyone can find the entry's Host
+by them; `certificates request` asks first, and the route shows a warning.
+`certificates get` shows what each Host serves; a Host that failed to install
+the current one raises a `certificate.serial_mismatch` alert. `certificates
+renew` renews now, `certificates replace` puts a new upload in place, and
+`certificates revoke` revokes one at its CA, as for a key that leaked, and gets
+a new one for a new key. `certificates delete` removes one no published route
+uses.
+
 ### Subscription URLs
 
 Each device can have its own signed subscription URL, which its client app
