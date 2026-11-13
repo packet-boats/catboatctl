@@ -432,6 +432,31 @@ const (
 	Unsupported HostSupportLevel = "unsupported"
 )
 
+// Defines values for HostSystemVirtualization.
+const (
+	HostSystemVirtualizationDocker         HostSystemVirtualization = "docker"
+	HostSystemVirtualizationHyperv         HostSystemVirtualization = "hyperv"
+	HostSystemVirtualizationKvm            HostSystemVirtualization = "kvm"
+	HostSystemVirtualizationLxc            HostSystemVirtualization = "lxc"
+	HostSystemVirtualizationNone           HostSystemVirtualization = "none"
+	HostSystemVirtualizationOpenvz         HostSystemVirtualization = "openvz"
+	HostSystemVirtualizationOtherContainer HostSystemVirtualization = "other_container"
+	HostSystemVirtualizationOtherVm        HostSystemVirtualization = "other_vm"
+	HostSystemVirtualizationPodman         HostSystemVirtualization = "podman"
+	HostSystemVirtualizationSystemdNspawn  HostSystemVirtualization = "systemd-nspawn"
+	HostSystemVirtualizationUnknown        HostSystemVirtualization = "unknown"
+	HostSystemVirtualizationVmware         HostSystemVirtualization = "vmware"
+	HostSystemVirtualizationXen            HostSystemVirtualization = "xen"
+)
+
+// Defines values for HostWarningCode.
+const (
+	ClockOffset         HostWarningCode = "clock_offset"
+	ClockUnsynchronized HostWarningCode = "clock_unsynchronized"
+	Container           HostWarningCode = "container"
+	MemoryLimitUnknown  HostWarningCode = "memory_limit_unknown"
+)
+
 // Defines values for ImpactSummaryRequiredConfirmations.
 const (
 	FixedEgressChange    ImpactSummaryRequiredConfirmations = "fixed_egress_change"
@@ -675,10 +700,10 @@ const (
 
 // Defines values for RouteInstanceHealthState.
 const (
-	Degraded RouteInstanceHealthState = "degraded"
-	Down     RouteInstanceHealthState = "down"
-	Healthy  RouteInstanceHealthState = "healthy"
-	Unknown  RouteInstanceHealthState = "unknown"
+	RouteInstanceHealthStateDegraded RouteInstanceHealthState = "degraded"
+	RouteInstanceHealthStateDown     RouteInstanceHealthState = "down"
+	RouteInstanceHealthStateHealthy  RouteInstanceHealthState = "healthy"
+	RouteInstanceHealthStateUnknown  RouteInstanceHealthState = "unknown"
 )
 
 // Defines values for RouteInstanceLifecycleState.
@@ -2240,6 +2265,9 @@ type Host struct {
 	// System The Agent's latest reading of the whole Host, from /proc and statfs. Absent until an Agent that reports it (host_system) has sent a heartbeat. A figure the Agent could not read is absent, never 0. When the Host is unreachable this is its last reading, from at.
 	System *HostSystem `json:"system,omitempty"`
 	Tags   *[]Tag      `json:"tags,omitempty"`
+
+	// Warnings What the Host's checks found that does not keep it from being ready, from its latest heartbeat; absent when there is none
+	Warnings *[]HostWarning `json:"warnings,omitempty"`
 }
 
 // HostStatus defines model for Host.Status.
@@ -2360,6 +2388,15 @@ type HostSystem struct {
 	// At When the heartbeat that carried it arrived
 	At time.Time `json:"at"`
 
+	// CgroupCpuLimitCores The lowest CPU limit of the cgroups the Agent sees, in CPUs; absent when none sets one. Limits the Agent can't see are not ruled out
+	CgroupCpuLimitCores *float64 `json:"cgroup_cpu_limit_cores,omitempty"`
+
+	// CgroupMemoryLimitBytes The lowest memory limit of the cgroups the Agent sees; absent when none sets one
+	CgroupMemoryLimitBytes *int64 `json:"cgroup_memory_limit_bytes,omitempty"`
+
+	// ClockOffsetMs The Host's clock minus the control plane's, in milliseconds, measured from the last heartbeat and its acknowledgement: positive when the Host is ahead. Off by at most half the round trip. Absent from Agents that don't measure it (clock_offset)
+	ClockOffsetMs *int64 `json:"clock_offset_ms,omitempty"`
+
 	// CpuBusyPercent All CPUs busy since the previous heartbeat, 0-100, stolen time included
 	CpuBusyPercent *float32 `json:"cpu_busy_percent,omitempty"`
 	CpuCores       *int     `json:"cpu_cores,omitempty"`
@@ -2381,10 +2418,19 @@ type HostSystem struct {
 	Load1                *float32 `json:"load1,omitempty"`
 	MemoryAvailableBytes *int64   `json:"memory_available_bytes,omitempty"`
 	MemoryTotalBytes     *int64   `json:"memory_total_bytes,omitempty"`
-	SwapFreeBytes        *int64   `json:"swap_free_bytes,omitempty"`
-	SwapTotalBytes       *int64   `json:"swap_total_bytes,omitempty"`
-	UptimeSeconds        *int64   `json:"uptime_seconds,omitempty"`
+
+	// NtpSynchronized Whether the Host's kernel says its clock is synchronized; absent when the Agent can't read it
+	NtpSynchronized *bool  `json:"ntp_synchronized,omitempty"`
+	SwapFreeBytes   *int64 `json:"swap_free_bytes,omitempty"`
+	SwapTotalBytes  *int64 `json:"swap_total_bytes,omitempty"`
+	UptimeSeconds   *int64 `json:"uptime_seconds,omitempty"`
+
+	// Virtualization What the Host runs in; none is no hypervisor or container. Absent from Agents that don't report it
+	Virtualization *HostSystemVirtualization `json:"virtualization,omitempty"`
 }
+
+// HostSystemVirtualization What the Host runs in; none is no hypervisor or container. Absent from Agents that don't report it
+type HostSystemVirtualization string
 
 // HostSystemPoint defines model for HostSystemPoint.
 type HostSystemPoint struct {
@@ -2453,6 +2499,16 @@ type HostUpgradeRequest struct {
 	// ProbationSeconds How long the new Agent has to be confirmed
 	ProbationSeconds *int `json:"probation_seconds,omitempty"`
 }
+
+// HostWarning defines model for HostWarning.
+type HostWarning struct {
+	// Code clock_offset: the clock is 5 seconds or more from the control plane's. clock_unsynchronized: the kernel says the clock is not synchronized. container: the Host is a container, which shares the machine's kernel and may not be allowed to change some of its settings. memory_limit_unknown: a container with no visible memory limit, so its memory is unknown
+	Code    HostWarningCode `json:"code"`
+	Message string          `json:"message"`
+}
+
+// HostWarningCode clock_offset: the clock is 5 seconds or more from the control plane's. clock_unsynchronized: the kernel says the clock is not synchronized. container: the Host is a container, which shares the machine's kernel and may not be allowed to change some of its settings. memory_limit_unknown: a container with no visible memory limit, so its memory is unknown
+type HostWarningCode string
 
 // IPAddressInfo defines model for IPAddressInfo.
 type IPAddressInfo struct {
@@ -2565,6 +2621,9 @@ type IPInfo struct {
 
 // ImpactSummary defines model for ImpactSummary.
 type ImpactSummary struct {
+	// AllowedPorts Destination ports the route's requirements.allowPorts lets through that its Hosts refuse by default, such as tcp/25; absent when none
+	AllowedPorts *[]string `json:"allowed_ports,omitempty"`
+
 	// Changes What changes in the route file from one revision to another, or from the live revision to a draft: the path before and after (node names, entry first), the nodes added and removed, and each field that changes. Never includes secrets; the route file holds none.
 	Changes *RouteChanges `json:"changes,omitempty"`
 	Devices int           `json:"devices"`

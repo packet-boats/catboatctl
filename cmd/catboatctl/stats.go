@@ -139,11 +139,9 @@ func cmdHostStats(ctx context.Context, args []string) error {
 	fmt.Printf("%s  %s\n", labelled(h.DisplayName, h.Name), h.Status)
 	if s := st.System; s != nil {
 		fmt.Printf("as of %s\n", s.At.UTC().Format(time.RFC3339))
-		fmt.Printf("cpu %s of %d cores (steal %s)  load %s\n", pct(s.CpuBusyPercent), deref(s.CpuCores), pct(s.CpuStealPercent), num(s.Load1))
-		if s.MemoryTotalBytes != nil && *s.MemoryTotalBytes > 0 {
-			used := *s.MemoryTotalBytes - deref(s.MemoryAvailableBytes)
-			fmt.Printf("memory %s of %s  swap %s of %s\n", size(used), size(*s.MemoryTotalBytes),
-				size(deref(s.SwapTotalBytes)-deref(s.SwapFreeBytes)), size(deref(s.SwapTotalBytes)))
+		fmt.Printf("cpu %s of %s (steal %s)  load %s\n", pct(s.CpuBusyPercent), cpuText(s), pct(s.CpuStealPercent), num(s.Load1))
+		if m := memoryText(s); m != "" {
+			fmt.Printf("%s  swap %s of %s\n", m, size(deref(s.SwapTotalBytes)-deref(s.SwapFreeBytes)), size(deref(s.SwapTotalBytes)))
 		}
 		if s.DiskTotalBytes != nil && *s.DiskTotalBytes > 0 {
 			fmt.Printf("disk %s of %s free (%s)\n", size(deref(s.DiskAvailableBytes)), size(*s.DiskTotalBytes), deref(s.DiskPath))

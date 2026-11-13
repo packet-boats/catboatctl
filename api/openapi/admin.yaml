@@ -3482,6 +3482,12 @@ components:
         policy_stale: { type: boolean, description: 'The Agent has not synced for longer than the credential refresh window (15 minutes); revocations may not have reached it' }
         decommissioned_at: { type: string, format: date-time, description: When the Host was removed; absent for a Host in use }
         support: { $ref: '#/components/schemas/HostSupport' }
+        warnings:
+          type: array
+          description: >-
+            What the Host's checks found that does not keep it from being
+            ready, from its latest heartbeat; absent when there is none
+          items: { $ref: '#/components/schemas/HostWarning' }
         capabilities:
           type: object
           description: >-
@@ -3653,6 +3659,39 @@ components:
         disk_available_bytes: { type: integer, format: int64, description: Free to users other than root }
         uptime_seconds: { type: integer, format: int64 }
         engine_rss_bytes: { type: integer, format: int64, description: The engine's resident memory }
+        clock_offset_ms:
+          type: integer
+          format: int64
+          description: >-
+            The Host's clock minus the control plane's, in milliseconds, measured from the last
+            heartbeat and its acknowledgement: positive when the Host is ahead. Off by at most half the
+            round trip. Absent from Agents that don't measure it (clock_offset)
+        ntp_synchronized: { type: boolean, description: "Whether the Host's kernel says its clock is synchronized; absent when the Agent can't read it" }
+        virtualization:
+          type: string
+          enum: [kvm, xen, vmware, hyperv, other_vm, lxc, openvz, systemd-nspawn, docker, podman, other_container, none, unknown]
+          description: What the Host runs in; none is no hypervisor or container. Absent from Agents that don't report it
+        cgroup_cpu_limit_cores:
+          type: number
+          format: double
+          description: >-
+            The lowest CPU limit of the cgroups the Agent sees, in CPUs; absent when none sets one. Limits
+            the Agent can't see are not ruled out
+        cgroup_memory_limit_bytes: { type: integer, format: int64, description: 'The lowest memory limit of the cgroups the Agent sees; absent when none sets one' }
+    HostWarning:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [clock_offset, clock_unsynchronized, container, memory_limit_unknown]
+          description: >-
+            clock_offset: the clock is 5 seconds or more from the control plane's.
+            clock_unsynchronized: the kernel says the clock is not synchronized.
+            container: the Host is a container, which shares the machine's kernel and may not be
+            allowed to change some of its settings. memory_limit_unknown: a container with no visible
+            memory limit, so its memory is unknown
+        message: { type: string }
     HostStats:
       type: object
       required: [window, from, to, system_step_seconds, system_series, interfaces_now, traffic_series]
@@ -3961,6 +4000,12 @@ components:
         removal: { $ref: '#/components/schemas/RouteRemovalImpact' }
         changes: { $ref: '#/components/schemas/RouteChanges' }
         reverted_from: { type: integer, format: int64, description: The revision a revert made the draft from }
+        allowed_ports:
+          type: array
+          description: >-
+            Destination ports the route's requirements.allowPorts lets through that its Hosts refuse by
+            default, such as tcp/25; absent when none
+          items: { type: string }
     RouteChanges:
       type: object
       description: >-

@@ -433,6 +433,9 @@ func printHosts(hs []client.Host) {
 		if s := supportNote(h.Support); s != "" {
 			notes = append(notes, s)
 		}
+		if clockWarned(h) {
+			notes = append(notes, "clock")
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\t%s\n", h.Name, orDash(deref(h.DisplayName)), h.Status, deref(h.Address), deref(e.Version),
 			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, tagText(h.Tags), strings.Join(notes, "; "))
 	}
@@ -520,6 +523,18 @@ func printHost(h client.Host, names map[uuid.UUID]string) {
 	}
 	if s := h.Support; s != nil && s.Level != client.Supported {
 		fmt.Printf("\n%s: %s\n", supportNote(s), deref(s.Reason))
+	}
+	if lines := hostSystemLines(h.System); len(lines) > 0 {
+		fmt.Println()
+		for _, l := range lines {
+			fmt.Println(l)
+		}
+	}
+	if h.Warnings != nil && len(*h.Warnings) > 0 {
+		fmt.Println()
+		for _, w := range *h.Warnings {
+			fmt.Printf("warning: %s\n", w.Message)
+		}
 	}
 	e := h.Engine
 	if deref(e.InstallState) == client.EngineStateInstallStateFailed {
