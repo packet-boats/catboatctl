@@ -77,9 +77,16 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 		limit(e.ManagedHosts), limit(e.Subscribers), limit(e.Devices), limit(e.ExternalNodes), limit(e.OperatorAccounts),
 		e.ManagementApi, historyKept(e.RouteHistoryRevisions), kept(e.UsageRetentionMonths, "billing periods"), kept(e.AuditRetentionDays, "days"))
 	for _, h := range deref(l.RetentionHolds) {
-		if h.Entitlement == "route_history_revisions" {
-			fmt.Printf("                 %s held until %s, after a downgrade or expiry\n", historyKept(h.Kept), h.Until.Format("2006-01-02"))
+		var what string
+		switch string(h.Entitlement) {
+		case "route_history_revisions":
+			what = historyKept(h.Kept)
+		case "usage_retention_months":
+			what = "usage: " + kept(h.Kept, "billing periods")
+		case "audit_retention_days":
+			what = "audit: " + kept(h.Kept, "days")
 		}
+		fmt.Printf("                 %s held until %s, after a downgrade or expiry\n", what, h.Until.Format("2006-01-02"))
 	}
 	if e.Flags != nil && len(*e.Flags) > 0 {
 		var on []string

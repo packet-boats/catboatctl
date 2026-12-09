@@ -674,6 +674,13 @@ const (
 	RealityCheckFailuresX25519        RealityCheckFailures = "x25519"
 )
 
+// Defines values for RetentionHoldEntitlement.
+const (
+	AuditRetentionDays    RetentionHoldEntitlement = "audit_retention_days"
+	RouteHistoryRevisions RetentionHoldEntitlement = "route_history_revisions"
+	UsageRetentionMonths  RetentionHoldEntitlement = "usage_retention_months"
+)
+
 // Defines values for RouteCheckKind.
 const (
 	Hop     RouteCheckKind = "hop"
@@ -2204,7 +2211,9 @@ type EntitlementUsageEntitlement string
 
 // Entitlements defines model for Entitlements.
 type Entitlements struct {
-	ApiTokens          *int64           `json:"api_tokens"`
+	ApiTokens *int64 `json:"api_tokens"`
+
+	// AuditRetentionDays Days of management audit kept; older whole months are pruned
 	AuditRetentionDays *int64           `json:"audit_retention_days"`
 	Devices            *int64           `json:"devices"`
 	ExternalNodes      *int64           `json:"external_nodes"`
@@ -3558,13 +3567,15 @@ type RestartImpact struct {
 
 // RetentionHold defines model for RetentionHold.
 type RetentionHold struct {
-	// Entitlement route_history_revisions
-	Entitlement string `json:"entitlement"`
+	Entitlement RetentionHoldEntitlement `json:"entitlement"`
 
 	// Kept The retention held; null is unlimited
 	Kept  *int64    `json:"kept"`
 	Until time.Time `json:"until"`
 }
+
+// RetentionHoldEntitlement defines model for RetentionHold.Entitlement.
+type RetentionHoldEntitlement string
 
 // RevisionConfig defines model for RevisionConfig.
 type RevisionConfig struct {

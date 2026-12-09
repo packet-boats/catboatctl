@@ -4708,7 +4708,7 @@ components:
       type: object
       required: [entitlement, until]
       properties:
-        entitlement: { type: string, description: route_history_revisions }
+        entitlement: { type: string, enum: [route_history_revisions, usage_retention_months, audit_retention_days] }
         kept: { type: integer, format: int64, nullable: true, description: The retention held; null is unlimited }
         until: { type: string, format: date-time }
     ScaleAllowance:
@@ -4758,7 +4758,7 @@ components:
         devices: { type: integer, format: int64, nullable: true }
         external_nodes: { type: integer, format: int64, nullable: true }
         operator_accounts: { type: integer, format: int64, nullable: true, description: 'Staff accounts of every role, checked when one is added' }
-        audit_retention_days: { type: integer, format: int64, nullable: true }
+        audit_retention_days: { type: integer, format: int64, nullable: true, description: 'Days of management audit kept; older whole months are pruned' }
         usage_retention_months: { type: integer, format: int64, nullable: true, description: 'Billing periods of usage totals kept, the current one included' }
         route_history_revisions: { type: integer, format: int64, nullable: true, description: 'How many of each route''s latest revisions keep their content; null is all' }
         api_tokens: { type: integer, format: int64, nullable: true }
