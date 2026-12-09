@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"slices"
@@ -104,6 +105,7 @@ func init() {
 	register("config export", "--subscriber S --device D [--format singbox|mihomo|uri] [--out FILE]: client configuration (singbox is a local proxy for tests; devices import their subscription URL)", cmdConfigExport)
 
 	register("audit list", "[--resource ID] [--action A] [--limit N]: recent audit events", cmdAuditList)
+	register("audit export", "[--format csv|jsonl] [--from T] [--to T] [--out FILE]: the audit kept, in chain order with hashes (Business)", cmdAuditExport)
 }
 
 // ---- login ----
@@ -1858,6 +1860,63 @@ func cmdConfigExport(ctx context.Context, args []string) error {
 		return err
 	}
 	return os.WriteFile(*out, data, 0o600)
+}
+
+// cmdAuditExport streams the audit export to a file or stdout.
+func cmdAuditExport(ctx context.Context, args []string) error {
+	fs := flags("audit export")
+	format := fs.String("format", "jsonl", "csv or jsonl")
+	from := fs.String("from", "", "events at or after this time (RFC 3339 or YYYY-MM-DD)")
+	to := fs.String("to", "", "events before this time (RFC 3339 or YYYY-MM-DD)")
+	out := fs.String("out", "", "write to a file (mode 0600) instead of stdout")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	body := client.AuditExport{Format: client.AuditExportFormat(*format)}
+	for _, f := range []struct {
+		v   string
+		dst **time.Time
+	}{{*from, &body.From}, {*to, &body.To}} {
+		if f.v == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, f.v)
+		if err != nil {
+			if t, err = time.ParseInLocation(time.DateOnly, f.v, time.Local); err != nil {
+				return fmt.Errorf("%q is not an RFC 3339 time or a date", f.v)
+			}
+		}
+		*f.dst = &t
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	resp, err := c.ExportAuditEvents(ctx, body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode >= 300 {
+		_, err := decode[struct{}](resp, nil)
+		return err
+	}
+	defer resp.Body.Close()
+	w := io.Writer(os.Stdout)
+	if *out != "" {
+		f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		w = f
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		return err
+	}
+	if *out != "" {
+		fmt.Fprintf(os.Stderr, "audit exported to %s\n", *out)
+	}
+	return nil
 }
 
 func cmdAuditList(ctx context.Context, args []string) error {
