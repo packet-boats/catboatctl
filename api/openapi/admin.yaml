@@ -2139,10 +2139,50 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/License' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/license:activate:
+    post:
+      operationId: activateLicense
+      summary: >-
+        Exchange a one-time activation code from the account page for this
+        installation's License, which is installed like an import. Sends only
+        the code, the installation ID and the product version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenseActivate' }
+      responses:
+        '200':
+          description: Activated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/License' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/license:refresh:
+    post:
+      operationId: refreshLicense
+      summary: >-
+        Check for a newer License now, as the daily renewal does from 7 days
+        before valid_until. Sends only license_id, installation_id, the
+        product version and the current License's issued_at. A failure never
+        changes the License state; it shows in renewal.
+      responses:
+        '200':
+          description: The License after the check, with the outcome in renewal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/License' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/license:import:
     post:
       operationId: importLicense
-      summary: Import a signed License file. A rejected License leaves the current one and its state unchanged.
+      summary: >-
+        Import a signed License file, or a signed revocation notice. A
+        rejected file leaves the current License and its state unchanged.
       requestBody:
         required: true
         content:
@@ -4726,6 +4766,7 @@ components:
         entitlements: { $ref: '#/components/schemas/Entitlements' }
         scale_allowance: { $ref: '#/components/schemas/ScaleAllowance' }
         ha_add_on: { $ref: '#/components/schemas/HAAddOn' }
+        renewal: { $ref: '#/components/schemas/LicenseRenewal' }
         retention_holds:
           type: array
           description: >-
@@ -4778,6 +4819,28 @@ components:
       properties:
         add_on_id: { type: string }
         since: { type: string, format: date-time }
+    LicenseRenewal:
+      type: object
+      required: [online]
+      properties:
+        online: { type: boolean, description: Whether this server renews online; when off, renewed Licenses are imported }
+        next_at: { type: string, format: date-time, description: 'The next scheduled attempt, after a backoff or the retry_after of an answer' }
+        last_answered_at: { type: string, format: date-time }
+        last_status:
+          type: string
+          enum: [renewed, unchanged, payment_pending, moved, revoked]
+          description: >-
+            The License Service's last answer. payment_pending: the next
+            period is not paid yet. moved: the License now belongs to another
+            installation and renewal has stopped; this file stays good until
+            valid_until and its grace.
+        last_error: { type: string, description: The last failure; it never changes the License state }
+        failures: { type: integer, description: Failures in a row }
+    LicenseActivate:
+      type: object
+      required: [activation_code]
+      properties:
+        activation_code: { type: string, minLength: 1, maxLength: 128 }
     Entitlements:
       type: object
       required: [management_api]
@@ -4799,7 +4862,7 @@ components:
       type: object
       required: [license]
       properties:
-        license: { type: string, description: "The License file as issued, unchanged" }
+        license: { type: string, description: "The License file, or a revocation notice, as issued and unchanged" }
     LicenseUsage:
       type: object
       required: [state, edition, items]

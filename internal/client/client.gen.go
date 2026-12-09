@@ -522,6 +522,15 @@ const (
 	LicenseNoticeStateRevoked   LicenseNoticeState = "revoked"
 )
 
+// Defines values for LicenseRenewalLastStatus.
+const (
+	Moved          LicenseRenewalLastStatus = "moved"
+	PaymentPending LicenseRenewalLastStatus = "payment_pending"
+	Renewed        LicenseRenewalLastStatus = "renewed"
+	Revoked        LicenseRenewalLastStatus = "revoked"
+	Unchanged      LicenseRenewalLastStatus = "unchanged"
+)
+
 // Defines values for MemberCreateRole.
 const (
 	MemberCreateRolePlatformAdmin  MemberCreateRole = "platform_admin"
@@ -2929,9 +2938,10 @@ type License struct {
 	IssuedAt *time.Time `json:"issued_at,omitempty"`
 
 	// LicenseEdition The Edition the License was issued for
-	LicenseEdition *string    `json:"license_edition,omitempty"`
-	LicenseId      *string    `json:"license_id,omitempty"`
-	PaidThrough    *time.Time `json:"paid_through,omitempty"`
+	LicenseEdition *string         `json:"license_edition,omitempty"`
+	LicenseId      *string         `json:"license_id,omitempty"`
+	PaidThrough    *time.Time      `json:"paid_through,omitempty"`
+	Renewal        *LicenseRenewal `json:"renewal,omitempty"`
 
 	// RetentionHolds Data that a downgrade or expiry would prune, held for 90 days before it is: until then the larger retention still applies, and renewing keeps it
 	RetentionHolds *[]RetentionHold `json:"retention_holds,omitempty"`
@@ -2949,9 +2959,14 @@ type License struct {
 // LicenseState defines model for License.State.
 type LicenseState string
 
+// LicenseActivate defines model for LicenseActivate.
+type LicenseActivate struct {
+	ActivationCode string `json:"activation_code"`
+}
+
 // LicenseImport defines model for LicenseImport.
 type LicenseImport struct {
-	// License The License file as issued, unchanged
+	// License The License file, or a revocation notice, as issued and unchanged
 	License string `json:"license"`
 }
 
@@ -2974,6 +2989,28 @@ type LicenseNotice struct {
 
 // LicenseNoticeState defines model for LicenseNotice.State.
 type LicenseNoticeState string
+
+// LicenseRenewal defines model for LicenseRenewal.
+type LicenseRenewal struct {
+	// Failures Failures in a row
+	Failures       *int       `json:"failures,omitempty"`
+	LastAnsweredAt *time.Time `json:"last_answered_at,omitempty"`
+
+	// LastError The last failure; it never changes the License state
+	LastError *string `json:"last_error,omitempty"`
+
+	// LastStatus The License Service's last answer. payment_pending: the next period is not paid yet. moved: the License now belongs to another installation and renewal has stopped; this file stays good until valid_until and its grace.
+	LastStatus *LicenseRenewalLastStatus `json:"last_status,omitempty"`
+
+	// NextAt The next scheduled attempt, after a backoff or the retry_after of an answer
+	NextAt *time.Time `json:"next_at,omitempty"`
+
+	// Online Whether this server renews online; when off
+	Online bool `json:"online"`
+}
+
+// LicenseRenewalLastStatus The License Service's last answer. payment_pending: the next period is not paid yet. moved: the License now belongs to another installation and renewal has stopped; this file stays good until valid_until and its grace.
+type LicenseRenewalLastStatus string
 
 // LicenseUsage defines model for LicenseUsage.
 type LicenseUsage struct {
@@ -4873,6 +4910,9 @@ type UpdateIPDataJSONRequestBody = IPDataUpdate
 // MeasureLatencyJSONRequestBody defines body for MeasureLatency for application/json ContentType.
 type MeasureLatencyJSONRequestBody = LatencyMeasureRequest
 
+// ActivateLicenseJSONRequestBody defines body for ActivateLicense for application/json ContentType.
+type ActivateLicenseJSONRequestBody = LicenseActivate
+
 // ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
 type ImportLicenseJSONRequestBody = LicenseImport
 
@@ -5331,10 +5371,18 @@ type ClientInterface interface {
 	// GetLicenseUsage request
 	GetLicenseUsage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ActivateLicenseWithBody request with any body
+	ActivateLicenseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ActivateLicense(ctx context.Context, body ActivateLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ImportLicenseWithBody request with any body
 	ImportLicenseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ImportLicense(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshLicense request
+	RefreshLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMembers request
 	ListMembers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6937,6 +6985,30 @@ func (c *Client) GetLicenseUsage(ctx context.Context, reqEditors ...RequestEdito
 	return c.Client.Do(req)
 }
 
+func (c *Client) ActivateLicenseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewActivateLicenseRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ActivateLicense(ctx context.Context, body ActivateLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewActivateLicenseRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ImportLicenseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewImportLicenseRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -6951,6 +7023,18 @@ func (c *Client) ImportLicenseWithBody(ctx context.Context, contentType string, 
 
 func (c *Client) ImportLicense(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewImportLicenseRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RefreshLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshLicenseRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -11738,6 +11822,46 @@ func NewGetLicenseUsageRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewActivateLicenseRequest calls the generic ActivateLicense builder with application/json body
+func NewActivateLicenseRequest(server string, body ActivateLicenseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewActivateLicenseRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewActivateLicenseRequestWithBody generates requests for ActivateLicense with any type of body
+func NewActivateLicenseRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/license:activate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewImportLicenseRequest calls the generic ImportLicense builder with application/json body
 func NewImportLicenseRequest(server string, body ImportLicenseJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -11774,6 +11898,33 @@ func NewImportLicenseRequestWithBody(server string, contentType string, body io.
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRefreshLicenseRequest generates requests for RefreshLicense
+func NewRefreshLicenseRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/license:refresh")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -16626,10 +16777,18 @@ type ClientWithResponsesInterface interface {
 	// GetLicenseUsageWithResponse request
 	GetLicenseUsageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLicenseUsageResponse, error)
 
+	// ActivateLicenseWithBodyWithResponse request with any body
+	ActivateLicenseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ActivateLicenseResponse, error)
+
+	ActivateLicenseWithResponse(ctx context.Context, body ActivateLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*ActivateLicenseResponse, error)
+
 	// ImportLicenseWithBodyWithResponse request with any body
 	ImportLicenseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error)
 
 	ImportLicenseWithResponse(ctx context.Context, body ImportLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error)
+
+	// RefreshLicenseWithResponse request
+	RefreshLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshLicenseResponse, error)
 
 	// ListMembersWithResponse request
 	ListMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMembersResponse, error)
@@ -18812,6 +18971,32 @@ func (r GetLicenseUsageResponse) StatusCode() int {
 	return 0
 }
 
+type ActivateLicenseResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *License
+	ApplicationproblemJSON409     *Problem
+	ApplicationproblemJSON422     *Problem
+	ApplicationproblemJSON502     *Problem
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ActivateLicenseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ActivateLicenseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ImportLicenseResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -18830,6 +19015,30 @@ func (r ImportLicenseResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ImportLicenseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RefreshLicenseResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *License
+	ApplicationproblemJSON409     *Problem
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RefreshLicenseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefreshLicenseResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -22008,6 +22217,23 @@ func (c *ClientWithResponses) GetLicenseUsageWithResponse(ctx context.Context, r
 	return ParseGetLicenseUsageResponse(rsp)
 }
 
+// ActivateLicenseWithBodyWithResponse request with arbitrary body returning *ActivateLicenseResponse
+func (c *ClientWithResponses) ActivateLicenseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ActivateLicenseResponse, error) {
+	rsp, err := c.ActivateLicenseWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseActivateLicenseResponse(rsp)
+}
+
+func (c *ClientWithResponses) ActivateLicenseWithResponse(ctx context.Context, body ActivateLicenseJSONRequestBody, reqEditors ...RequestEditorFn) (*ActivateLicenseResponse, error) {
+	rsp, err := c.ActivateLicense(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseActivateLicenseResponse(rsp)
+}
+
 // ImportLicenseWithBodyWithResponse request with arbitrary body returning *ImportLicenseResponse
 func (c *ClientWithResponses) ImportLicenseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportLicenseResponse, error) {
 	rsp, err := c.ImportLicenseWithBody(ctx, contentType, body, reqEditors...)
@@ -22023,6 +22249,15 @@ func (c *ClientWithResponses) ImportLicenseWithResponse(ctx context.Context, bod
 		return nil, err
 	}
 	return ParseImportLicenseResponse(rsp)
+}
+
+// RefreshLicenseWithResponse request returning *RefreshLicenseResponse
+func (c *ClientWithResponses) RefreshLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshLicenseResponse, error) {
+	rsp, err := c.RefreshLicense(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshLicenseResponse(rsp)
 }
 
 // ListMembersWithResponse request returning *ListMembersResponse
@@ -25747,6 +25982,60 @@ func ParseGetLicenseUsageResponse(rsp *http.Response) (*GetLicenseUsageResponse,
 	return response, nil
 }
 
+// ParseActivateLicenseResponse parses an HTTP response from a ActivateLicenseWithResponse call
+func ParseActivateLicenseResponse(rsp *http.Response) (*ActivateLicenseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ActivateLicenseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest License
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseImportLicenseResponse parses an HTTP response from a ImportLicenseWithResponse call
 func ParseImportLicenseResponse(rsp *http.Response) (*ImportLicenseResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -25774,6 +26063,46 @@ func ParseImportLicenseResponse(rsp *http.Response) (*ImportLicenseResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRefreshLicenseResponse parses an HTTP response from a RefreshLicenseWithResponse call
+func ParseRefreshLicenseResponse(rsp *http.Response) (*RefreshLicenseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RefreshLicenseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest License
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

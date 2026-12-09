@@ -17,7 +17,9 @@ import (
 
 func init() {
 	register("license show", "the License in force, its state and entitlements", cmdLicenseShow)
-	register("license import", "FILE: import a signed License file (platform_admin)", cmdLicenseImport)
+	register("license import", "FILE: import a signed License file or revocation notice (platform_admin)", cmdLicenseImport)
+	register("license activate", "CODE: activate online with a one-time code from the account page (platform_admin)", cmdLicenseActivate)
+	register("license refresh", "check the License Service for a newer License now (platform_admin)", cmdLicenseRefresh)
 	register("license usage", "use of each scale entitlement against its limit", cmdLicenseUsage)
 
 	register("alerts list", "[--state open|resolved]: alerts, newest first, and when each went to the alert channels", cmdAlertList)
@@ -71,6 +73,9 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 		if l.HaAddOn != nil {
 			fmt.Printf("control plane HA: since %s\n", l.HaAddOn.Since.Format("2006-01-02"))
 		}
+		if r := l.Renewal; r != nil {
+			fmt.Printf("renewal:         %s\n", renewalLine(r))
+		}
 	}
 	e := l.Entitlements
 	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\noperators:       %s\nmanagement api:  %s\nroute history:   %s\nusage kept:      %s\naudit kept:      %s\n",
@@ -109,6 +114,37 @@ func kept(n *int64, unit string) string {
 	return fmt.Sprintf("%d %s", *n, unit)
 }
 
+// renewalLine says how online renewal stands.
+func renewalLine(r *client.LicenseRenewal) string {
+	if !r.Online {
+		return "online renewal is off; import renewed Licenses"
+	}
+	var parts []string
+	if r.LastStatus != nil {
+		switch string(*r.LastStatus) {
+		case "moved":
+			parts = append(parts, "stopped: the License now belongs to another installation")
+		case "payment_pending":
+			parts = append(parts, "the next period is not paid yet")
+		default:
+			parts = append(parts, "last answer "+string(*r.LastStatus))
+		}
+		if r.LastAnsweredAt != nil {
+			parts[len(parts)-1] += " on " + r.LastAnsweredAt.Local().Format(time.DateTime)
+		}
+	}
+	if r.LastError != nil {
+		parts = append(parts, "last attempt failed: "+*r.LastError)
+	}
+	if r.NextAt != nil {
+		parts = append(parts, "next attempt "+r.NextAt.Local().Format(time.DateTime))
+	}
+	if len(parts) == 0 {
+		return "online, from 7 days before valid until"
+	}
+	return strings.Join(parts, "; ")
+}
+
 // historyKept says how many of each route's revisions keep their content.
 func historyKept(n *int64) string {
 	if n == nil {
@@ -137,7 +173,58 @@ func cmdLicenseImport(ctx context.Context, args []string) error {
 	if err != nil || output == "json" {
 		return orJSON(l, err)
 	}
+	if l.State == "revoked" {
+		fmt.Printf("License %s revoked: %s entitlements apply; Hosts, routes and traffic are unchanged\n", deref(l.LicenseId), l.Edition)
+		return nil
+	}
 	fmt.Printf("License %s imported: %s, %s\n", deref(l.LicenseId), l.Edition, l.State)
+	return nil
+}
+
+func cmdLicenseActivate(ctx context.Context, args []string) error {
+	pos, err := parse(flags("license activate"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New("usage: catboatctl license activate CODE")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	l, err := decode[client.License](c.ActivateLicense(ctx, client.LicenseActivate{ActivationCode: pos[0]}))
+	if err != nil || output == "json" {
+		return orJSON(l, err)
+	}
+	fmt.Printf("License %s activated: %s, %s", deref(l.LicenseId), l.Edition, l.State)
+	if l.ValidUntil != nil {
+		fmt.Printf(", valid until %s", l.ValidUntil.Format("2006-01-02"))
+	}
+	fmt.Println()
+	return nil
+}
+
+func cmdLicenseRefresh(ctx context.Context, args []string) error {
+	if _, err := parse(flags("license refresh"), args); err != nil {
+		return err
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	l, err := decode[client.License](c.RefreshLicense(ctx))
+	if err != nil || output == "json" {
+		return orJSON(l, err)
+	}
+	fmt.Printf("%s, %s", l.Edition, l.State)
+	if l.ValidUntil != nil {
+		fmt.Printf(", valid until %s", l.ValidUntil.Format("2006-01-02"))
+	}
+	fmt.Println()
+	if l.Renewal != nil {
+		fmt.Println(renewalLine(l.Renewal))
+	}
 	return nil
 }
 
