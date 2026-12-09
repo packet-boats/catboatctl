@@ -1,7 +1,11 @@
 # catboatctl
 
-Command line client for the Catboat Admin API. Licensed under Apache-2.0;
-contributions need a DCO sign-off (see `packet-boats/.github`).
+Command line client for the Catboat Admin API. Licensed under Apache-2.0
+(`LICENSE`, `NOTICE`); contributions need a DCO sign-off (`git commit -s`),
+which CI checks on every pull request (see `packet-boats/.github`).
+`THIRD_PARTY_NOTICES` lists the open-source modules built into the binary,
+with their licenses; CI fails when it is out of date, or when a module is
+under the GPL, LGPL or AGPL.
 
 `api/openapi/admin.yaml` is the Admin API contract. The client in
 `internal/client` is generated from it (`go generate ./internal/client`).
@@ -14,8 +18,8 @@ release/build.sh -v 1.0.0-alpha.1 -o dist     # release archives
 ```
 
 `release/build.sh` writes `catboatctl-<version>-<os>-<arch>.tar.gz` for
-Linux and macOS on amd64 and arm64, each with the binary and `LICENSE`, and
-their `SHA256SUMS`. The same commit and version give the same bytes: the Go
+Linux and macOS on amd64 and arm64, each with the binary, `LICENSE`,
+`NOTICE` and `THIRD_PARTY_NOTICES`, and their `SHA256SUMS`. The same commit and version give the same bytes: the Go
 toolchain named in `go.mod`, no cgo, `-trimpath`, no VCS stamp, symbol table
 or build ID, and archives packed with GNU tar (sorted names, owner 0, fixed
 modes, every time set to `SOURCE_DATE_EPOCH`, by default the commit time) and

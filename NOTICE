@@ -1,0 +1,9 @@
+catboatctl
+Copyright 2026 Packet Boats
+
+Licensed under the Apache License, Version 2.0; the license text is in
+LICENSE.
+
+The open-source Go modules built into the catboatctl binary are listed,
+with their licenses, in THIRD_PARTY_NOTICES, which each release archive
+holds.

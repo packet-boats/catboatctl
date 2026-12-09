@@ -8,7 +8,8 @@
 #
 # For each platform this builds catboatctl with VERSION and writes
 # OUT/catboatctl-VERSION-OS-ARCH.tar.gz holding catboatctl-VERSION-OS-ARCH/
-# with the binary and LICENSE. Each archive's SHA-256 is added to
+# with the binary, LICENSE, NOTICE and THIRD_PARTY_NOTICES. Each
+# archive's SHA-256 is added to
 # OUT/SHA256SUMS (OUT is dist/ by default).
 #
 # What makes it repeatable: the Go toolchain named in go.mod (fetched by the
@@ -57,7 +58,7 @@ for p in $PLATFORMS; do
 	mkdir -p "$d"
 	(cd "$HERE" && GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false \
 		-ldflags "-s -w -buildid= -X main.version=$VERSION" -o "$d/catboatctl" ./cmd/catboatctl)
-	cp "$HERE/LICENSE" "$d/"
+	cp "$HERE/LICENSE" "$HERE/NOTICE" "$HERE/THIRD_PARTY_NOTICES" "$d/"
 	chmod 755 "$d/catboatctl"
 	$TAR -C "$W" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
 		--mode=u+rw,go+r,go-w --format=gnu -cf - "$name" | gzip -n >"$OUT/$name.tar.gz"
