@@ -28,7 +28,7 @@ func init() {
 	register("members remove", "MEMBER: disable a member's account and end their sessions", cmdMemberRemove)
 
 	register("tenants list", "all tenants of the installation (platform_admin)", cmdTenantList)
-	register("tenants create", "--name N --owner LOGIN: create a tenant and its first owner (platform_admin)", cmdTenantCreate)
+	register("tenants create", "--name N --owner LOGIN: create the installation's tenant and its first owner; every Edition is single-tenant (platform_admin)", cmdTenantCreate)
 
 	register("subscribers delete", "SUBSCRIBER [--yes]: delete a subscriber; every device is revoked at once", cmdSubDelete)
 	register("routes topology", "ROUTE: the published path hop by hop, without secrets", cmdRouteTopology)
@@ -54,22 +54,28 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 	}
 	fmt.Printf("state:           %s\nedition:         %s\n", l.State, l.Edition)
 	if l.LicenseId != nil {
-		fmt.Printf("license:         %s (%s", *l.LicenseId, deref(l.LicenseEdition))
-		if deref(l.Trial) {
-			fmt.Print(", trial")
-		}
-		fmt.Println(")")
+		fmt.Printf("license:         %s (%s)\n", *l.LicenseId, deref(l.LicenseEdition))
 		if l.ValidUntil != nil {
 			fmt.Printf("valid until:     %s\n", l.ValidUntil.Format(time.RFC3339))
 		}
 		if l.GraceDeadline != nil && l.ValidUntil != nil && l.GraceDeadline.After(*l.ValidUntil) {
 			fmt.Printf("grace until:     %s\n", l.GraceDeadline.Format(time.RFC3339))
 		}
+		if l.RevokedAt != nil {
+			fmt.Printf("revoked:         %s\n", l.RevokedAt.Format(time.RFC3339))
+		}
+		if a := l.ScaleAllowance; a != nil {
+			fmt.Printf("packs:           %d of %d %s packs on a base of %d Hosts, %d subscribers, %d devices, %d external Nodes\n",
+				a.Packs, a.MaxPacks, a.PackType, a.Base.ManagedHosts, a.Base.Subscribers, a.Base.Devices, a.Base.ExternalNodes)
+		}
+		if l.HaAddOn != nil {
+			fmt.Printf("control plane HA: since %s\n", l.HaAddOn.Since.Format("2006-01-02"))
+		}
 	}
 	e := l.Entitlements
-	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\ntenants:         %s\noperators:       %s\nmanagement api:  %s\nroute history:   %s\n",
-		limit(e.ManagedHosts), limit(e.Subscribers), limit(e.Devices), limit(e.ExternalNodes), limit(e.Tenants), limit(e.OperatorAccounts),
-		e.ManagementApi, historyKept(e.RouteHistoryRevisions))
+	fmt.Printf("managed hosts:   %s\nsubscribers:     %s\ndevices:         %s\nexternal nodes:  %s\noperators:       %s\nmanagement api:  %s\nroute history:   %s\nusage kept:      %s\naudit kept:      %s\n",
+		limit(e.ManagedHosts), limit(e.Subscribers), limit(e.Devices), limit(e.ExternalNodes), limit(e.OperatorAccounts),
+		e.ManagementApi, historyKept(e.RouteHistoryRevisions), kept(e.UsageRetentionMonths, "billing periods"), kept(e.AuditRetentionDays, "days"))
 	for _, h := range deref(l.RetentionHolds) {
 		if h.Entitlement == "route_history_revisions" {
 			fmt.Printf("                 %s held until %s, after a downgrade or expiry\n", historyKept(h.Kept), h.Until.Format("2006-01-02"))
@@ -86,6 +92,14 @@ func cmdLicenseShow(ctx context.Context, _ []string) error {
 		fmt.Printf("features:        %s\n", strings.Join(on, ", "))
 	}
 	return nil
+}
+
+// kept says how much a retention entitlement keeps.
+func kept(n *int64, unit string) string {
+	if n == nil {
+		return "everything"
+	}
+	return fmt.Sprintf("%d %s", *n, unit)
 }
 
 // historyKept says how many of each route's revisions keep their content.

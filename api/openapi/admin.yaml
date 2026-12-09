@@ -2464,7 +2464,10 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createTenant
-      summary: Create a tenant and its first tenant_owner; limited by the License's tenants entitlement
+      summary: >-
+        Create a tenant and its first tenant_owner. Every Edition is
+        single-tenant: once the installation has its tenant this returns 409
+        single_tenant.
       requestBody:
         required: true
         content:
@@ -3404,6 +3407,29 @@ components:
         agent_endpoint: { type: string, description: host:port Agents connect to }
         default_engine_version: { type: string }
         agent_version: { type: string, description: 'The Agent release this control plane installs and upgrades Hosts to; absent without Agent releases' }
+        license: { $ref: '#/components/schemas/LicenseNotice' }
+    LicenseNotice:
+      type: object
+      description: >-
+        What every operator sees of the License: its state, and each scale
+        entitlement's use against the limit in force, so the console can warn
+        and disable create buttons. The backend check on create stays the
+        only enforcement.
+      required: [state, edition, items]
+      properties:
+        state: { type: string, enum: [community, active, grace, expired, revoked] }
+        edition: { type: string, description: The Edition in force }
+        license_edition: { type: string, description: 'The Edition the License was issued for, after an expiry or revocation too' }
+        valid_until: { type: string, format: date-time }
+        grace_deadline: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/EntitlementUsage' }
+        after_grace:
+          type: array
+          description: In Grace, the entitlements that will be over the Community limits when the grace ends
+          items: { $ref: '#/components/schemas/EntitlementUsage' }
     EnrollmentTokenCreate:
       type: object
       required: [host_name]
@@ -4661,17 +4687,16 @@ components:
         edition: { type: string, description: The Edition in force; community after Expired or Revoked }
         license_edition: { type: string, description: The Edition the License was issued for }
         license_id: { type: string }
-        trial: { type: boolean }
         billing_period: { type: string, nullable: true }
         issued_at: { type: string, format: date-time }
         valid_until: { type: string, format: date-time }
         paid_through: { type: string, format: date-time }
         grace_deadline: { type: string, format: date-time }
         validated_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time, description: When a signed notice revoked the License }
         entitlements: { $ref: '#/components/schemas/Entitlements' }
-        host_allowance:
-          type: object
-          additionalProperties: true
+        scale_allowance: { $ref: '#/components/schemas/ScaleAllowance' }
+        ha_add_on: { $ref: '#/components/schemas/HAAddOn' }
         retention_holds:
           type: array
           description: >-
@@ -4686,6 +4711,44 @@ components:
         entitlement: { type: string, description: route_history_revisions }
         kept: { type: integer, format: int64, nullable: true, description: The retention held; null is unlimited }
         until: { type: string, format: date-time }
+    ScaleAllowance:
+      type: object
+      description: >-
+        How the four scale limits are made up: the Edition's base and its
+        packs, scale packs in Business and Pro Host packs in Pro. The limits in
+        entitlements already include the packs.
+      required: [pack_type, base, pack, max_packs, packs]
+      properties:
+        pack_type: { type: string, enum: [scale, pro_host] }
+        base: { $ref: '#/components/schemas/ScaleLimits' }
+        pack: { $ref: '#/components/schemas/ScaleLimits' }
+        add_ons:
+          type: array
+          items: { $ref: '#/components/schemas/PackAddOn' }
+        max_packs: { type: integer, format: int64 }
+        packs: { type: integer, format: int64, description: Packs bought, the sum of the add-ons' quantities }
+    ScaleLimits:
+      type: object
+      required: [managed_hosts, subscribers, devices, external_nodes]
+      properties:
+        managed_hosts: { type: integer, format: int64 }
+        subscribers: { type: integer, format: int64 }
+        devices: { type: integer, format: int64 }
+        external_nodes: { type: integer, format: int64 }
+    PackAddOn:
+      type: object
+      required: [add_on_id, quantity, since]
+      properties:
+        add_on_id: { type: string }
+        quantity: { type: integer, format: int64 }
+        since: { type: string, format: date-time }
+    HAAddOn:
+      type: object
+      description: The control plane high availability add-on of a Business License
+      required: [add_on_id, since]
+      properties:
+        add_on_id: { type: string }
+        since: { type: string, format: date-time }
     Entitlements:
       type: object
       required: [management_api]
@@ -4694,9 +4757,9 @@ components:
         subscribers: { type: integer, format: int64, nullable: true }
         devices: { type: integer, format: int64, nullable: true }
         external_nodes: { type: integer, format: int64, nullable: true }
-        tenants: { type: integer, format: int64, nullable: true }
         operator_accounts: { type: integer, format: int64, nullable: true, description: 'Staff accounts of every role, checked when one is added' }
         audit_retention_days: { type: integer, format: int64, nullable: true }
+        usage_retention_months: { type: integer, format: int64, nullable: true, description: 'Billing periods of usage totals kept, the current one included' }
         route_history_revisions: { type: integer, format: int64, nullable: true, description: 'How many of each route''s latest revisions keep their content; null is all' }
         api_tokens: { type: integer, format: int64, nullable: true }
         management_api: { type: string, enum: [none, basic, full] }
@@ -4721,10 +4784,11 @@ components:
       type: object
       required: [entitlement, used]
       properties:
-        entitlement: { type: string, enum: [managed_hosts, subscribers, devices, external_nodes, tenants, operator_accounts] }
+        entitlement: { type: string, enum: [managed_hosts, subscribers, devices, external_nodes, operator_accounts] }
         used: { type: integer, format: int64 }
         limit: { type: integer, format: int64, nullable: true, description: null is unlimited }
         over: { type: boolean, description: 'Over the limit after a downgrade or expiry: existing resources keep working, new ones are refused' }
+        full: { type: boolean, description: 'At or over the limit: a new one is refused' }
     RealityTargetCreate:
       type: object
       required: [server_name]

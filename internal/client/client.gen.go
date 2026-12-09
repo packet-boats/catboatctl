@@ -384,7 +384,6 @@ const (
 	ManagedHosts     EntitlementUsageEntitlement = "managed_hosts"
 	OperatorAccounts EntitlementUsageEntitlement = "operator_accounts"
 	Subscribers      EntitlementUsageEntitlement = "subscribers"
-	Tenants          EntitlementUsageEntitlement = "tenants"
 )
 
 // Defines values for EntitlementsManagementApi.
@@ -506,6 +505,15 @@ const (
 	LicenseStateExpired   LicenseState = "expired"
 	LicenseStateGrace     LicenseState = "grace"
 	LicenseStateRevoked   LicenseState = "revoked"
+)
+
+// Defines values for LicenseNoticeState.
+const (
+	LicenseNoticeStateActive    LicenseNoticeState = "active"
+	LicenseNoticeStateCommunity LicenseNoticeState = "community"
+	LicenseNoticeStateExpired   LicenseNoticeState = "expired"
+	LicenseNoticeStateGrace     LicenseNoticeState = "grace"
+	LicenseNoticeStateRevoked   LicenseNoticeState = "revoked"
 )
 
 // Defines values for MemberCreateRole.
@@ -730,6 +738,12 @@ const (
 	SMTPSettingsSecurityTls      SMTPSettingsSecurity = "tls"
 )
 
+// Defines values for ScaleAllowancePackType.
+const (
+	ProHost ScaleAllowancePackType = "pro_host"
+	Scale   ScaleAllowancePackType = "scale"
+)
+
 // Defines values for SigningKeyStatus.
 const (
 	SigningKeyStatusActive     SigningKeyStatus = "active"
@@ -769,10 +783,10 @@ const (
 
 // Defines values for SubscriberStatus.
 const (
-	Active    SubscriberStatus = "active"
-	Deleted   SubscriberStatus = "deleted"
-	Expired   SubscriberStatus = "expired"
-	Suspended SubscriberStatus = "suspended"
+	SubscriberStatusActive    SubscriberStatus = "active"
+	SubscriberStatusDeleted   SubscriberStatus = "deleted"
+	SubscriberStatusExpired   SubscriberStatus = "expired"
+	SubscriberStatusSuspended SubscriberStatus = "suspended"
 )
 
 // Defines values for SubscriberSubURLExpiryMode.
@@ -2174,6 +2188,9 @@ type EnrollmentTokenCreate struct {
 type EntitlementUsage struct {
 	Entitlement EntitlementUsageEntitlement `json:"entitlement"`
 
+	// Full At or over the limit: a new one is refused
+	Full *bool `json:"full,omitempty"`
+
 	// Limit null is unlimited
 	Limit *int64 `json:"limit"`
 
@@ -2203,7 +2220,9 @@ type Entitlements struct {
 	// RouteHistoryRevisions How many of each route's latest revisions keep their content; null is all
 	RouteHistoryRevisions *int64 `json:"route_history_revisions"`
 	Subscribers           *int64 `json:"subscribers"`
-	Tenants               *int64 `json:"tenants"`
+
+	// UsageRetentionMonths Billing periods of usage totals kept, the current one included
+	UsageRetentionMonths *int64 `json:"usage_retention_months"`
 }
 
 // EntitlementsManagementApi defines model for Entitlements.ManagementApi.
@@ -2216,6 +2235,12 @@ type FieldError struct {
 
 	// Path JSON Pointer
 	Path string `json:"path"`
+}
+
+// HAAddOn The control plane high availability add-on of a Business License
+type HAAddOn struct {
+	AddOnId string    `json:"add_on_id"`
+	Since   time.Time `json:"since"`
 }
 
 // Host defines model for Host.
@@ -2671,7 +2696,10 @@ type Installation struct {
 	CaSha256             string             `json:"ca_sha256"`
 	DefaultEngineVersion string             `json:"default_engine_version"`
 	Id                   openapi_types.UUID `json:"id"`
-	Version              string             `json:"version"`
+
+	// License What every operator sees of the License: its state, and each scale entitlement's use against the limit in force, so the console can warn and disable create buttons. The backend check on create stays the only enforcement.
+	License *LicenseNotice `json:"license,omitempty"`
+	Version string         `json:"version"`
 }
 
 // InterfaceRate defines model for InterfaceRate.
@@ -2863,11 +2891,13 @@ type License struct {
 	BillingPeriod *string `json:"billing_period"`
 
 	// Edition The Edition in force; community after Expired or Revoked
-	Edition       string                  `json:"edition"`
-	Entitlements  Entitlements            `json:"entitlements"`
-	GraceDeadline *time.Time              `json:"grace_deadline,omitempty"`
-	HostAllowance *map[string]interface{} `json:"host_allowance,omitempty"`
-	IssuedAt      *time.Time              `json:"issued_at,omitempty"`
+	Edition       string       `json:"edition"`
+	Entitlements  Entitlements `json:"entitlements"`
+	GraceDeadline *time.Time   `json:"grace_deadline,omitempty"`
+
+	// HaAddOn The control plane high availability add-on of a Business License
+	HaAddOn  *HAAddOn   `json:"ha_add_on,omitempty"`
+	IssuedAt *time.Time `json:"issued_at,omitempty"`
 
 	// LicenseEdition The Edition the License was issued for
 	LicenseEdition *string    `json:"license_edition,omitempty"`
@@ -2876,10 +2906,15 @@ type License struct {
 
 	// RetentionHolds Data that a downgrade or expiry would prune, held for 90 days before it is: until then the larger retention still applies, and renewing keeps it
 	RetentionHolds *[]RetentionHold `json:"retention_holds,omitempty"`
-	State          LicenseState     `json:"state"`
-	Trial          *bool            `json:"trial,omitempty"`
-	ValidUntil     *time.Time       `json:"valid_until,omitempty"`
-	ValidatedAt    *time.Time       `json:"validated_at,omitempty"`
+
+	// RevokedAt When a signed notice revoked the License
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+
+	// ScaleAllowance How the four scale limits are made up: the Edition's base and its packs, scale packs in Business and Pro Host packs in Pro. The limits in entitlements already include the packs.
+	ScaleAllowance *ScaleAllowance `json:"scale_allowance,omitempty"`
+	State          LicenseState    `json:"state"`
+	ValidUntil     *time.Time      `json:"valid_until,omitempty"`
+	ValidatedAt    *time.Time      `json:"validated_at,omitempty"`
 }
 
 // LicenseState defines model for License.State.
@@ -2890,6 +2925,26 @@ type LicenseImport struct {
 	// License The License file as issued, unchanged
 	License string `json:"license"`
 }
+
+// LicenseNotice What every operator sees of the License: its state, and each scale entitlement's use against the limit in force, so the console can warn and disable create buttons. The backend check on create stays the only enforcement.
+type LicenseNotice struct {
+	// AfterGrace In Grace, the entitlements that will be over the Community limits when the grace ends
+	AfterGrace *[]EntitlementUsage `json:"after_grace,omitempty"`
+
+	// Edition The Edition in force
+	Edition       string             `json:"edition"`
+	GraceDeadline *time.Time         `json:"grace_deadline,omitempty"`
+	Items         []EntitlementUsage `json:"items"`
+
+	// LicenseEdition The Edition the License was issued for, after an expiry or revocation too
+	LicenseEdition *string            `json:"license_edition,omitempty"`
+	RevokedAt      *time.Time         `json:"revoked_at,omitempty"`
+	State          LicenseNoticeState `json:"state"`
+	ValidUntil     *time.Time         `json:"valid_until,omitempty"`
+}
+
+// LicenseNoticeState defines model for LicenseNotice.State.
+type LicenseNoticeState string
 
 // LicenseUsage defines model for LicenseUsage.
 type LicenseUsage struct {
@@ -3133,6 +3188,13 @@ type OperationEvent struct {
 	Phase   *string                 `json:"phase,omitempty"`
 	Result  *string                 `json:"result,omitempty"`
 	Seq     int64                   `json:"seq"`
+}
+
+// PackAddOn defines model for PackAddOn.
+type PackAddOn struct {
+	AddOnId  string    `json:"add_on_id"`
+	Quantity int64     `json:"quantity"`
+	Since    time.Time `json:"since"`
 }
 
 // Period defines model for Period.
@@ -3829,6 +3891,29 @@ type SMTPSettings struct {
 
 // SMTPSettingsSecurity defines model for SMTPSettings.Security.
 type SMTPSettingsSecurity string
+
+// ScaleAllowance How the four scale limits are made up: the Edition's base and its packs, scale packs in Business and Pro Host packs in Pro. The limits in entitlements already include the packs.
+type ScaleAllowance struct {
+	AddOns   *[]PackAddOn           `json:"add_ons,omitempty"`
+	Base     ScaleLimits            `json:"base"`
+	MaxPacks int64                  `json:"max_packs"`
+	Pack     ScaleLimits            `json:"pack"`
+	PackType ScaleAllowancePackType `json:"pack_type"`
+
+	// Packs Packs bought
+	Packs int64 `json:"packs"`
+}
+
+// ScaleAllowancePackType defines model for ScaleAllowance.PackType.
+type ScaleAllowancePackType string
+
+// ScaleLimits defines model for ScaleLimits.
+type ScaleLimits struct {
+	Devices       int64 `json:"devices"`
+	ExternalNodes int64 `json:"external_nodes"`
+	ManagedHosts  int64 `json:"managed_hosts"`
+	Subscribers   int64 `json:"subscribers"`
+}
 
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
