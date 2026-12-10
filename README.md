@@ -33,7 +33,7 @@ catboatctl hosts token --name vps-a            # prints the one-line install com
 catboatctl nodes import --name socks-c --endpoint 203.0.113.9:1080 --dialed-from vps-b --username u --password-file pw --wait
 catboatctl routes apply -f west-us.json         # validate, plan, confirm, apply, follow
 catboatctl subscribers create --name alice
-catboatctl devices create --subscriber alice --name laptop
+catboatctl devices create --subscriber alice --name laptop --client singbox
 catboatctl assignments add --subscriber alice --device laptop --route west-us
 catboatctl config export --subscriber alice --device laptop --format singbox
 catboatctl devices url --subscriber alice --device laptop   # the device's subscription URL
@@ -219,12 +219,15 @@ catboatctl portal-domains cert-upload links.example.com --cert links.crt --key l
 #   or: catboatctl portal-domains cert-acme links.example.com --dns-credential lab
 catboatctl portal enable --listen :443
 catboatctl portal show
-catboatctl devices url --subscriber alice --device laptop [--format singbox|mihomo|uri]
+catboatctl devices url --subscriber alice --device laptop [--format singbox|mihomo|uri|auto]
 ```
 
-Without `--format`, the client app picks: sing-box apps get a sing-box
-profile, Clash-family apps get mihomo, and the rest get share links. Showing a
-URL is recorded in the audit log, since it holds the device's key.
+A device added with `--client singbox|mihomo|uri` (or changed later with
+`devices set-client`) gets its URL shown for that app. Without a client app
+set, or with `--format auto`, the client app picks at each pull: sing-box apps
+get a sing-box profile, Clash-family apps get mihomo, and the rest get share
+links. Showing a URL is recorded in the audit log, since it holds the
+device's key.
 
 A subscriber's devices form one device group. `device-group rotate` gives
 every device a new URL and keeps their keys and connections; `devices
@@ -235,10 +238,34 @@ stays, so the device gets the new key at its next update, and the old key
 keeps working until 10 minutes after that update, 24 hours at most.
 `tenant set --url-expiry` and `subscribers set-url-expiry` set how long URLs
 last (`never`, `service` or a number of days); `device-group renew` sets the
-end again from now. `subscription-keys rotate` makes a new signing key, and
-URLs signed with the old one keep working until `subscription-keys retire`.
+end again from now. A changed setting reaches a group at its next renewal or
+rotation; `device-group apply-expiry` applies it to every group made under
+another setting at once, as a renewal would, after showing how many end sooner
+or later (`--all` takes subscribers with a setting of their own too,
+`--dry-run` only shows). With a mail server set, subscribers whose portal
+sign-in is an email address get one email 7 days before their URLs end.
+`subscription-keys rotate` makes a new signing key, and URLs signed with the
+old one keep working until `subscription-keys retire`.
 `config export --format mihomo` writes a whole mihomo profile for a device
 that can't pull a URL.
+
+`devices paths` shows where a device's traffic goes on each of its routes:
+the entry its configuration connects to, each hop with its Host's or Node's
+state, and whether the entry Host has the device's current key (`on_host`,
+`waiting`, `host_offline`, `not_deployed` or `inactive`).
+
+### Routes for many subscribers
+
+`assignments bulk` adds routes to, or takes them from, every device of many
+subscribers at once. It takes the subscribers by name or ID, by the same
+search and filters as `subscribers list`, or all of them, shows who changes
+with their quota and service end, and asks before applying:
+
+```sh
+catboatctl assignments bulk --add east --tag vip --dry-run
+catboatctl assignments bulk --add east --remove west-us --status active
+catboatctl assignments bulk --remove west-us --subscribers alice,bob --yes
+```
 
 ### Subscriber portal
 

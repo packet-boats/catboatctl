@@ -327,6 +327,13 @@ const (
 	ClientRuleTestStepSourcePreset ClientRuleTestStepSource = "preset"
 )
 
+// Defines values for ClientType.
+const (
+	ClientTypeMihomo  ClientType = "mihomo"
+	ClientTypeSingbox ClientType = "singbox"
+	ClientTypeUri     ClientType = "uri"
+)
+
 // Defines values for CredentialLeakSuspected.
 const (
 	CredentialLeakSuspectedKeyRegions CredentialLeakSuspected = "key_regions"
@@ -341,6 +348,14 @@ const (
 	CredentialStatusExpired   CredentialStatus = "expired"
 	CredentialStatusRevoked   CredentialStatus = "revoked"
 	CredentialStatusSuspended CredentialStatus = "suspended"
+)
+
+// Defines values for CredentialUpdateClientType.
+const (
+	CredentialUpdateClientTypeAuto    CredentialUpdateClientType = "auto"
+	CredentialUpdateClientTypeMihomo  CredentialUpdateClientType = "mihomo"
+	CredentialUpdateClientTypeSingbox CredentialUpdateClientType = "singbox"
+	CredentialUpdateClientTypeUri     CredentialUpdateClientType = "uri"
 )
 
 // Defines values for DeploymentPlanKind.
@@ -359,6 +374,18 @@ const (
 const (
 	DeviceGroupStatusActive  DeviceGroupStatus = "active"
 	DeviceGroupStatusRevoked DeviceGroupStatus = "revoked"
+)
+
+// Defines values for DeviceGroupExpiryApplyScope.
+const (
+	DeviceGroupExpiryApplyScopeAll    DeviceGroupExpiryApplyScope = "all"
+	DeviceGroupExpiryApplyScopeTenant DeviceGroupExpiryApplyScope = "tenant"
+)
+
+// Defines values for DeviceGroupExpiryResultScope.
+const (
+	DeviceGroupExpiryResultScopeAll    DeviceGroupExpiryResultScope = "all"
+	DeviceGroupExpiryResultScopeTenant DeviceGroupExpiryResultScope = "tenant"
 )
 
 // Defines values for DeviceLoginRequestState.
@@ -1140,6 +1167,101 @@ type Assignments struct {
 	Items []Assignment `json:"items"`
 }
 
+// AssignmentsBulk defines model for AssignmentsBulk.
+type AssignmentsBulk struct {
+	// Add Routes every device of each subscriber may use from now; published routes only
+	Add *[]openapi_types.UUID `json:"add,omitempty"`
+
+	// DryRun Work out what would change and change nothing
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// PreviewDigest The digest of the preview to apply; needed unless dry_run
+	PreviewDigest *string `json:"preview_digest,omitempty"`
+
+	// Remove Routes no device of each subscriber may use any more
+	Remove *[]openapi_types.UUID `json:"remove,omitempty"`
+
+	// Subscribers Which subscribers: those listed in ids, or every one that matches the same search and filters as GET /v1/subscribers. Without ids or a filter, all must be true to take every subscriber. Deleted subscribers are never taken; more than 5,000 is refused (422 too_many).
+	Subscribers SubscriberSelection `json:"subscribers"`
+}
+
+// AssignmentsBulkResult defines model for AssignmentsBulkResult.
+type AssignmentsBulkResult struct {
+	// Added Grants added
+	Added int `json:"added"`
+
+	// Affected Subscribers with at least one grant added or removed
+	Affected int `json:"affected"`
+
+	// ChargeMode How the tenant's usage counts against quotas, as the tenant's charge_mode
+	ChargeMode *string `json:"charge_mode,omitempty"`
+
+	// Devices Devices with at least one grant added or removed
+	Devices int `json:"devices"`
+
+	// Digest Send it back as preview_digest to apply this preview
+	Digest string `json:"digest"`
+	DryRun bool   `json:"dry_run"`
+
+	// Items Up to 200 of the affected subscribers, by name
+	Items []AssignmentsBulkSubscriber `json:"items"`
+
+	// Removed Grants removed
+	Removed int                    `json:"removed"`
+	Routes  []AssignmentsBulkRoute `json:"routes"`
+
+	// Subscribers Subscribers selected
+	Subscribers int `json:"subscribers"`
+
+	// Unchanged Grants asked for that were already so
+	Unchanged int `json:"unchanged"`
+
+	// WithoutDevices Subscribers selected with no device that isn't revoked; grants belong to devices, so they get none. A device they add in the portal gets their other devices' routes
+	WithoutDevices int `json:"without_devices"`
+}
+
+// AssignmentsBulkRoute defines model for AssignmentsBulkRoute.
+type AssignmentsBulkRoute struct {
+	// Change add or remove
+	Change        string             `json:"change"`
+	DisplayName   *string            `json:"display_name,omitempty"`
+	EgressAddress *string            `json:"egress_address,omitempty"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// LifecycleState The route's lifecycle_state
+	LifecycleState string `json:"lifecycle_state"`
+	Name           string `json:"name"`
+
+	// SubscribersAfter The same
+	SubscribersAfter int `json:"subscribers_after"`
+
+	// SubscribersBefore Subscribers with a device that can use the route now
+	SubscribersBefore int `json:"subscribers_before"`
+}
+
+// AssignmentsBulkSubscriber defines model for AssignmentsBulkSubscriber.
+type AssignmentsBulkSubscriber struct {
+	Added int `json:"added"`
+
+	// ChargedBytes Usage counted against the quota this period, across all the subscriber's routes
+	ChargedBytes *int64 `json:"charged_bytes,omitempty"`
+
+	// Devices Devices that aren't revoked
+	Devices int `json:"devices"`
+
+	// HardLimitBytes The subscriber's quota for each period; absent without a limit
+	HardLimitBytes *int64 `json:"hard_limit_bytes,omitempty"`
+	Name           string `json:"name"`
+	Removed        int    `json:"removed"`
+
+	// ServiceEnds When the subscriber's service ends; absent when it doesn't
+	ServiceEnds *time.Time `json:"service_ends,omitempty"`
+
+	// Status The subscriber's status
+	Status       string             `json:"status"`
+	SubscriberId openapi_types.UUID `json:"subscriber_id"`
+}
+
 // AuditEvent defines model for AuditEvent.
 type AuditEvent struct {
 	Action       string                  `json:"action"`
@@ -1799,6 +1921,9 @@ type ClientRulesConvert struct {
 	Yaml   *string                `json:"yaml,omitempty"`
 }
 
+// ClientType The client app the device uses, as the subscriber or operator said when adding it: sing-box apps (singbox), mihomo and Clash Meta apps (mihomo), or other apps that import share links (uri). Its URL and QR code are shown with ?format= for that app; absent when not said, and the app is then told by its User-Agent at each pull.
+type ClientType string
+
 // ConfigChange defines model for ConfigChange.
 type ConfigChange struct {
 	From *interface{} `json:"from,omitempty"`
@@ -1898,8 +2023,10 @@ type ConsoleCertificateUpdate struct {
 
 // Credential defines model for Credential.
 type Credential struct {
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// ClientType The client app the device uses, as the subscriber or operator said when adding it: sing-box apps (singbox), mihomo and Clash Meta apps (mihomo), or other apps that import share links (uri). Its URL and QR code are shown with ?format= for that app; absent when not said, and the app is then told by its User-Agent at each pull.
+	ClientType *ClientType `json:"client_type,omitempty"`
+	CreatedAt  time.Time   `json:"created_at"`
+	ExpiresAt  *time.Time  `json:"expires_at,omitempty"`
 
 	// FetchSources24h Different source addresses that pulled its URL in the last 24 hours; pulls through the tenant's own Hosts and Nodes count once
 	FetchSources24h *int               `json:"fetch_sources_24h,omitempty"`
@@ -1932,10 +2059,22 @@ type CredentialStatus string
 
 // CredentialCreate defines model for CredentialCreate.
 type CredentialCreate struct {
+	// ClientType The client app the device uses, as the subscriber or operator said when adding it: sing-box apps (singbox), mihomo and Clash Meta apps (mihomo), or other apps that import share links (uri). Its URL and QR code are shown with ?format= for that app; absent when not said, and the app is then told by its User-Agent at each pull.
+	ClientType *ClientType `json:"client_type,omitempty"`
+
 	// ExpiresAt The device stops working at this time; Agents enforce it offline too
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	Name      string     `json:"name"`
 }
+
+// CredentialUpdate defines model for CredentialUpdate.
+type CredentialUpdate struct {
+	// ClientType The client app the device uses; auto forgets it, so its URL is shown without a format and the app is told by its User-Agent
+	ClientType *CredentialUpdateClientType `json:"client_type,omitempty"`
+}
+
+// CredentialUpdateClientType The client app the device uses; auto forgets it, so its URL is shown without a format and the app is told by its User-Agent
+type CredentialUpdateClientType string
 
 // DNSCredential defines model for DNSCredential.
 type DNSCredential struct {
@@ -2015,9 +2154,15 @@ type DeviceGroup struct {
 	// ExpirySource Where the expiry setting comes from
 	ExpirySource DeviceGroupExpirySource `json:"expiry_source"`
 
+	// FollowsSetting The group's end was counted under the setting in force now (expiry); false when the setting changed since, or when the group was made before Catboat recorded it (made_with absent)
+	FollowsSetting *bool `json:"follows_setting,omitempty"`
+
 	// Generation Goes up by one at each rotation, which ends every URL of the group
 	Generation int                `json:"generation"`
 	Id         openapi_types.UUID `json:"id"`
+
+	// MadeWith How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	MadeWith *SubURLExpiry `json:"made_with,omitempty"`
 
 	// PublicId The group's ID in its URLs; it holds no secret
 	PublicId  string            `json:"public_id"`
@@ -2036,6 +2181,84 @@ type DeviceGroupChange struct {
 	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
 	Expiry *SubURLExpiry `json:"expiry,omitempty"`
 }
+
+// DeviceGroupExpiryApply defines model for DeviceGroupExpiryApply.
+type DeviceGroupExpiryApply struct {
+	// DryRun Count what would change and change nothing
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// PreviewDigest The digest of the preview to apply; needed unless dry_run
+	PreviewDigest *string `json:"preview_digest,omitempty"`
+
+	// Scope tenant: the groups of subscribers who follow the tenant's setting; all: those with a setting of their own too, each under its own
+	Scope *DeviceGroupExpiryApplyScope `json:"scope,omitempty"`
+}
+
+// DeviceGroupExpiryApplyScope tenant: the groups of subscribers who follow the tenant's setting; all: those with a setting of their own too, each under its own
+type DeviceGroupExpiryApplyScope string
+
+// DeviceGroupExpiryChange defines model for DeviceGroupExpiryChange.
+type DeviceGroupExpiryChange struct {
+	Devices int `json:"devices"`
+
+	// ExpiresAtAfter Absent when the URLs never end; in a preview
+	ExpiresAtAfter *time.Time `json:"expires_at_after,omitempty"`
+
+	// ExpiresAtBefore Absent when the URLs did not end
+	ExpiresAtBefore *time.Time `json:"expires_at_before,omitempty"`
+
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	Expiry SubURLExpiry `json:"expiry"`
+
+	// ExpirySource subscriber or tenant: where the setting comes from
+	ExpirySource string `json:"expiry_source"`
+
+	// MadeWith How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	MadeWith       *SubURLExpiry      `json:"made_with,omitempty"`
+	SubscriberId   openapi_types.UUID `json:"subscriber_id"`
+	SubscriberName string             `json:"subscriber_name"`
+}
+
+// DeviceGroupExpiryResult defines model for DeviceGroupExpiryResult.
+type DeviceGroupExpiryResult struct {
+	// AppliedAt The time the new ends were counted from; absent in a preview
+	AppliedAt *time.Time `json:"applied_at,omitempty"`
+
+	// Changed Groups made under another setting than their subscriber's now
+	Changed int `json:"changed"`
+
+	// Digest Send it back as preview_digest to apply this preview
+	Digest string `json:"digest"`
+	DryRun bool   `json:"dry_run"`
+
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	Expiry *SubURLExpiry `json:"expiry,omitempty"`
+
+	// Groups Active device groups in scope
+	Groups int `json:"groups"`
+
+	// Later Changed groups whose URLs end later than before
+	Later int `json:"later"`
+
+	// Reopened Changed groups whose URLs had ended (410) and work again
+	Reopened int `json:"reopened"`
+
+	// Samples Up to 50 changed groups, those whose URLs end soonest first
+	Samples []DeviceGroupExpiryChange    `json:"samples"`
+	Scope   DeviceGroupExpiryResultScope `json:"scope"`
+
+	// Sooner Changed groups whose URLs end sooner than before
+	Sooner int `json:"sooner"`
+
+	// Unchanged Groups made under the setting in force
+	Unchanged int `json:"unchanged"`
+
+	// Unknown Changed groups made before Catboat recorded the setting a group was made under; they count as made under another
+	Unknown int `json:"unknown"`
+}
+
+// DeviceGroupExpiryResultScope defines model for DeviceGroupExpiryResult.Scope.
+type DeviceGroupExpiryResultScope string
 
 // DeviceLogin defines model for DeviceLogin.
 type DeviceLogin struct {
@@ -2079,6 +2302,79 @@ type DeviceLoginRequestState string
 // DeviceLoginStart defines model for DeviceLoginStart.
 type DeviceLoginStart struct {
 	Label *string `json:"label,omitempty"`
+}
+
+// DevicePath defines model for DevicePath.
+type DevicePath struct {
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// EgressAddress The address sites see the device's traffic come from
+	EgressAddress *string          `json:"egress_address,omitempty"`
+	Entry         *DevicePathEntry `json:"entry,omitempty"`
+
+	// EntryKey Whether the entry Host has the device's current key: on_host, waiting, host_offline, not_deployed or inactive. on_host: the Host took its user set after the device's key or grant last changed; waiting: the Host is connected and hasn't yet; host_offline: the Host takes it when its Agent reconnects; not_deployed: the route has no running deployment on the entry Host; inactive: the device or its subscriber isn't active, so no Host accepts the key.
+	EntryKey string `json:"entry_key"`
+
+	// EntryKeySyncedAt When the entry Host last took its whole user set
+	EntryKeySyncedAt *time.Time `json:"entry_key_synced_at,omitempty"`
+	HealthReason     *string    `json:"health_reason,omitempty"`
+
+	// HealthState The route's health_state: healthy, degraded, down or unknown
+	HealthState string `json:"health_state"`
+
+	// Hops The route's hops in path order, entry first, each with the state of its Host or Node
+	Hops []DevicePathHop `json:"hops"`
+
+	// LifecycleState The route's lifecycle_state
+	LifecycleState  string             `json:"lifecycle_state"`
+	Name            string             `json:"name"`
+	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
+}
+
+// DevicePathEntry defines model for DevicePathEntry.
+type DevicePathEntry struct {
+	HostId openapi_types.UUID `json:"host_id"`
+
+	// HostName The Host's display name
+	HostName string `json:"host_name"`
+
+	// IpFamily ipv4, dual or ipv6: the addresses the entry listens on
+	IpFamily *string `json:"ip_family,omitempty"`
+	Port     *int    `json:"port,omitempty"`
+
+	// Protocol The entry's kind, as the route file's access.kind: shadowsocks-2022-managed, vless-reality, hysteria2 or trojan
+	Protocol string `json:"protocol"`
+
+	// Server The address the device's configuration connects to; absent until the route's entry has one
+	Server *string `json:"server,omitempty"`
+}
+
+// DevicePathHop defines model for DevicePathHop.
+type DevicePathHop struct {
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Encrypted The segment from the previous hop is encrypted
+	Encrypted *bool              `json:"encrypted,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+	Index     int                `json:"index"`
+
+	// Kind host, or the external Node type
+	Kind string `json:"kind"`
+
+	// LinkProtocol Protocol from the previous hop
+	LinkProtocol *string `json:"link_protocol,omitempty"`
+	Name         string  `json:"name"`
+
+	// Role ingress, relay or egress
+	Role string `json:"role"`
+
+	// Status The Host's status (enrolling, ready, unreachable, draining) or the Node's (as on its page)
+	Status string `json:"status"`
+}
+
+// DevicePaths defines model for DevicePaths.
+type DevicePaths struct {
+	Items []DevicePath `json:"items"`
 }
 
 // DeviceRules defines model for DeviceRules.
@@ -4054,6 +4350,23 @@ type SubscriberCreate struct {
 	Name string `json:"name"`
 }
 
+// SubscriberSelection Which subscribers: those listed in ids, or every one that matches the same search and filters as GET /v1/subscribers. Without ids or a filter, all must be true to take every subscriber. Deleted subscribers are never taken; more than 5,000 is refused (422 too_many).
+type SubscriberSelection struct {
+	// All Every subscriber
+	All *bool                 `json:"all,omitempty"`
+	Ids *[]openapi_types.UUID `json:"ids,omitempty"`
+
+	// Q As the list's q
+	Q *string `json:"q,omitempty"`
+
+	// Route Subscribers with a device that has this route
+	Route *openapi_types.UUID `json:"route,omitempty"`
+
+	// Status active, suspended or expired, as the list's status
+	Status *[]string `json:"status,omitempty"`
+	Tag    *[]string `json:"tag,omitempty"`
+}
+
 // SubscriberSubURLExpiry A subscriber's own setting, which wins over the tenant's; mode tenant follows the tenant's
 type SubscriberSubURLExpiry struct {
 	Days *int                       `json:"days,omitempty"`
@@ -4100,6 +4413,8 @@ type SubscriberUsage struct {
 
 // SubscriptionURL defines model for SubscriptionURL.
 type SubscriptionURL struct {
+	// ClientUrl The URL for the device's client app, with its ?format=; absent when the device has no client type or there is no portal domain
+	ClientUrl *string    `json:"client_url,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 
 	// Formats The URL with ?format= for each client format, for links and QR codes; empty without a portal domain
@@ -4838,6 +5153,9 @@ type CreateAlertChannelJSONRequestBody = AlertChannelCreate
 // UpdateAlertChannelJSONRequestBody defines body for UpdateAlertChannel for application/json ContentType.
 type UpdateAlertChannelJSONRequestBody = AlertChannelUpdate
 
+// BulkAssignmentsJSONRequestBody defines body for BulkAssignments for application/json ContentType.
+type BulkAssignmentsJSONRequestBody = AssignmentsBulk
+
 // ExportAuditEventsJSONRequestBody defines body for ExportAuditEvents for application/json ContentType.
 type ExportAuditEventsJSONRequestBody = AuditExport
 
@@ -4873,6 +5191,9 @@ type UpdateConsoleCertificateJSONRequestBody = ConsoleCertificateUpdate
 
 // ApplyDeploymentPlanJSONRequestBody defines body for ApplyDeploymentPlan for application/json ContentType.
 type ApplyDeploymentPlanJSONRequestBody = ApplyRequest
+
+// ApplyDeviceGroupExpiryJSONRequestBody defines body for ApplyDeviceGroupExpiry for application/json ContentType.
+type ApplyDeviceGroupExpiryJSONRequestBody = DeviceGroupExpiryApply
 
 // StartDeviceLoginJSONRequestBody defines body for StartDeviceLogin for application/json ContentType.
 type StartDeviceLoginJSONRequestBody = DeviceLoginStart
@@ -4978,6 +5299,9 @@ type PutAssignmentsJSONRequestBody = Assignments
 
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CredentialCreate
+
+// UpdateCredentialJSONRequestBody defines body for UpdateCredential for application/json ContentType.
+type UpdateCredentialJSONRequestBody = CredentialUpdate
 
 // SetDeviceRulesJSONRequestBody defines body for SetDeviceRules for application/json ContentType.
 type SetDeviceRulesJSONRequestBody = DeviceRulesWrite
@@ -5116,6 +5440,11 @@ type ClientInterface interface {
 	// ListAlerts request
 	ListAlerts(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// BulkAssignmentsWithBody request with any body
+	BulkAssignmentsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	BulkAssignments(ctx context.Context, body BulkAssignmentsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAuditEvents request
 	ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -5235,6 +5564,11 @@ type ClientInterface interface {
 	ApplyDeploymentPlanWithBody(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ApplyDeploymentPlan(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, body ApplyDeploymentPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyDeviceGroupExpiryWithBody request with any body
+	ApplyDeviceGroupExpiryWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ApplyDeviceGroupExpiry(ctx context.Context, body ApplyDeviceGroupExpiryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartDeviceLoginWithBody request with any body
 	StartDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5606,8 +5940,16 @@ type ClientInterface interface {
 	// DeleteCredential request
 	DeleteCredential(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UpdateCredentialWithBody request with any body
+	UpdateCredentialWithBody(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateCredential(ctx context.Context, id ID, credentialId CredentialID, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ExportCredentialConfig request
 	ExportCredentialConfig(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCredentialPaths request
+	GetCredentialPaths(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ResetDeviceRules request
 	ResetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5859,6 +6201,30 @@ func (c *Client) TestAlertChannel(ctx context.Context, id ID, reqEditors ...Requ
 
 func (c *Client) ListAlerts(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAlertsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) BulkAssignmentsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBulkAssignmentsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) BulkAssignments(ctx context.Context, body BulkAssignmentsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBulkAssignmentsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6387,6 +6753,30 @@ func (c *Client) ApplyDeploymentPlanWithBody(ctx context.Context, id ID, params 
 
 func (c *Client) ApplyDeploymentPlan(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, body ApplyDeploymentPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewApplyDeploymentPlanRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApplyDeviceGroupExpiryWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyDeviceGroupExpiryRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ApplyDeviceGroupExpiry(ctx context.Context, body ApplyDeviceGroupExpiryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyDeviceGroupExpiryRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8017,8 +8407,44 @@ func (c *Client) DeleteCredential(ctx context.Context, id ID, credentialId Crede
 	return c.Client.Do(req)
 }
 
+func (c *Client) UpdateCredentialWithBody(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateCredentialRequestWithBody(c.Server, id, credentialId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateCredential(ctx context.Context, id ID, credentialId CredentialID, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateCredentialRequest(c.Server, id, credentialId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ExportCredentialConfig(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewExportCredentialConfigRequest(c.Server, id, credentialId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetCredentialPaths(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCredentialPathsRequest(c.Server, id, credentialId)
 	if err != nil {
 		return nil, err
 	}
@@ -8910,6 +9336,46 @@ func NewListAlertsRequest(server string, params *ListAlertsParams) (*http.Reques
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewBulkAssignmentsRequest calls the generic BulkAssignments builder with application/json body
+func NewBulkAssignmentsRequest(server string, body BulkAssignmentsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBulkAssignmentsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewBulkAssignmentsRequestWithBody generates requests for BulkAssignments with any type of body
+func NewBulkAssignmentsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/assignments:bulk")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -10158,6 +10624,46 @@ func NewApplyDeploymentPlanRequestWithBody(server string, id ID, params *ApplyDe
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewApplyDeviceGroupExpiryRequest calls the generic ApplyDeviceGroupExpiry builder with application/json body
+func NewApplyDeviceGroupExpiryRequest(server string, body ApplyDeviceGroupExpiryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyDeviceGroupExpiryRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewApplyDeviceGroupExpiryRequestWithBody generates requests for ApplyDeviceGroupExpiry with any type of body
+func NewApplyDeviceGroupExpiryRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/device-groups:apply-expiry")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -14909,6 +15415,60 @@ func NewDeleteCredentialRequest(server string, id ID, credentialId CredentialID)
 	return req, nil
 }
 
+// NewUpdateCredentialRequest calls the generic UpdateCredential builder with application/json body
+func NewUpdateCredentialRequest(server string, id ID, credentialId CredentialID, body UpdateCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateCredentialRequestWithBody(server, id, credentialId, "application/json", bodyReader)
+}
+
+// NewUpdateCredentialRequestWithBody generates requests for UpdateCredential with any type of body
+func NewUpdateCredentialRequestWithBody(server string, id ID, credentialId CredentialID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewExportCredentialConfigRequest generates requests for ExportCredentialConfig
 func NewExportCredentialConfigRequest(server string, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams) (*http.Request, error) {
 	var err error
@@ -14958,6 +15518,47 @@ func NewExportCredentialConfigRequest(server string, id ID, credentialId openapi
 		}
 
 		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetCredentialPathsRequest generates requests for GetCredentialPaths
+func NewGetCredentialPathsRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/paths", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -16522,6 +17123,11 @@ type ClientWithResponsesInterface interface {
 	// ListAlertsWithResponse request
 	ListAlertsWithResponse(ctx context.Context, params *ListAlertsParams, reqEditors ...RequestEditorFn) (*ListAlertsResponse, error)
 
+	// BulkAssignmentsWithBodyWithResponse request with any body
+	BulkAssignmentsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BulkAssignmentsResponse, error)
+
+	BulkAssignmentsWithResponse(ctx context.Context, body BulkAssignmentsJSONRequestBody, reqEditors ...RequestEditorFn) (*BulkAssignmentsResponse, error)
+
 	// ListAuditEventsWithResponse request
 	ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error)
 
@@ -16641,6 +17247,11 @@ type ClientWithResponsesInterface interface {
 	ApplyDeploymentPlanWithBodyWithResponse(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyDeploymentPlanResponse, error)
 
 	ApplyDeploymentPlanWithResponse(ctx context.Context, id ID, params *ApplyDeploymentPlanParams, body ApplyDeploymentPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyDeploymentPlanResponse, error)
+
+	// ApplyDeviceGroupExpiryWithBodyWithResponse request with any body
+	ApplyDeviceGroupExpiryWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyDeviceGroupExpiryResponse, error)
+
+	ApplyDeviceGroupExpiryWithResponse(ctx context.Context, body ApplyDeviceGroupExpiryJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyDeviceGroupExpiryResponse, error)
 
 	// StartDeviceLoginWithBodyWithResponse request with any body
 	StartDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error)
@@ -17012,8 +17623,16 @@ type ClientWithResponsesInterface interface {
 	// DeleteCredentialWithResponse request
 	DeleteCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*DeleteCredentialResponse, error)
 
+	// UpdateCredentialWithBodyWithResponse request with any body
+	UpdateCredentialWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCredentialResponse, error)
+
+	UpdateCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCredentialResponse, error)
+
 	// ExportCredentialConfigWithResponse request
 	ExportCredentialConfigWithResponse(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*ExportCredentialConfigResponse, error)
+
+	// GetCredentialPathsWithResponse request
+	GetCredentialPathsWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetCredentialPathsResponse, error)
 
 	// ResetDeviceRulesWithResponse request
 	ResetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ResetDeviceRulesResponse, error)
@@ -17349,6 +17968,29 @@ func (r ListAlertsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListAlertsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type BulkAssignmentsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AssignmentsBulkResult
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r BulkAssignmentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BulkAssignmentsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -18091,6 +18733,29 @@ func (r ApplyDeploymentPlanResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ApplyDeploymentPlanResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ApplyDeviceGroupExpiryResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DeviceGroupExpiryResult
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyDeviceGroupExpiryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyDeviceGroupExpiryResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -20472,6 +21137,29 @@ func (r DeleteCredentialResponse) StatusCode() int {
 	return 0
 }
 
+type UpdateCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Credential
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ExportCredentialConfigResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -20489,6 +21177,29 @@ func (r ExportCredentialConfigResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ExportCredentialConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetCredentialPathsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *DevicePaths
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCredentialPathsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCredentialPathsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -21404,6 +22115,23 @@ func (c *ClientWithResponses) ListAlertsWithResponse(ctx context.Context, params
 	return ParseListAlertsResponse(rsp)
 }
 
+// BulkAssignmentsWithBodyWithResponse request with arbitrary body returning *BulkAssignmentsResponse
+func (c *ClientWithResponses) BulkAssignmentsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BulkAssignmentsResponse, error) {
+	rsp, err := c.BulkAssignmentsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBulkAssignmentsResponse(rsp)
+}
+
+func (c *ClientWithResponses) BulkAssignmentsWithResponse(ctx context.Context, body BulkAssignmentsJSONRequestBody, reqEditors ...RequestEditorFn) (*BulkAssignmentsResponse, error) {
+	rsp, err := c.BulkAssignments(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBulkAssignmentsResponse(rsp)
+}
+
 // ListAuditEventsWithResponse request returning *ListAuditEventsResponse
 func (c *ClientWithResponses) ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error) {
 	rsp, err := c.ListAuditEvents(ctx, params, reqEditors...)
@@ -21786,6 +22514,23 @@ func (c *ClientWithResponses) ApplyDeploymentPlanWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseApplyDeploymentPlanResponse(rsp)
+}
+
+// ApplyDeviceGroupExpiryWithBodyWithResponse request with arbitrary body returning *ApplyDeviceGroupExpiryResponse
+func (c *ClientWithResponses) ApplyDeviceGroupExpiryWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyDeviceGroupExpiryResponse, error) {
+	rsp, err := c.ApplyDeviceGroupExpiryWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyDeviceGroupExpiryResponse(rsp)
+}
+
+func (c *ClientWithResponses) ApplyDeviceGroupExpiryWithResponse(ctx context.Context, body ApplyDeviceGroupExpiryJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyDeviceGroupExpiryResponse, error) {
+	rsp, err := c.ApplyDeviceGroupExpiry(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyDeviceGroupExpiryResponse(rsp)
 }
 
 // StartDeviceLoginWithBodyWithResponse request with arbitrary body returning *StartDeviceLoginResponse
@@ -22968,6 +23713,23 @@ func (c *ClientWithResponses) DeleteCredentialWithResponse(ctx context.Context, 
 	return ParseDeleteCredentialResponse(rsp)
 }
 
+// UpdateCredentialWithBodyWithResponse request with arbitrary body returning *UpdateCredentialResponse
+func (c *ClientWithResponses) UpdateCredentialWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCredentialResponse, error) {
+	rsp, err := c.UpdateCredentialWithBody(ctx, id, credentialId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateCredentialResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCredentialResponse, error) {
+	rsp, err := c.UpdateCredential(ctx, id, credentialId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateCredentialResponse(rsp)
+}
+
 // ExportCredentialConfigWithResponse request returning *ExportCredentialConfigResponse
 func (c *ClientWithResponses) ExportCredentialConfigWithResponse(ctx context.Context, id ID, credentialId openapi_types.UUID, params *ExportCredentialConfigParams, reqEditors ...RequestEditorFn) (*ExportCredentialConfigResponse, error) {
 	rsp, err := c.ExportCredentialConfig(ctx, id, credentialId, params, reqEditors...)
@@ -22975,6 +23737,15 @@ func (c *ClientWithResponses) ExportCredentialConfigWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseExportCredentialConfigResponse(rsp)
+}
+
+// GetCredentialPathsWithResponse request returning *GetCredentialPathsResponse
+func (c *ClientWithResponses) GetCredentialPathsWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetCredentialPathsResponse, error) {
+	rsp, err := c.GetCredentialPaths(ctx, id, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCredentialPathsResponse(rsp)
 }
 
 // ResetDeviceRulesWithResponse request returning *ResetDeviceRulesResponse
@@ -23659,6 +24430,39 @@ func ParseListAlertsResponse(rsp *http.Response) (*ListAlertsResponse, error) {
 		var dest struct {
 			Items []Alert `json:"items"`
 		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBulkAssignmentsResponse parses an HTTP response from a BulkAssignmentsWithResponse call
+func ParseBulkAssignmentsResponse(rsp *http.Response) (*BulkAssignmentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BulkAssignmentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AssignmentsBulkResult
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -24725,6 +25529,39 @@ func ParseApplyDeploymentPlanResponse(rsp *http.Response) (*ApplyDeploymentPlanR
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApplyDeviceGroupExpiryResponse parses an HTTP response from a ApplyDeviceGroupExpiryWithResponse call
+func ParseApplyDeviceGroupExpiryResponse(rsp *http.Response) (*ApplyDeviceGroupExpiryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyDeviceGroupExpiryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceGroupExpiryResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -28119,6 +28956,39 @@ func ParseDeleteCredentialResponse(rsp *http.Response) (*DeleteCredentialRespons
 	return response, nil
 }
 
+// ParseUpdateCredentialResponse parses an HTTP response from a UpdateCredentialWithResponse call
+func ParseUpdateCredentialResponse(rsp *http.Response) (*UpdateCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Credential
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseExportCredentialConfigResponse parses an HTTP response from a ExportCredentialConfigWithResponse call
 func ParseExportCredentialConfigResponse(rsp *http.Response) (*ExportCredentialConfigResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -28135,6 +29005,39 @@ func ParseExportCredentialConfigResponse(rsp *http.Response) (*ExportCredentialC
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ClientConfig
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCredentialPathsResponse parses an HTTP response from a GetCredentialPathsWithResponse call
+func ParseGetCredentialPathsResponse(rsp *http.Response) (*GetCredentialPathsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCredentialPathsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DevicePaths
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

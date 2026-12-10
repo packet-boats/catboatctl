@@ -97,7 +97,7 @@ func init() {
 
 	register("subscribers create", "--name [--external-id]: create a subscriber", cmdSubCreate)
 	register("subscribers list", "[--search T] [--status S,...] [--route R] [--tag T,...] [--sort F] [--limit N]: list subscribers", cmdSubList)
-	register("devices create", "--subscriber S --name N [--expires-at RFC3339]: create a device credential", cmdDeviceCreate)
+	register("devices create", "--subscriber S --name N [--expires-at RFC3339] [--client singbox|mihomo|uri]: create a device credential; --client is the app it uses, which its URL is shown for", cmdDeviceCreate)
 	register("devices list", "--subscriber S: list a subscriber's devices", cmdDeviceList)
 	register("assignments list", "--subscriber S: list which routes each device may use", cmdAssignList)
 	register("assignments add", "--subscriber S --device D --route R: let a device use a route", cmdAssignAdd)
@@ -1647,8 +1647,14 @@ func cmdDeviceCreate(ctx context.Context, args []string) error {
 	subRef := fs.String("subscriber", "", "subscriber name or ID")
 	name := fs.String("name", "", "device name")
 	exp := fs.String("expires-at", "", "the device stops working at this time (RFC 3339)")
+	app := fs.String("client", "", "the client app the device uses: singbox, mihomo or uri; its URL is shown for that app")
 	if _, err := parse(fs, args); err != nil {
 		return err
+	}
+	switch *app {
+	case "", "singbox", "mihomo", "uri":
+	default:
+		return fmt.Errorf("--client %q: singbox, mihomo or uri", *app)
 	}
 	c, _, err := api()
 	if err != nil {
@@ -1659,6 +1665,10 @@ func cmdDeviceCreate(ctx context.Context, args []string) error {
 		return err
 	}
 	body := client.CredentialCreate{Name: *name}
+	if *app != "" {
+		ct := client.ClientType(*app)
+		body.ClientType = &ct
+	}
 	if *exp != "" {
 		t, err := time.Parse(time.RFC3339, *exp)
 		if err != nil {
@@ -1694,9 +1704,12 @@ func cmdDeviceList(ctx context.Context, args []string) error {
 		return orJSON(ds, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tEXPIRES\tLAST PULL\tSOURCES (24H)\tFLAGGED")
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS\tAPP\tEXPIRES\tLAST PULL\tSOURCES (24H)\tFLAGGED")
 	for _, d := range ds.Items {
-		exp, pulled, flagged := "-", "-", "-"
+		exp, pulled, flagged, app := "-", "-", "-", "-"
+		if d.ClientType != nil {
+			app = string(*d.ClientType)
+		}
 		if d.ExpiresAt != nil {
 			exp = d.ExpiresAt.Format(time.RFC3339)
 		}
@@ -1711,7 +1724,7 @@ func cmdDeviceList(ctx context.Context, args []string) error {
 			}
 			flagged = strings.Join(names, ",")
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\n", d.Name, d.Id, d.Status, exp, pulled, deref(d.FetchSources24h), flagged)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", d.Name, d.Id, d.Status, app, exp, pulled, deref(d.FetchSources24h), flagged)
 	}
 	tw.Flush()
 	return nil

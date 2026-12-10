@@ -17,7 +17,7 @@ import (
 )
 
 func init() {
-	register("devices url", "--subscriber S --device D [--format singbox|mihomo|uri]: the device's subscription URL; whoever has it gets the device's key", cmdDeviceURL)
+	register("devices url", "--subscriber S --device D [--format singbox|mihomo|uri|auto]: the device's subscription URL, for its client app if one is set; whoever has it gets the device's key", cmdDeviceURL)
 	register("devices reissue-url", "--subscriber S --device D: give the device a new subscription URL; the old one stops working, the key stays", cmdDeviceReissueURL)
 	register("devices report-leak", "--subscriber S --device D [--yes]: new URL and new key for a leaked device; its connections close", cmdDeviceReportLeak)
 	register("devices rotate-key", "--subscriber S --device D: a new key in a routine rotation; the URL stays and the old key works until the device updates, 24 hours at most", cmdDeviceRotateKey)
@@ -106,7 +106,12 @@ func printURL(u client.SubscriptionURL, format string) {
 		return
 	}
 	url := *u.Url
-	if format != "" {
+	switch {
+	case format == "" && u.ClientUrl != nil:
+		// The device's client app, as said when it was added.
+		url = *u.ClientUrl
+	case format == "auto", format == "":
+	default:
 		if f, ok := u.Formats[format]; ok {
 			url = f
 		} else {
@@ -125,7 +130,7 @@ func printURL(u client.SubscriptionURL, format string) {
 func cmdDeviceURL(ctx context.Context, args []string) error {
 	var format *string
 	c, sub, dev, err := deviceFlags(ctx, "devices url", args, func(fs *flag.FlagSet) {
-		format = fs.String("format", "", "singbox, mihomo or uri; without it the client app picks")
+		format = fs.String("format", "", "singbox, mihomo or uri; auto lets the client app pick; without it, the device's client app if set, or else auto")
 	})
 	if err != nil {
 		return err
@@ -207,6 +212,13 @@ func printGroup(g client.DeviceGroup) {
 		fmt.Printf("rotated:       %s\n", g.RotatedAt.Local().Format(time.RFC3339))
 	}
 	fmt.Printf("devices:       %d\n", g.Devices)
+	if g.FollowsSetting != nil && !*g.FollowsSetting && g.Status == "active" {
+		made := "a setting Catboat didn't record"
+		if g.MadeWith != nil {
+			made = expiryText(string(g.MadeWith.Mode), g.MadeWith.Days)
+		}
+		fmt.Printf("counted under: %s; renew, or run catboatctl device-group apply-expiry, to count it under the setting in force\n", made)
+	}
 }
 
 func groupArgs(ctx context.Context, name string, args []string, withExpiry bool) (*client.Client, client.Subscriber, *client.SubURLExpiry, bool, error) {

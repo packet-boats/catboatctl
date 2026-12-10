@@ -1398,6 +1398,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Credential' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}/paths:
+    get:
+      operationId: getCredentialPaths
+      summary: >-
+        Where the device's traffic goes on each route it may use (Locate
+        Path): the route's hops in order, the entry the device connects to,
+        and whether the entry Host has the device's current key. Holds no
+        keys or link secrets.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      responses:
+        '200':
+          description: The device's paths, one per route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DevicePaths' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/credentials/{credential_id}/config:
     get:
       operationId: exportCredentialConfig
@@ -1421,6 +1439,35 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ClientConfig' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/assignments:bulk:
+    post:
+      operationId: bulkAssignments
+      summary: >-
+        Give routes to, or take them from, every device of many subscribers
+        at once: the listed subscribers, or every one that matches the same
+        search and filters as the subscribers list. A device that isn't
+        revoked gets each route in add and loses each in remove; other
+        routes are untouched. Call it with dry_run first: the preview lists
+        the subscribers affected, with their devices, their quota and this
+        period's usage, and returns a digest, which the apply sends back as
+        preview_digest; if the selection or its grants changed in between,
+        the apply is refused with 409 preview_stale and nothing changes.
+        Usage is metered once, at each route's entry, under the device that
+        signed in there, whoever else uses the same exit. Audited as
+        subscriber.assignments.update for each subscriber changed and
+        assignments.bulk for the run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignmentsBulk' }
+      responses:
+        '200':
+          description: The preview, or what was applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssignmentsBulkResult' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/assignments:
     get:
@@ -1918,6 +1965,24 @@ paths:
               schema: { $ref: '#/components/schemas/Credential' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/credentials/{credential_id}:
+    patch:
+      operationId: updateCredential
+      summary: Change which client app a device uses; its URL is then shown for that app
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialUpdate' }
+      responses:
+        '200':
+          description: Credential
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Credential' }
+        default: { $ref: '#/components/responses/Problem' }
     delete:
       operationId: deleteCredential
       summary: Delete a device; its slot is free at once and this period's usage stays
@@ -2936,6 +3001,35 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DeviceGroup' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/device-groups:apply-expiry:
+    post:
+      operationId: applyDeviceGroupExpiry
+      summary: >-
+        Apply the URL expiry setting to the device groups made before it
+        changed. A group's URLs end under the setting in force when it was
+        made, rotated or renewed, so a new setting changes only the groups
+        made after it. This gives every active group whose subscriber's
+        setting now (its own, or the tenant's) differs from the one the group
+        was made with a new end, counted from now as a renewal would: the
+        URLs stay the same, and URLs that had ended work again if the new
+        end is later. Call it with dry_run first: the preview counts the
+        groups and returns a digest, which the apply sends back as
+        preview_digest; if the groups changed in between, the apply is
+        refused with 409 preview_stale and nothing changes. Audited as
+        device_group.apply_expiry for each group and
+        device_groups.apply_expiry for the run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceGroupExpiryApply' }
+      responses:
+        '200':
+          description: The preview, or what was applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceGroupExpiryResult' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/credentials/{credential_id}/subscription-url:
     get:
@@ -4426,6 +4520,24 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 64 }
         expires_at: { type: string, format: date-time, description: The device stops working at this time; Agents enforce it offline too }
+        client_type: { $ref: '#/components/schemas/ClientType' }
+    CredentialUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        client_type:
+          type: string
+          enum: [singbox, mihomo, uri, auto]
+          description: The client app the device uses; auto forgets it, so its URL is shown without a format and the app is told by its User-Agent
+    ClientType:
+      type: string
+      enum: [singbox, mihomo, uri]
+      description: >-
+        The client app the device uses, as the subscriber or operator said when
+        adding it: sing-box apps (singbox), mihomo and Clash Meta apps (mihomo), or
+        other apps that import share links (uri). Its URL and QR code are shown
+        with ?format= for that app; absent when not said, and the app is then
+        told by its User-Agent at each pull.
     Credential:
       type: object
       required: [id, name, status, created_at]
@@ -4441,10 +4553,97 @@ components:
         key_rotated_at: { type: string, format: date-time, description: When its key was last replaced }
         previous_key_until: { type: string, format: date-time, description: "After a routine key rotation, when the device's old key stops working; absent once it has" }
         self_service: { type: boolean, description: The subscriber added it in the portal }
+        client_type: { $ref: '#/components/schemas/ClientType' }
         leak_suspected:
           type: array
           description: The leak detection rules with an open alert about this device
           items: { type: string, enum: [url_sources, key_shared, key_regions, pull_rate] }
+    AssignmentsBulk:
+      type: object
+      required: [subscribers]
+      properties:
+        add:
+          type: array
+          maxItems: 20
+          description: Routes every device of each subscriber may use from now; published routes only
+          items: { type: string, format: uuid }
+        remove:
+          type: array
+          maxItems: 20
+          description: Routes no device of each subscriber may use any more
+          items: { type: string, format: uuid }
+        subscribers: { $ref: '#/components/schemas/SubscriberSelection' }
+        dry_run: { type: boolean, description: Work out what would change and change nothing }
+        preview_digest: { type: string, description: The digest of the preview to apply; needed unless dry_run }
+    SubscriberSelection:
+      type: object
+      description: >-
+        Which subscribers: those listed in ids, or every one that matches the
+        same search and filters as GET /v1/subscribers. Without ids or a
+        filter, all must be true to take every subscriber. Deleted
+        subscribers are never taken; more than 5,000 is refused (422
+        too_many).
+      properties:
+        ids:
+          type: array
+          maxItems: 5000
+          items: { type: string, format: uuid }
+        q: { type: string, maxLength: 200, description: As the list's q }
+        status:
+          type: array
+          description: 'active, suspended or expired, as the list''s status'
+          items: { type: string }
+        route: { type: string, format: uuid, description: Subscribers with a device that has this route }
+        tag:
+          type: array
+          items: { type: string }
+        all: { type: boolean, description: Every subscriber, when there are no ids and no filter }
+    AssignmentsBulkResult:
+      type: object
+      required: [dry_run, digest, subscribers, affected, devices, added, removed, unchanged, without_devices, routes, items]
+      properties:
+        dry_run: { type: boolean }
+        digest: { type: string, description: Send it back as preview_digest to apply this preview }
+        subscribers: { type: integer, description: Subscribers selected }
+        affected: { type: integer, description: Subscribers with at least one grant added or removed }
+        devices: { type: integer, description: Devices with at least one grant added or removed }
+        added: { type: integer, description: Grants added, one per device and route }
+        removed: { type: integer, description: Grants removed }
+        unchanged: { type: integer, description: Grants asked for that were already so }
+        without_devices: { type: integer, description: "Subscribers selected with no device that isn't revoked; grants belong to devices, so they get none. A device they add in the portal gets their other devices' routes" }
+        charge_mode: { type: string, description: "How the tenant's usage counts against quotas, as the tenant's charge_mode" }
+        routes:
+          type: array
+          items: { $ref: '#/components/schemas/AssignmentsBulkRoute' }
+        items:
+          type: array
+          description: Up to 200 of the affected subscribers, by name
+          items: { $ref: '#/components/schemas/AssignmentsBulkSubscriber' }
+    AssignmentsBulkRoute:
+      type: object
+      required: [id, name, change, lifecycle_state, subscribers_before, subscribers_after]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        display_name: { type: string }
+        change: { type: string, description: 'add or remove' }
+        lifecycle_state: { type: string, description: "The route's lifecycle_state" }
+        egress_address: { type: string }
+        subscribers_before: { type: integer, description: Subscribers with a device that can use the route now }
+        subscribers_after: { type: integer, description: The same, once this is applied }
+    AssignmentsBulkSubscriber:
+      type: object
+      required: [subscriber_id, name, status, devices, added, removed]
+      properties:
+        subscriber_id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, description: "The subscriber's status" }
+        devices: { type: integer, description: "Devices that aren't revoked" }
+        added: { type: integer }
+        removed: { type: integer }
+        hard_limit_bytes: { type: integer, format: int64, description: "The subscriber's quota for each period; absent without a limit" }
+        charged_bytes: { type: integer, format: int64, description: "Usage counted against the quota this period, across all the subscriber's routes" }
+        service_ends: { type: string, format: date-time, description: When the subscriber's service ends; absent when it doesn't }
     Assignment:
       type: object
       required: [credential_id, route_instance_id]
@@ -4734,6 +4933,63 @@ components:
         hops:
           type: array
           items: { $ref: '#/components/schemas/TopologyHop' }
+    DevicePaths:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DevicePath' }
+    DevicePath:
+      type: object
+      required: [route_instance_id, name, lifecycle_state, health_state, hops, entry_key]
+      properties:
+        route_instance_id: { type: string, format: uuid }
+        name: { type: string }
+        display_name: { type: string }
+        lifecycle_state: { type: string, description: "The route's lifecycle_state" }
+        health_state: { type: string, description: "The route's health_state: healthy, degraded, down or unknown" }
+        health_reason: { type: string }
+        egress_address: { type: string, description: The address sites see the device's traffic come from }
+        entry: { $ref: '#/components/schemas/DevicePathEntry' }
+        hops:
+          type: array
+          description: The route's hops in path order, entry first, each with the state of its Host or Node
+          items: { $ref: '#/components/schemas/DevicePathHop' }
+        entry_key:
+          type: string
+          description: >-
+            Whether the entry Host has the device's current key: on_host,
+            waiting, host_offline, not_deployed or inactive. on_host: the
+            Host took its user set after the device's key or grant last
+            changed; waiting: the Host is connected and hasn't yet; host_offline:
+            the Host takes it when its Agent reconnects; not_deployed: the
+            route has no running deployment on the entry Host; inactive: the
+            device or its subscriber isn't active, so no Host accepts the key.
+        entry_key_synced_at: { type: string, format: date-time, description: When the entry Host last took its whole user set }
+    DevicePathEntry:
+      type: object
+      required: [host_id, host_name, protocol]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string, description: The Host's display name, or its name }
+        protocol: { type: string, description: "The entry's kind, as the route file's access.kind: shadowsocks-2022-managed, vless-reality, hysteria2 or trojan" }
+        server: { type: string, description: "The address the device's configuration connects to; absent until the route's entry has one" }
+        port: { type: integer }
+        ip_family: { type: string, description: 'ipv4, dual or ipv6: the addresses the entry listens on' }
+    DevicePathHop:
+      type: object
+      required: [index, role, kind, id, name, status]
+      properties:
+        index: { type: integer }
+        role: { type: string, description: 'ingress, relay or egress' }
+        kind: { type: string, description: 'host, or the external Node type' }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        display_name: { type: string }
+        link_protocol: { type: string, description: Protocol from the previous hop }
+        encrypted: { type: boolean, description: The segment from the previous hop is encrypted }
+        status: { type: string, description: "The Host's status (enrolling, ready, unreachable, draining) or the Node's (as on its page)" }
     TopologyHop:
       type: object
       required: [index, role, kind, id, name]
@@ -5923,6 +6179,8 @@ components:
         expires_at: { type: string, format: date-time, description: 'When the URLs end (410); absent when they do not' }
         expiry: { $ref: '#/components/schemas/SubURLExpiry' }
         expiry_source: { type: string, enum: [subscriber, tenant], description: Where the expiry setting comes from }
+        made_with: { $ref: '#/components/schemas/SubURLExpiry' }
+        follows_setting: { type: boolean, description: "The group's end was counted under the setting in force now (expiry); false when the setting changed since, or when the group was made before Catboat recorded it (made_with absent)" }
         devices: { type: integer, description: Devices in the group that are not deleted }
     PortalAccount:
       type: object
@@ -5966,11 +6224,54 @@ components:
       type: object
       properties:
         expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+    DeviceGroupExpiryApply:
+      type: object
+      properties:
+        scope:
+          type: string
+          enum: [tenant, all]
+          default: tenant
+          description: "tenant: the groups of subscribers who follow the tenant's setting; all: those with a setting of their own too, each under its own"
+        dry_run: { type: boolean, description: Count what would change and change nothing }
+        preview_digest: { type: string, description: The digest of the preview to apply; needed unless dry_run }
+    DeviceGroupExpiryResult:
+      type: object
+      required: [dry_run, scope, digest, groups, changed, unchanged, sooner, later, reopened, unknown, samples]
+      properties:
+        dry_run: { type: boolean }
+        scope: { type: string, enum: [tenant, all] }
+        digest: { type: string, description: Send it back as preview_digest to apply this preview }
+        expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+        groups: { type: integer, description: Active device groups in scope }
+        changed: { type: integer, description: Groups made under another setting than their subscriber's now, which get a new end }
+        unchanged: { type: integer, description: Groups made under the setting in force, left as they are }
+        sooner: { type: integer, description: Changed groups whose URLs end sooner than before, or now end where they didn't }
+        later: { type: integer, description: Changed groups whose URLs end later than before, or now never end }
+        reopened: { type: integer, description: Changed groups whose URLs had ended (410) and work again }
+        unknown: { type: integer, description: Changed groups made before Catboat recorded the setting a group was made under; they count as made under another }
+        samples:
+          type: array
+          description: Up to 50 changed groups, those whose URLs end soonest first
+          items: { $ref: '#/components/schemas/DeviceGroupExpiryChange' }
+        applied_at: { type: string, format: date-time, description: The time the new ends were counted from; absent in a preview }
+    DeviceGroupExpiryChange:
+      type: object
+      required: [subscriber_id, subscriber_name, devices, expiry, expiry_source]
+      properties:
+        subscriber_id: { type: string, format: uuid }
+        subscriber_name: { type: string }
+        devices: { type: integer }
+        made_with: { $ref: '#/components/schemas/SubURLExpiry' }
+        expiry: { $ref: '#/components/schemas/SubURLExpiry' }
+        expiry_source: { type: string, description: 'subscriber or tenant: where the setting comes from' }
+        expires_at_before: { type: string, format: date-time, description: Absent when the URLs did not end }
+        expires_at_after: { type: string, format: date-time, description: Absent when the URLs never end; in a preview, counted from the time of the preview }
     SubscriptionURL:
       type: object
       required: [path, key_version, group_generation, url_generation, formats]
       properties:
         url: { type: string, description: 'The URL; absent while the tenant has no portal domain' }
+        client_url: { type: string, description: "The URL for the device's client app, with its ?format=; absent when the device has no client type or there is no portal domain" }
         path: { type: string, description: /sub/<group>/<device>/cbl<key version>_<signature> }
         formats:
           type: object
