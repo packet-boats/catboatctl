@@ -138,7 +138,7 @@ func cmdTenantSet(ctx context.Context, args []string) error {
 	tz := fs.String("billing-timezone", "", "IANA time zone of day and period boundaries")
 	anchor := fs.Int("anchor-day", 0, "day of the month a period starts (1-28)")
 	ttl := fs.Int("budget-ttl-hours", 0, "lifetime of local budget slices (24-168)")
-	offline := fs.Int("offline-fail-closed-hours", -1, "hours without the control plane before ingresses refuse new connections; 0 is fail-open")
+	offline := fs.Int("offline-fail-closed-hours", -1, "hours without the control plane before ingresses refuse new connections (24 is a good start); 0 is fail-open")
 	urlExpiry := fs.String("url-expiry", "", "how long subscription URLs last from each rotation or renewal: never, service or a number of days")
 	noteRequired := fs.String("publish-note-required", "", "true or false: every publish needs a note")
 	portalMFA := fs.String("portal-mfa-required", "", "true or false: subscribers must set up an authenticator app for the portal")
