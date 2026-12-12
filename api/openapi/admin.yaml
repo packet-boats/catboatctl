@@ -511,7 +511,7 @@ paths:
             items: { type: string }
         - name: type
           in: query
-          description: Only Nodes of one of these types
+          description: 'Only Nodes of one of these types: external.socks, external.http'
           style: form
           explode: true
           schema:
@@ -554,6 +554,15 @@ paths:
     post:
       operationId: createNode
       summary: Import an external Node; each Host that may dial it probes it straight away
+      description: >-
+        An external.socks Node is a SOCKS5 proxy, an external.http Node an
+        HTTP proxy that takes CONNECT, without TLS; both carry TCP to IPv4
+        destinations only. Each dialing Host probes it the way the engine
+        dials it: for an HTTP proxy, a CONNECT to the control plane's echo
+        endpoint with Basic authentication when auth is given, and the echo
+        through the tunnel. A Host whose Agent is too old for HTTP proxy
+        Nodes records tcp_connect false, saying so. The password is stored
+        encrypted, sent only to the dialing Hosts and never returned.
       requestBody:
         required: true
         content:
@@ -786,8 +795,8 @@ paths:
       summary: >-
         Round trips between the tenant's Hosts, and from its Hosts to external Nodes, over the last 24 hours.
         Each Host's Agent times TCP handshakes to the other Hosts' latency responders every five minutes, and
-        counts the UDP checks that come back; and times TCP handshakes with the SOCKS5 greeting to each Node
-        every 30 minutes.
+        counts the UDP checks that come back; and every 30 minutes times TCP handshakes to each Node, each with
+        the SOCKS5 greeting to a SOCKS5 Node and alone to an HTTP proxy Node, which is sent nothing on them.
       parameters:
         - name: from_host_id
           in: query
@@ -1153,9 +1162,11 @@ paths:
       summary: The route's health state and the latest result of each of its checks
       description: >-
         Each segment is checked every 30 seconds by its upstream Host (a TCP
-        connection, a TLS or QUIC handshake for trojan and hysteria2 links, or
-        SOCKS5 greeting and authentication for an external Node, never a
-        CONNECT); the whole route every 60 seconds by its entry through the
+        connection, a TLS or QUIC handshake for trojan and hysteria2 links,
+        SOCKS5 greeting and authentication for an external SOCKS5 Node, never
+        a CONNECT, or one CONNECT with the credentials to the control plane's
+        echo endpoint for an external HTTP proxy Node, closed without sending
+        anything through it); the whole route every 60 seconds by its entry through the
         local probe inbound, comparing the exit address with the expected
         one, and every 5 minutes over UDP for routes that carry UDP. down is
         three end-to-end failures running; from down the first success is
@@ -4016,7 +4027,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 63 }
         display_name: { type: string, maxLength: 64 }
-        type: { type: string, enum: [external.socks] }
+        type: { type: string, enum: [external.socks, external.http], description: 'external.socks: a SOCKS5 proxy. external.http: an HTTP proxy that takes CONNECT, without TLS' }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         auth: { $ref: '#/components/schemas/NodeAuth' }
         dial_host_ids:
@@ -4068,7 +4079,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string, description: 'Stable name: lowercase letters, digits and hyphens; routes refer to it' }
         display_name: { type: string, maxLength: 64, description: 'Readable name, shown instead of name: any visible text, spaces and Chinese included, 1-64 characters; absent when not set' }
-        type: { type: string }
+        type: { type: string, description: 'external.socks (SOCKS5) or external.http (HTTP proxy)' }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         has_auth: { type: boolean }
         status:
@@ -5024,7 +5035,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         display_name: { type: string }
-        link_protocol: { type: string, description: Protocol from the previous hop }
+        link_protocol: { type: string, description: 'Protocol from the previous hop: the link''s, or socks5 or http to an external Node' }
         encrypted: { type: boolean, description: The segment from the previous hop is encrypted }
         status: { type: string, description: "The Host's status (enrolling, ready, unreachable, draining) or the Node's (as on its page)" }
     TopologyHop:
@@ -5038,7 +5049,7 @@ components:
         name: { type: string }
         display_name: { type: string }
         address: { type: string, description: 'host:port the previous hop dials (no credentials)' }
-        link_protocol: { type: string, description: Protocol from the previous hop }
+        link_protocol: { type: string, description: 'Protocol from the previous hop: the link''s, or socks5 or http to an external Node' }
         encrypted: { type: boolean, description: The segment from the previous hop is encrypted }
         link_family: { type: string, enum: [ipv4, ipv6], description: 'The address family of the link from the previous Host; on a Host after the first. Over ipv6 the address is the Host''s stable IPv6 address' }
     License:
@@ -5285,7 +5296,7 @@ components:
         rtt_p50_ms: { type: number, nullable: true, description: 'Median round trip, of the measurements'' medians' }
         rtt_p95_ms: { type: number, nullable: true, description: '95th percentile round trip, of the measurements'' 95th percentiles' }
         loss: { type: number, nullable: true, description: 'Share of UDP checks that did not come back, 0 to 1; Hosts only' }
-        handshake_ms: { type: number, nullable: true, description: 'Nodes: median time of the SOCKS5 greeting and authentication' }
+        handshake_ms: { type: number, nullable: true, description: 'SOCKS5 Nodes: median time of the SOCKS5 greeting and authentication; null for HTTP proxy Nodes, which are timed by the TCP handshake alone' }
         samples: { type: integer, description: Measurements in the last 24 hours }
         measured_at: { type: string, format: date-time, description: The last measurement }
         error: { type: string, description: What the last measurement could not do }
@@ -5300,7 +5311,7 @@ components:
         rtt_p50_ms: { type: number, nullable: true, description: Median of this measurement's handshakes }
         rtt_p95_ms: { type: number, nullable: true }
         loss: { type: number, nullable: true, description: 'Share of UDP checks that did not come back, 0 to 1; Hosts only' }
-        handshake_ms: { type: number, nullable: true, description: 'Nodes: the SOCKS5 greeting and authentication' }
+        handshake_ms: { type: number, nullable: true, description: 'SOCKS5 Nodes: the SOCKS5 greeting and authentication; null for HTTP proxy Nodes' }
         error: { type: string, description: What it could not do }
     LatencyResponder:
       type: object
@@ -5808,11 +5819,12 @@ components:
         index: { type: integer, description: 'Segment index from 0 at the entry; -1 for end-to-end checks' }
         from: { $ref: '#/components/schemas/NodeRef' }
         to: { $ref: '#/components/schemas/NodeRef' }
-        probe: { type: string, enum: [tcp, tls, quic, socks5_auth, http_echo, udp_echo] }
+        probe: { type: string, enum: [tcp, tls, quic, socks5_auth, http_connect, http_echo, udp_echo] }
         result: { type: string, enum: [ok, failed, inconclusive] }
+        not_checked: { type: string, description: 'Why the check does not run, such as an Agent too old for it; absent while it runs. Such a check has no result and is not stale' }
         consecutive_failures: { type: integer }
         consecutive_successes: { type: integer }
-        error: { type: string, description: 'timeout, refused, unreachable, tls, certificate, quic, socks_greeting, socks_auth, path, egress_mismatch, udp or echo_unreachable' }
+        error: { type: string, description: 'timeout, refused, unreachable, tls, certificate, quic, socks_greeting, socks_auth, http_proxy (no HTTP/1.x answer to CONNECT), http_auth (407), http_refused (another status than 2xx), path, egress_mismatch, udp or echo_unreachable' }
         error_detail: { type: string }
         latency_ms: { type: integer }
         observed_egress: { type: string }

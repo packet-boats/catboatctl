@@ -77,7 +77,7 @@ func init() {
 	register("hosts probe", "HOST [--wait]: probe what the Host reaches as a route's exit (UDP, IPv6)", cmdHostProbe)
 	register("hosts override", "HOST udp_outbound|ipv6_egress|ipv6_address|ipv6_outbound --state declared|false [--value ADDRESS] --reason: override a probe result; ipv6_address declared takes the Host's stable IPv6 address", cmdHostOverride)
 
-	register("nodes import", "--name [--display-name] --endpoint HOST:PORT --dialed-from HOST[,HOST...] [--username --password-file] [--wait]: import a SOCKS5 Node that these Hosts may dial", cmdNodeImport)
+	register("nodes import", "--name [--display-name] [--type socks|http] --endpoint HOST:PORT --dialed-from HOST[,HOST...] [--username --password-file] [--wait]: import a SOCKS5 or HTTP proxy Node that these Hosts may dial", cmdNodeImport)
 	register("nodes list", "[--search T] [--status S,...] [--type T,...] [--dialed-from HOST] [--tag T,...] [--sort F] [--limit N]: list Nodes", cmdNodeList)
 	register("nodes get", "NODE: show a Node and its capabilities from each Host that dials it", cmdNodeGet)
 	register("nodes add-host", "NODE HOST [--wait]: let one more Host dial a Node; it probes the Node", cmdNodeAddHost)
@@ -712,18 +712,29 @@ func sleep(ctx context.Context, d time.Duration) error {
 
 // ---- nodes ----
 
+// nodeTypes are what nodes import --type takes, and the Node type each is.
+var nodeTypes = map[string]client.NodeCreateType{
+	"socks": client.ExternalSocks, "socks5": client.ExternalSocks, string(client.ExternalSocks): client.ExternalSocks,
+	"http": client.ExternalHttp, string(client.ExternalHttp): client.ExternalHttp,
+}
+
 func cmdNodeImport(ctx context.Context, args []string) error {
 	fs := flags("nodes import")
 	name := fs.String("name", "", "Node name")
 	display := fs.String("display-name", "", "readable name the console shows, such as \"日本 SOCKS\"")
-	endpoint := fs.String("endpoint", "", "SOCKS5 address, host:port")
+	typ := fs.String("type", "socks", "socks: a SOCKS5 proxy; http: an HTTP proxy that takes CONNECT, without TLS. Both carry TCP to IPv4 destinations, unencrypted")
+	endpoint := fs.String("endpoint", "", "the proxy's address, host:port")
 	from := fs.String("dialed-from", "", "the Hosts that may dial this Node, comma-separated (names or IDs); each probes it")
-	user := fs.String("username", "", "SOCKS5 username")
-	pwFile := fs.String("password-file", "", "file with the SOCKS5 password")
-	pwEnv := fs.String("password-env", "", "environment variable with the SOCKS5 password")
+	user := fs.String("username", "", "the proxy's username (SOCKS5 sign-in, or HTTP Basic authentication)")
+	pwFile := fs.String("password-file", "", "file with the proxy's password")
+	pwEnv := fs.String("password-env", "", "environment variable with the proxy's password")
 	wait := fs.Bool("wait", false, "wait for the first probe")
 	if _, err := parse(fs, args); err != nil {
 		return err
+	}
+	nodeType, ok := nodeTypes[strings.ToLower(*typ)]
+	if !ok {
+		return fmt.Errorf("--type: socks or http, not %q", *typ)
 	}
 	host, portS, err := net.SplitHostPort(*endpoint)
 	if err != nil {
@@ -737,7 +748,7 @@ func cmdNodeImport(ctx context.Context, args []string) error {
 	if *from == "" {
 		return errors.New("--dialed-from: name at least one Host")
 	}
-	body := client.NodeCreate{Name: *name, Type: client.ExternalSocks, Endpoint: client.Endpoint{Host: host, Port: port}}
+	body := client.NodeCreate{Name: *name, Type: nodeType, Endpoint: client.Endpoint{Host: host, Port: port}}
 	for _, ref := range *csv(*from) {
 		h, err := resolveHost(ctx, c, ref)
 		if err != nil {
@@ -861,7 +872,7 @@ func cmdNodeList(ctx context.Context, args []string) error {
 	fs := flags("nodes list")
 	lf := addListFlags(fs, "name (the display name where there is one), status, type or created_at")
 	status := fs.String("status", "", "only these states, comma-separated: pending, probing, ready, failed")
-	typ := fs.String("type", "", "only these types, comma-separated")
+	typ := fs.String("type", "", "only these types, comma-separated: external.socks, external.http")
 	via := fs.String("dialed-from", "", "only the Nodes this Host dials (name or ID)")
 	if _, err := parse(fs, args); err != nil {
 		return err

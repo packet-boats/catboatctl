@@ -62,6 +62,8 @@ func healthServer(t *testing.T) *[]string {
 			"checked_at":"2026-11-10T09:00:00Z","median_latency_ms":120,"latency_samples":288,"probe_bytes_24h":7200,
 			"expected_egress":"203.0.113.30","failed_segment":`+failed+`,
 			"checks":[`+failed+`,`+hop(1, "vps-b", "vps-c", "ok", `,"latency_ms":31,"consecutive_successes":9`)+`,
+				{"kind":"hop","index":2,"probe":"http_connect","from":{"id":"`+hHostD+`","name":"vps-c","kind":"host"},"to":{"id":"`+hHostA+`","name":"http-d","kind":"node"},
+					"not_checked":"the Agent on vps-c is too old for HTTP proxy nodes; upgrade it","stale":false},
 				{"kind":"path","index":-1,"probe":"path","from":{"id":"`+hHostA+`","name":"vps-a","kind":"host"},"result":"failed","error":"path","consecutive_failures":3,"stale":false}]}`)
 	})
 	mux.HandleFunc("GET /v1/hosts", func(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +134,7 @@ func TestRouteHealth(t *testing.T) {
 		"failing:  vps-a -> vps-b", "timeout: no answer in 5s",
 		"median 120 ms over 24 hours (288 samples)", "7.0 KiB moved through the route",
 		"vps-b -> vps-c", "9 ok", "3 failed", "end to end",
+		"http_connect  not checked", "the Agent on vps-c is too old for HTTP proxy nodes; upgrade it",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)

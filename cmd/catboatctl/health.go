@@ -150,6 +150,11 @@ func printHealth(name string, h client.RouteHealth) {
 		if d := deref(ck.ErrorDetail); d != "" {
 			e += ": " + d
 		}
+		if why := deref(ck.NotChecked); why != "" {
+			// An Agent too old for the check: it doesn't run, and it
+			// hasn't failed.
+			res, e = "not checked", why
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", segmentLabel(ck), ck.Probe, res, running, lat, at, orDash(e))
 	}
 	tw.Flush()

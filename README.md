@@ -32,6 +32,7 @@ modes, every time set to `SOURCE_DATE_EPOCH`, by default the commit time) and
 catboatctl login --server https://cp.example.com:8443 --ca-sha256 <fingerprint> --login admin
 catboatctl hosts token --name vps-a            # prints the one-line install command for the Host
 catboatctl nodes import --name socks-c --endpoint 203.0.113.9:1080 --dialed-from vps-b --username u --password-file pw --wait
+catboatctl nodes import --name http-c --type http --endpoint 203.0.113.9:3128 --dialed-from vps-b --username u --password-file pw --wait
 catboatctl routes apply -f west-us.json         # validate, plan, confirm, apply, follow
 catboatctl subscribers create --name alice
 catboatctl devices create --subscriber alice --name laptop --client singbox
@@ -39,6 +40,26 @@ catboatctl assignments add --subscriber alice --device laptop --route west-us
 catboatctl config export --subscriber alice --device laptop --format singbox
 catboatctl devices url --subscriber alice --device laptop   # the device's subscription URL
 ```
+
+### HTTP proxy Nodes
+
+`--type http` imports an HTTP proxy that takes `CONNECT`, without TLS;
+`--type socks`, the default, a SOCKS5 proxy. Each Host in `--dialed-from`
+probes an HTTP proxy with a `CONNECT` to the control plane's echo endpoint,
+with Basic authentication when `--username` is given, and fetches the echo
+through the tunnel. A failure says why: `the proxy rejected the username or
+password (407 Proxy Authentication Required)`, `the proxy refused CONNECT to
+<host>:<port>: 403 Forbidden` (many proxies allow `CONNECT` to port 443
+alone, and the echo endpoint is on the Agent port, 8444 by default, so the
+reason then says to allow that port on the proxy or to serve the echo
+endpoint on 443), `no answer to CONNECT within 10 s`, `this
+doesn't look like an HTTP proxy`, or, from a Host whose Agent predates HTTP
+proxies, `the Agent on <host> is too old for HTTP proxy nodes; upgrade it`.
+Routes through an external Node carry TCP to IPv4 destinations only, and
+the segment to it is not encrypted, so `routes apply` asks for
+`--confirm-unencrypted`. The password and traffic between the dialing Host
+and the proxy cross the network in plain text; prefer a provider that allows
+your Hosts' addresses without a password.
 
 ### A Node several Hosts dial
 
@@ -450,8 +471,9 @@ route is checked or deployed.
 ### Latency
 
 Each Host's Agent times TCP handshakes to the tenant's other Hosts every five
-minutes, and to SOCKS5 Nodes every thirty, and counts UDP checks that don't
-come back. Hosts answer these checks on one port, 19100 by default, TCP and
+minutes, and to external Nodes every thirty (to a SOCKS5 Node with its
+greeting, to an HTTP proxy the handshake alone), and counts UDP checks that
+don't come back. Hosts answer these checks on one port, 19100 by default, TCP and
 UDP, so let the tenant's Hosts reach each other there.
 
 ```sh
@@ -468,7 +490,7 @@ an engine adds the protocols' own handshakes.
 
 The entry Host's Agent checks each published route about once a minute: each
 segment on its own (a TLS, QUIC, TCP or SOCKS5 handshake from the Host before
-it), and the whole route end to end, by sending a small request through it
+it, or one `CONNECT` to an HTTP proxy, closed unused), and the whole route end to end, by sending a small request through it
 to the control plane's echo endpoint and checking the address it leaves from.
 A route is healthy, degraded, down or unknown; unknown means it could not be
 judged (the entry Host is not reporting, or the echo endpoint is unreachable),

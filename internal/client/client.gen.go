@@ -584,6 +584,7 @@ const (
 
 // Defines values for NodeCreateType.
 const (
+	ExternalHttp  NodeCreateType = "external.http"
 	ExternalSocks NodeCreateType = "external.socks"
 )
 
@@ -732,12 +733,13 @@ const (
 
 // Defines values for RouteCheckProbe.
 const (
-	RouteCheckProbeHttpEcho   RouteCheckProbe = "http_echo"
-	RouteCheckProbeQuic       RouteCheckProbe = "quic"
-	RouteCheckProbeSocks5Auth RouteCheckProbe = "socks5_auth"
-	RouteCheckProbeTcp        RouteCheckProbe = "tcp"
-	RouteCheckProbeTls        RouteCheckProbe = "tls"
-	RouteCheckProbeUdpEcho    RouteCheckProbe = "udp_echo"
+	RouteCheckProbeHttpConnect RouteCheckProbe = "http_connect"
+	RouteCheckProbeHttpEcho    RouteCheckProbe = "http_echo"
+	RouteCheckProbeQuic        RouteCheckProbe = "quic"
+	RouteCheckProbeSocks5Auth  RouteCheckProbe = "socks5_auth"
+	RouteCheckProbeTcp         RouteCheckProbe = "tcp"
+	RouteCheckProbeTls         RouteCheckProbe = "tls"
+	RouteCheckProbeUdpEcho     RouteCheckProbe = "udp_echo"
 )
 
 // Defines values for RouteCheckResult.
@@ -2361,7 +2363,7 @@ type DevicePathHop struct {
 	// Kind host, or the external Node type
 	Kind string `json:"kind"`
 
-	// LinkProtocol Protocol from the previous hop
+	// LinkProtocol Protocol from the previous hop: the link's, or socks5 or http to an external Node
 	LinkProtocol *string `json:"link_protocol,omitempty"`
 	Name         string  `json:"name"`
 
@@ -3103,7 +3105,7 @@ type LatencyPair struct {
 	Family     *LatencyPairFamily `json:"family,omitempty"`
 	FromHostId openapi_types.UUID `json:"from_host_id"`
 
-	// HandshakeMs Nodes: median time of the SOCKS5 greeting and authentication
+	// HandshakeMs SOCKS5 Nodes: median time of the SOCKS5 greeting and authentication; null for HTTP proxy Nodes, which are timed by the TCP handshake alone
 	HandshakeMs *float32 `json:"handshake_ms"`
 
 	// Loss Share of UDP checks that did not come back, 0 to 1; Hosts only
@@ -3153,7 +3155,7 @@ type LatencySample struct {
 	Error      *string            `json:"error,omitempty"`
 	FromHostId openapi_types.UUID `json:"from_host_id"`
 
-	// HandshakeMs Nodes: the SOCKS5 greeting and authentication
+	// HandshakeMs SOCKS5 Nodes: the SOCKS5 greeting and authentication; null for HTTP proxy Nodes
 	HandshakeMs *float32 `json:"handshake_ms"`
 
 	// Loss Share of UDP checks that did not come back, 0 to 1; Hosts only
@@ -3380,7 +3382,9 @@ type Node struct {
 	// Status Over all dialing Hosts: ready while at least one Host's probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.
 	Status NodeStatus `json:"status"`
 	Tags   *[]Tag     `json:"tags,omitempty"`
-	Type   string     `json:"type"`
+
+	// Type external.socks (SOCKS5) or external.http (HTTP proxy)
+	Type string `json:"type"`
 }
 
 // NodeStatus Over all dialing Hosts: ready while at least one Host's probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.
@@ -3401,10 +3405,12 @@ type NodeCreate struct {
 	DisplayName *string              `json:"display_name,omitempty"`
 	Endpoint    Endpoint             `json:"endpoint"`
 	Name        string               `json:"name"`
-	Type        NodeCreateType       `json:"type"`
+
+	// Type external.socks: a SOCKS5 proxy. external.http: an HTTP proxy that takes CONNECT, without TLS
+	Type NodeCreateType `json:"type"`
 }
 
-// NodeCreateType defines model for NodeCreate.Type.
+// NodeCreateType external.socks: a SOCKS5 proxy. external.http: an HTTP proxy that takes CONNECT, without TLS
 type NodeCreateType string
 
 // NodeDialHost defines model for NodeDialHost.
@@ -3971,18 +3977,21 @@ type RouteCheck struct {
 	ConsecutiveFailures  *int       `json:"consecutive_failures,omitempty"`
 	ConsecutiveSuccesses *int       `json:"consecutive_successes,omitempty"`
 
-	// Error timeout, refused, unreachable, tls, certificate, quic, socks_greeting, socks_auth, path, egress_mismatch, udp or echo_unreachable
+	// Error timeout, refused, unreachable, tls, certificate, quic, socks_greeting, socks_auth, http_proxy (no HTTP/1.x answer to CONNECT), http_auth (407), http_refused (another status than 2xx), path, egress_mismatch, udp or echo_unreachable
 	Error          *string `json:"error,omitempty"`
 	ErrorDetail    *string `json:"error_detail,omitempty"`
 	ExpectedEgress *string `json:"expected_egress,omitempty"`
 	From           NodeRef `json:"from"`
 
 	// Index Segment index from 0 at the entry; -1 for end-to-end checks
-	Index          int               `json:"index"`
-	Kind           RouteCheckKind    `json:"kind"`
-	LastFailedAt   *time.Time        `json:"last_failed_at,omitempty"`
-	LastOkAt       *time.Time        `json:"last_ok_at,omitempty"`
-	LatencyMs      *int              `json:"latency_ms,omitempty"`
+	Index        int            `json:"index"`
+	Kind         RouteCheckKind `json:"kind"`
+	LastFailedAt *time.Time     `json:"last_failed_at,omitempty"`
+	LastOkAt     *time.Time     `json:"last_ok_at,omitempty"`
+	LatencyMs    *int           `json:"latency_ms,omitempty"`
+
+	// NotChecked Why the check does not run, such as an Agent too old for it; absent while it runs. Such a check has no result and is not stale
+	NotChecked     *string           `json:"not_checked,omitempty"`
 	ObservedEgress *string           `json:"observed_egress,omitempty"`
 	Probe          RouteCheckProbe   `json:"probe"`
 	Result         *RouteCheckResult `json:"result,omitempty"`
@@ -4583,7 +4592,7 @@ type TopologyHop struct {
 	// LinkFamily The address family of the link from the previous Host; on a Host after the first. Over ipv6 the address is the Host's stable IPv6 address
 	LinkFamily *TopologyHopLinkFamily `json:"link_family,omitempty"`
 
-	// LinkProtocol Protocol from the previous hop
+	// LinkProtocol Protocol from the previous hop: the link's, or socks5 or http to an external Node
 	LinkProtocol *string         `json:"link_protocol,omitempty"`
 	Name         string          `json:"name"`
 	Role         TopologyHopRole `json:"role"`
@@ -4932,7 +4941,7 @@ type ListNodesParams struct {
 	// Status Only Nodes in one of these states: pending, probing, ready, failed
 	Status *[]string `form:"status,omitempty" json:"status,omitempty"`
 
-	// Type Only Nodes of one of these types
+	// Type Only Nodes of one of these types: external.socks, external.http
 	Type *[]string `form:"type,omitempty" json:"type,omitempty"`
 
 	// DialedFrom Only the Nodes this Host is one of the dialing Hosts of
