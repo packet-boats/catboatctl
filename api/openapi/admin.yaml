@@ -354,7 +354,7 @@ paths:
         otherwise, and 409 agent_upgrade_required when the Agent can't use IPv6. Turning it off while active routes
         use IPv6 on the Host leaves it on and returns revert, which publishes those routes back to IPv4 when applied
         with POST /v1/node-replacements/{id}:apply, then turns it off. 409 ipv6_only_host when the Host has no IPv4
-        address for those routes to use. Audited as host.ipv6.enable and host.ipv6.disable.
+        address for those routes to use, and 409 operation_in_progress while a Host of their plans runs other work. Audited as host.ipv6.enable and host.ipv6.disable.
       parameters:
         - $ref: '#/components/parameters/ID'
       requestBody:
@@ -432,7 +432,10 @@ paths:
         confirmed Agent: the version is installed, then the Host's running
         configuration goes out again with it under a new revision (prepare,
         activate, path check, commit), restarting the engine. 409 with the
-        code of the first of the preview's blockers.
+        code of the first of the preview's blockers. While the Agent switches
+        releases, and while the engine is installed and redeployed, deploy
+        previews and applies that need the Host get 409
+        operation_in_progress; not while the Agent is on probation.
       parameters:
         - $ref: '#/components/parameters/ID'
       requestBody:
@@ -920,6 +923,12 @@ paths:
     post:
       operationId: planRouteDraft
       summary: Compile the draft and return a deployment plan; nothing is deployed
+      description: >-
+        409 operation_in_progress while a Host the plan would change runs
+        other work: a rollout, its Agent switching releases, its engine being
+        upgraded or a restore resync. host_id, host_name, busy_kind and
+        operation_id say which; nothing is queued, so make the preview again
+        once it has finished.
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -950,6 +959,15 @@ paths:
     post:
       operationId: applyDeploymentPlan
       summary: Start the rollout of a plan; returns an operation, not a success
+      description: >-
+        A Host takes one rollout or restore resync at a time, and none while
+        its Agent switches releases or its engine is upgraded. 409
+        operation_in_progress while any Host of the plan runs such work,
+        skipped steps included; host_id, host_name, busy_kind and
+        operation_id say which, and no operation is made. Nothing is queued:
+        apply again once it has finished, or make a new plan if this one is
+        stale by then (409 plan_stale). Also 409 operation_in_progress while a
+        rollout of the same route runs.
       parameters:
         - $ref: '#/components/parameters/ID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1103,7 +1121,10 @@ paths:
         when it reconnects, and its next deployment drops the route. Once
         the operation succeeds the route is retired: its devices lose it,
         its name is free for a new route, and its usage history is kept. 409
-        route_retired for a route already removed.
+        route_retired for a route already removed, and 409
+        operation_in_progress while a rollout of the route runs or while one
+        of its Hosts, offline ones included, runs other work (see
+        planRouteDraft).
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -2461,8 +2482,9 @@ paths:
         (entry_changed), when clients must update their configuration.
         route_ids limits it to some of the routes; 422 route_not_using_node
         for one that does not pass through the node, 409 no_routes when none
-        does. A route that does not validate with the replacement fails the
-        whole request with its validation errors.
+        does, 409 operation_in_progress when a Host of one of the plans runs
+        other work (see planRouteDraft). A route that does not validate with
+        the replacement fails the whole request with its validation errors.
       requestBody:
         required: true
         content:
@@ -2498,7 +2520,8 @@ paths:
         plan of its own, waiting for its rollout; a plan that went stale
         because an earlier route moved a shared Host is made again from the
         same draft, unless the route itself changed. The first route that
-        fails stops the rest, which keep the old node. Replacements expire
+        fails stops the rest, which keep the old node; a route whose Hosts
+        run other work when its turn comes fails with operation_in_progress. Replacements expire
         after an hour and run once. Audited as route.node.replace.
       parameters:
         - $ref: '#/components/parameters/ID'
@@ -3490,6 +3513,19 @@ components:
         current: { type: integer, format: int64 }
         edition: { type: string }
         existing_id: { type: string, description: 'A duplicate create: the ID of the resource that already exists' }
+        host_id: { type: string, format: uuid, description: 'operation_in_progress: the Host that runs other work' }
+        host_name: { type: string, description: 'operation_in_progress: its name' }
+        busy_kind:
+          type: string
+          enum: [deployment, agent_upgrade, engine_switch, restore_resync]
+          description: >-
+            operation_in_progress: what runs on the Host. deployment: a
+            rollout with a step on it; agent_upgrade: an Agent upgrade or
+            rollback while the Agent switches releases; engine_switch: the
+            engine being installed and redeployed after an Agent upgrade;
+            restore_resync: the Host moving to a restored database's
+            configuration.
+        operation_id: { type: string, format: uuid, description: 'operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync' }
     FieldError:
       type: object
       required: [path, code, message]
@@ -3755,7 +3791,8 @@ components:
             agent_newer_than_control_plane, agent_upgrade_unsupported (an
             Agent too old to upgrade itself: install the new one by hand
             once), host_decommissioned, host_offline,
-            deployment_in_progress (only when the engine restarts),
+            deployment_in_progress (only when the engine restarts: a rollout
+            or a restore resync runs on the Host),
             up_to_date
         message: { type: string }
     HostUpgradePreview:
