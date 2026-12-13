@@ -44,7 +44,10 @@ func newCertServer(t *testing.T) *certServer {
 		defer cs.mu.Unlock()
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/dns-credentials":
-			json.NewEncoder(w).Encode(items[client.DNSCredential]{Items: []client.DNSCredential{{Id: cs.cred, Name: "lab", Provider: "acme-dns", Zones: []string{"example.com"}, Fields: []string{"password"}}}})
+			json.NewEncoder(w).Encode(items[client.DNSCredential]{Items: []client.DNSCredential{
+				{Id: cs.cred, Name: "lab", Provider: "acme-dns", Zones: []string{"example.com"}, Fields: []string{"password"}},
+				{Id: uuid.New(), Name: "ali", Provider: "alidns", Zones: []string{"example.cn"}, Fields: []string{"access_key_id", "access_key_secret"}},
+			}})
 		case "POST /v1/dns-credentials":
 			cs.adds = append(cs.adds, body)
 			w.WriteHeader(http.StatusCreated)
@@ -123,5 +126,39 @@ func TestDNSCredentialAdd(t *testing.T) {
 	t.Setenv("CATBOAT_DNS_CREDENTIALS", `not json`)
 	if err := cmdDNSCredAdd(context.Background(), []string{"--name", "cf2", "--provider", "cloudflare", "--zone", "example.com"}); err == nil || !strings.Contains(err.Error(), "JSON object") {
 		t.Errorf("bad JSON: %v", err)
+	}
+}
+
+// Alibaba Cloud DNS and Tencent Cloud DNSPod are Preview: the list and the
+// help say so, and the others are shown as they are.
+func TestDNSCredentialListPreview(t *testing.T) {
+	newCertServer(t)
+	out, err := stdout(t, func() error { return cmdDNSCredList(context.Background(), nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		switch {
+		case len(f) == 0:
+		case f[0] == "ali" && (len(f) < 3 || f[1] != "alidns" || f[2] != "(Preview)"):
+			t.Errorf("alidns not marked Preview: %q", line)
+		case f[0] == "lab" && strings.Contains(line, "Preview"):
+			t.Errorf("acme-dns marked Preview: %q", line)
+		}
+	}
+	if !strings.Contains(out, "alidns (Preview)") {
+		t.Errorf("no alidns (Preview) in\n%s", out)
+	}
+	for p, want := range map[string]string{"alidns": "alidns (Preview)", "tencentcloud": "tencentcloud (Preview)", "cloudflare": "cloudflare", "acme-dns": "acme-dns", "rfc2136": "rfc2136"} {
+		if got := dnsProvider(p); got != want {
+			t.Errorf("dnsProvider(%q) = %q, want %q", p, got, want)
+		}
+		if _, ok := dnsFields[p]; !ok {
+			t.Errorf("%s has no fields", p)
+		}
+		if !strings.Contains(dnsProviderList, want) {
+			t.Errorf("the help's provider list doesn't name %q", want)
+		}
 	}
 }

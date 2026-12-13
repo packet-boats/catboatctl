@@ -25,7 +25,7 @@ func init() {
 	register("console-cert off", "stop using the ACME certificate; the console serves the installation certificate only (platform_admin)", cmdConsoleCertOff)
 
 	register("dns-credentials list", "DNS credentials for DNS-01; their values are never shown", cmdDNSCredList)
-	register("dns-credentials add", "--name N --provider cloudflare|alidns|tencentcloud|acme-dns|rfc2136 --zone Z [--zone Z] [--credentials-file F]: add a DNS credential (tenant_owner)", cmdDNSCredAdd)
+	register("dns-credentials add", "--name N --provider cloudflare|alidns|tencentcloud|acme-dns|rfc2136 --zone Z [--zone Z] [--credentials-file F]: add a DNS credential; alidns and tencentcloud are Preview (tenant_owner)", cmdDNSCredAdd)
 	register("dns-credentials delete", "CREDENTIAL: remove a DNS credential no certificate uses (tenant_owner)", cmdDNSCredDelete)
 }
 
@@ -200,6 +200,20 @@ var dnsFields = map[string][]string{
 	"rfc2136":      {"nameserver", "tsig_key", "tsig_secret", "tsig_algorithm (optional)"},
 }
 
+// dnsPreview are the providers that are Preview in 1.0: they work, but may
+// change in a minor release. Help and lists say so.
+var dnsPreview = map[string]bool{"alidns": true, "tencentcloud": true}
+
+const dnsProviderList = "cloudflare, alidns (Preview), tencentcloud (Preview), acme-dns or rfc2136"
+
+// dnsProvider is a provider as lists show it, marked if it is Preview.
+func dnsProvider(p string) string {
+	if dnsPreview[p] {
+		return p + " (Preview)"
+	}
+	return p
+}
+
 func cmdDNSCredList(ctx context.Context, _ []string) error {
 	c, _, err := api()
 	if err != nil {
@@ -212,7 +226,7 @@ func cmdDNSCredList(ctx context.Context, _ []string) error {
 	tw := table()
 	fmt.Fprintln(tw, "NAME\tPROVIDER\tZONES\tFIELDS\tCERTIFICATES\tCREATED BY\tID")
 	for _, d := range l.Items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", d.Name, d.Provider, strings.Join(d.Zones, ","), strings.Join(d.Fields, ","), d.Certificates, d.CreatedBy, d.Id)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", d.Name, dnsProvider(d.Provider), strings.Join(d.Zones, ","), strings.Join(d.Fields, ","), d.Certificates, d.CreatedBy, d.Id)
 	}
 	return tw.Flush()
 }
@@ -220,7 +234,7 @@ func cmdDNSCredList(ctx context.Context, _ []string) error {
 func cmdDNSCredAdd(ctx context.Context, args []string) error {
 	fs := flags("dns-credentials add")
 	name := fs.String("name", "", "a name for it")
-	provider := fs.String("provider", "", "cloudflare, alidns, tencentcloud, acme-dns or rfc2136")
+	provider := fs.String("provider", "", dnsProviderList)
 	var zones multi
 	fs.Var(&zones, "zone", "a zone it may write _acme-challenge records in, such as example.com; repeat for more")
 	file := fs.String("credentials-file", "", `read the values from a JSON file, such as {"api_token": "..."} (else $CATBOAT_DNS_CREDENTIALS, else stdin)`)
@@ -261,7 +275,7 @@ func dnsValues(provider, file string) (map[string]string, error) {
 	default:
 		fields, ok := dnsFields[provider]
 		if !ok {
-			return nil, fmt.Errorf("no provider %q: cloudflare, alidns, tencentcloud, acme-dns or rfc2136", provider)
+			return nil, fmt.Errorf("no provider %q: %s", provider, dnsProviderList)
 		}
 		values := map[string]string{}
 		for _, f := range fields {

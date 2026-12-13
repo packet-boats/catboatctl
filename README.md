@@ -179,6 +179,8 @@ catboatctl console-cert get
 
 The providers are `cloudflare`, `alidns`, `tencentcloud`, `acme-dns` and
 `rfc2136`; `catboatctl dns-credentials add` without a file asks for each value.
+`alidns` (Alibaba Cloud DNS) and `tencentcloud` (Tencent Cloud DNSPod) are
+Preview in 1.0: they work, but may change in a minor release.
 The values are sealed on the control plane and never shown again, and only
 `_acme-challenge` TXT records are written with them.
 
