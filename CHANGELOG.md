@@ -1,0 +1,17 @@
+# Changelog
+
+What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) are for Packet Boats' own testing and are not published.
+
+## 1.0.0-beta.1
+
+### Added
+
+- External HTTP proxy nodes: `catboatctl nodes import --name N --type http --endpoint HOST:PORT --dialed-from HOST [--username U --password-file F]` imports an HTTP proxy that takes CONNECT, without TLS, with the username and password as its Basic authentication, never printed. `--type socks`, a SOCKS5 proxy, stays the default. `nodes list --type external.http` lists them, and `routes health` shows a check that a Host's Agent is too old to run as "not checked", with the reason.
+
+### Changed
+
+- `dns-credentials add`'s help and `dns-credentials list` mark Alibaba Cloud DNS (`alidns`) and Tencent Cloud DNSPod (`tencentcloud`) as Preview.
+
+## 1.0.0-alpha.1
+
+The first pre-release, for internal testing only.
