@@ -11,6 +11,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 ### Changed
 
 - `dns-credentials add`'s help and `dns-credentials list` mark Alibaba Cloud DNS (`alidns`) and Tencent Cloud DNSPod (`tencentcloud`) as Preview.
+- Trojan + TLS entries are marked Preview in `devices paths`.
 
 ## 1.0.0-alpha.1
 

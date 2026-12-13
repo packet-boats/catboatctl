@@ -319,7 +319,7 @@ func cmdDevicePaths(ctx context.Context, args []string) error {
 					server = fmt.Sprintf("%s:%d", server, *p.Entry.Port)
 				}
 			}
-			fmt.Printf("  connects to  %s  %s  on %s\n", server, p.Entry.Protocol, p.Entry.HostName)
+			fmt.Printf("  connects to  %s  %s  on %s\n", server, entryKind(p.Entry.Protocol), p.Entry.HostName)
 		}
 		key := p.EntryKey
 		if p.EntryKeySyncedAt != nil {

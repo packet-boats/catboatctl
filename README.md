@@ -207,6 +207,10 @@ catboatctl certificates request --name edge.example.com --dns-credential lab --h
 catboatctl certificates get edge.example.com
 ```
 
+A Trojan + TLS entry (`"kind": "trojan"`) is Preview in 1.0: it works, but
+may change in a minor release, and `devices paths` marks it so. Trojan + TLS
+links between Hosts are generally available.
+
 With `--host`, the Host's Agent makes the key and never sends it anywhere,
 and only that Host's entries can use the certificate. Renewals reuse its
 request, so the Host may be offline then; it gets the new chain when it

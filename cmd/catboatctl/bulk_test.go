@@ -17,6 +17,7 @@ const (
 	bobID  = "55555555-5555-5555-5555-555555555555"
 	eastID = "66666666-6666-6666-6666-666666666666"
 	hostID = "77777777-7777-7777-7777-777777777777"
+	trojID = "99999999-9999-9999-9999-999999999999"
 )
 
 // bulkServer answers the calls of the commands that change many
@@ -83,7 +84,12 @@ func newBulkServer(t *testing.T) *bulkServer {
 				"egress_address": "203.0.113.20", "entry_key": "host_offline",
 				"entry": map[string]any{"host_id": hostID, "host_name": "vps-a", "protocol": "shadowsocks-2022-managed", "server": "203.0.113.10", "port": 46001},
 				"hops": []map[string]any{{"index": 0, "id": hostID, "kind": "host", "role": "ingress", "name": "vps-a", "status": "unreachable"},
-					{"index": 1, "id": eastID, "kind": "host", "role": "egress", "name": "vps-b", "status": "ready", "link_protocol": "shadowsocks-2022", "encrypted": true}}}}}
+					{"index": 1, "id": eastID, "kind": "host", "role": "egress", "name": "vps-b", "status": "ready", "link_protocol": "shadowsocks-2022", "encrypted": true}}},
+				{"route_instance_id": trojID, "name": "west", "lifecycle_state": "active", "health_state": "healthy",
+					"egress_address": "203.0.113.30", "entry_key": "current",
+					"entry": map[string]any{"host_id": hostID, "host_name": "vps-a", "protocol": "trojan", "server": "203.0.113.10", "port": 46002},
+					"hops": []map[string]any{{"index": 0, "id": hostID, "kind": "host", "role": "ingress", "name": "vps-a", "status": "ready"},
+						{"index": 1, "id": trojID, "kind": "host", "role": "egress", "name": "vps-c", "status": "ready", "link_protocol": "trojan", "encrypted": true}}}}}
 		case "POST /v1/assignments:bulk":
 			if req["dry_run"] != true && req["preview_digest"] != "d1" {
 				w.WriteHeader(http.StatusConflict)
@@ -198,5 +204,23 @@ func TestDeviceClientAndPaths(t *testing.T) {
 	if err != nil || !strings.Contains(out, "route east") || !strings.Contains(out, "203.0.113.10:46001  shadowsocks-2022-managed  on vps-a") ||
 		!strings.Contains(out, "host_offline") || !strings.Contains(out, "vps-a [unreachable] → shadowsocks-2022 → vps-b") {
 		t.Fatalf("paths: %q %v", out, err)
+	}
+	// A Trojan + TLS entry is Preview; a Trojan + TLS link isn't.
+	if !strings.Contains(out, "203.0.113.10:46002  trojan (Preview)  on vps-a") || !strings.Contains(out, "vps-a → trojan → vps-c") ||
+		strings.Contains(out, "trojan (Preview) →") || strings.Contains(out, "shadowsocks-2022-managed (Preview)") {
+		t.Fatalf("paths, Trojan: %q", out)
+	}
+}
+
+// A Trojan + TLS entry is shown as Preview; the other entry kinds as they
+// are.
+func TestEntryKindPreview(t *testing.T) {
+	for k, want := range map[string]string{
+		"trojan": "trojan (Preview)", "shadowsocks-2022-managed": "shadowsocks-2022-managed",
+		"vless-reality": "vless-reality", "hysteria2": "hysteria2", "": "",
+	} {
+		if got := entryKind(k); got != want {
+			t.Errorf("entryKind(%q) = %q, want %q", k, got, want)
+		}
 	}
 }
