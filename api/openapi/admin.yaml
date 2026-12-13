@@ -4192,8 +4192,9 @@ components:
           type: string
           enum: [offline]
           description: >-
-            Only in a plan that removes a route. offline: the Host's Agent was
-            not connected when the plan was made, so nothing is sent to it; it
+            Only in a plan that removes a route, or one of a node replacement
+            for the Host it replaces. offline: the Host's Agent was not
+            connected when the plan was made, so nothing is sent to it; it
             loses the route's devices when it reconnects and drops the route at
             its next deployment
     ImpactSummary:
