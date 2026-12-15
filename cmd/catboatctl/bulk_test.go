@@ -179,11 +179,15 @@ func TestDeviceClientAndPaths(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := stdout(t, func() error { return cmdDeviceSetClient(ctx, []string{"--subscriber", "alice", "--device", "phone", "uri"}) })
+	out, err := stdout(t, func() error {
+		return cmdDeviceSetClient(ctx, []string{"--subscriber", "alice", "--device", "phone", "uri"})
+	})
 	if err != nil || !strings.Contains(out, "device phone uses uri") {
 		t.Fatalf("set-client: %q %v", out, err)
 	}
-	out, err = stdout(t, func() error { return cmdDeviceSetClient(ctx, []string{"--subscriber", "alice", "--device", "phone", "auto"}) })
+	out, err = stdout(t, func() error {
+		return cmdDeviceSetClient(ctx, []string{"--subscriber", "alice", "--device", "phone", "auto"})
+	})
 	if err != nil || !strings.Contains(out, "no client app set") {
 		t.Fatalf("auto: %q %v", out, err)
 	}
@@ -196,7 +200,9 @@ func TestDeviceClientAndPaths(t *testing.T) {
 	if err != nil || !strings.HasSuffix(out, "?format=mihomo\n") {
 		t.Fatalf("url: %q %v", out, err)
 	}
-	out, err = stdout(t, func() error { return cmdDeviceURL(ctx, []string{"--subscriber", "alice", "--device", "phone", "--format", "auto"}) })
+	out, err = stdout(t, func() error {
+		return cmdDeviceURL(ctx, []string{"--subscriber", "alice", "--device", "phone", "--format", "auto"})
+	})
 	if err != nil || strings.Contains(out, "?format=") {
 		t.Fatalf("auto url: %q %v", out, err)
 	}
