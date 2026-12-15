@@ -14,6 +14,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 - Trojan + TLS entries are marked Preview in `devices paths`.
 - The Admin API's plan step `skip` is also set in a node replacement's plans, for the replaced Host when its Agent isn't connected.
 - The Admin API's Problem `operation_id` says it's absent for a link-sources rollout too, as for a restore resync.
+- `routes health` says a slow route's round trip was far above its median twice running, as the control plane now requires.
 
 ## 1.0.0-alpha.1
 

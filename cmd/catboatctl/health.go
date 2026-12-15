@@ -74,7 +74,7 @@ var healthReasons = map[string]string{
 	"egress_mismatch":   "traffic leaves from another address than expected",
 	"hop_failing":       "a segment fails its check",
 	"udp_failing":       "UDP does not get through end to end",
-	"slow":              "the end-to-end round trip is far above its median",
+	"slow":              "the end-to-end round trip was far above its median twice running",
 	"not_active":        "the route is not published",
 }
 
