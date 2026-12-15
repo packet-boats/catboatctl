@@ -13,6 +13,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 - `dns-credentials add`'s help and `dns-credentials list` mark Alibaba Cloud DNS (`alidns`) and Tencent Cloud DNSPod (`tencentcloud`) as Preview.
 - Trojan + TLS entries are marked Preview in `devices paths`.
 - The Admin API's plan step `skip` is also set in a node replacement's plans, for the replaced Host when its Agent isn't connected.
+- The Admin API's Problem `operation_id` says it's absent for a link-sources rollout too, as for a restore resync.
 
 ## 1.0.0-alpha.1
 

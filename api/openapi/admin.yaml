@@ -3536,7 +3536,7 @@ components:
             engine being installed and redeployed after an Agent upgrade;
             restore_resync: the Host moving to a restored database's
             configuration.
-        operation_id: { type: string, format: uuid, description: 'operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync' }
+        operation_id: { type: string, format: uuid, description: 'operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync or a link-sources rollout' }
     FieldError:
       type: object
       required: [path, code, message]
