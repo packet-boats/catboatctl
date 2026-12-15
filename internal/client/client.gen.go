@@ -695,6 +695,14 @@ const (
 	Reset  PortalLinkKind = "reset"
 )
 
+// Defines values for ProblemBusyKind.
+const (
+	ProblemBusyKindAgentUpgrade  ProblemBusyKind = "agent_upgrade"
+	ProblemBusyKindDeployment    ProblemBusyKind = "deployment"
+	ProblemBusyKindEngineSwitch  ProblemBusyKind = "engine_switch"
+	ProblemBusyKindRestoreResync ProblemBusyKind = "restore_resync"
+)
+
 // Defines values for QuotaPeriod.
 const (
 	Monthly QuotaPeriod = "monthly"
@@ -3587,14 +3595,14 @@ type PlanStep struct {
 	Revision int64        `json:"revision"`
 	Role     PlanStepRole `json:"role"`
 
-	// Skip Only in a plan that removes a route. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
+	// Skip Only in a plan that removes a route, or one of a node replacement for the Host it replaces. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
 	Skip *PlanStepSkip `json:"skip,omitempty"`
 }
 
 // PlanStepRole defines model for PlanStep.Role.
 type PlanStepRole string
 
-// PlanStepSkip Only in a plan that removes a route. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
+// PlanStepSkip Only in a plan that removes a route, or one of a node replacement for the Host it replaces. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
 type PlanStepSkip string
 
 // PortalAccount defines model for PortalAccount.
@@ -3766,10 +3774,12 @@ type PortalListenerUpdate struct {
 
 // Problem defines model for Problem.
 type Problem struct {
-	Code    string  `json:"code"`
-	Current *int64  `json:"current,omitempty"`
-	Detail  *string `json:"detail,omitempty"`
-	Edition *string `json:"edition,omitempty"`
+	// BusyKind operation_in_progress: what runs on the Host. deployment: a rollout with a step on it; agent_upgrade: an Agent upgrade or rollback while the Agent switches releases; engine_switch: the engine being installed and redeployed after an Agent upgrade; restore_resync: the Host moving to a restored database's configuration.
+	BusyKind *ProblemBusyKind `json:"busy_kind,omitempty"`
+	Code     string           `json:"code"`
+	Current  *int64           `json:"current,omitempty"`
+	Detail   *string          `json:"detail,omitempty"`
+	Edition  *string          `json:"edition,omitempty"`
 
 	// Entitlement license_limit_exceeded: the scale entitlement
 	Entitlement *string       `json:"entitlement,omitempty"`
@@ -3777,12 +3787,24 @@ type Problem struct {
 
 	// ExistingId A duplicate create: the ID of the resource that already exists
 	ExistingId *string `json:"existing_id,omitempty"`
-	Limit      *int64  `json:"limit,omitempty"`
-	RequestId  *string `json:"request_id,omitempty"`
-	Status     int     `json:"status"`
-	Title      string  `json:"title"`
-	Type       string  `json:"type"`
+
+	// HostId operation_in_progress: the Host that runs other work
+	HostId *openapi_types.UUID `json:"host_id,omitempty"`
+
+	// HostName operation_in_progress: its name
+	HostName *string `json:"host_name,omitempty"`
+	Limit    *int64  `json:"limit,omitempty"`
+
+	// OperationId operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync or a link-sources rollout
+	OperationId *openapi_types.UUID `json:"operation_id,omitempty"`
+	RequestId   *string             `json:"request_id,omitempty"`
+	Status      int                 `json:"status"`
+	Title       string              `json:"title"`
+	Type        string              `json:"type"`
 }
+
+// ProblemBusyKind operation_in_progress: what runs on the Host. deployment: a rollout with a step on it; agent_upgrade: an Agent upgrade or rollback while the Agent switches releases; engine_switch: the engine being installed and redeployed after an Agent upgrade; restore_resync: the Host moving to a restored database's configuration.
+type ProblemBusyKind string
 
 // Quota defines model for Quota.
 type Quota struct {
@@ -4606,7 +4628,7 @@ type TopologyHopRole string
 
 // UpgradeBlocker defines model for UpgradeBlocker.
 type UpgradeBlocker struct {
-	// Code upgrade_in_progress, no_agent_release, agent_newer, agent_newer_than_control_plane, agent_upgrade_unsupported (an Agent too old to upgrade itself: install the new one by hand once), host_decommissioned, host_offline, deployment_in_progress (only when the engine restarts), up_to_date
+	// Code upgrade_in_progress, no_agent_release, agent_newer, agent_newer_than_control_plane, agent_upgrade_unsupported (an Agent too old to upgrade itself: install the new one by hand once), host_decommissioned, host_offline, deployment_in_progress (only when the engine restarts: a rollout or a restore resync runs on the Host), up_to_date
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
