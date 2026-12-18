@@ -279,8 +279,8 @@ func decode[T any](resp *http.Response, err error) (T, error) {
 	if resp.StatusCode >= 300 {
 		e := &apiError{Status: resp.StatusCode}
 		if json.Unmarshal(body, &e.Problem) != nil || e.Code == "" {
-			e.Title, e.Code = resp.Status, "http_error"
-			d := strings.TrimSpace(string(body))
+			e.Problem = client.Problem{Title: resp.Status, Code: "http_error"}
+			d := notFromAPI(resp, body)
 			e.Detail = &d
 		}
 		return v, e
@@ -289,6 +289,26 @@ func decode[T any](resp *http.Response, err error) (T, error) {
 		err = json.Unmarshal(body, &v)
 	}
 	return v, err
+}
+
+// notFromAPI says what an error response that isn't the Admin API's
+// problem+json was. Cloudflare Access refuses a request without a valid
+// token with 403 and its own page when the application has no sign-in to
+// send it to (only a Service Auth policy, or strict service token checks),
+// and a proxy in front may answer with its own page: neither page is a
+// message, so only plain text is passed on.
+func notFromAPI(resp *http.Response, body []byte) string {
+	html := strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") ||
+		bytes.HasPrefix(bytes.ToLower(bytes.TrimSpace(body)), []byte("<!doctype html")) ||
+		bytes.HasPrefix(bytes.ToLower(bytes.TrimSpace(body)), []byte("<html"))
+	switch {
+	case (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && html && bytes.Contains(body, []byte("Cloudflare Access")):
+		return "Cloudflare Access refused the request; log in again with --access-service-token-id, or with --access-cloudflared after cloudflared access login. " +
+			"If you did, check that the service token is current and that the application's policy lets it in (Service Auth)"
+	case html:
+		return "the answer is a web page, not the Admin API's: check --server and any proxy in front of the console"
+	}
+	return strings.TrimSpace(string(body))
 }
 
 func btoi(b bool) int {

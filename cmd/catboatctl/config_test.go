@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -122,6 +123,42 @@ func TestAccessSignInRedirect(t *testing.T) {
 	defer func() { systemRoots = old }()
 	if err := call(t, &Config{Server: srv.URL, PublicCA: true}); err == nil || !strings.Contains(err.Error(), "Cloudflare Access sent the request to its sign-in page") {
 		t.Errorf("redirect to Access: %v", err)
+	}
+}
+
+// Access answers 403 with its own page, no redirect, when the application
+// has only a Service Auth policy, as one in a lab on Cloudflare did.
+func TestAccessRefused(t *testing.T) {
+	page := `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Error ・ Cloudflare Access</title></head><body>Forbidden</body></html>`
+	for _, tc := range []struct {
+		name, ctype, body string
+		status            int
+		want              string
+	}{
+		{"Access", "text/html; charset=utf-8", page, http.StatusForbidden, "Cloudflare Access refused the request"},
+		{"Access, no content type", "", page, http.StatusUnauthorized, "Cloudflare Access refused the request"},
+		{"another page", "text/html", "<html><body>502 Bad Gateway</body></html>", http.StatusBadGateway, "the answer is a web page, not the Admin API's"},
+		{"plain text", "text/plain", "upstream connect error\n", http.StatusServiceUnavailable, ": upstream connect error"},
+	} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tc.ctype != "" {
+				w.Header().Set("Content-Type", tc.ctype)
+			}
+			w.WriteHeader(tc.status)
+			io.WriteString(w, tc.body)
+		}))
+		old := systemRoots
+		systemRoots = srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+		err := call(t, &Config{Server: srv.URL, PublicCA: true})
+		systemRoots = old
+		srv.Close()
+		var ae *apiError
+		if !errors.As(err, &ae) || ae.Status != tc.status || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "<html") {
+			t.Errorf("%s: the page is in the message: %v", tc.name, err)
+		}
 	}
 }
 

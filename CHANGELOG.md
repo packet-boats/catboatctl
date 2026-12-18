@@ -16,6 +16,10 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 - The Admin API's Problem `operation_id` says it's absent for a link-sources rollout too, as for a restore resync.
 - `routes health` says a slow route's round trip was far above its median twice running, as the control plane now requires.
 
+### Fixed
+
+- When Cloudflare Access refuses a request with 403 instead of sending it to its sign-in page, as it does for an application with only a Service Auth policy, catboatctl says Access refused it and how to log in again. Before, it printed Access's whole web page. Any other web page in place of the Admin API's answer is named as such, not printed.
+
 ## 1.0.0-alpha.1
 
 The first pre-release, for internal testing only.
