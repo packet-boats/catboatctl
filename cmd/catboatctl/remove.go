@@ -93,7 +93,7 @@ func printHostRemoval(r client.HostRemoval) {
 		fmt.Println("to remove it now, run as root on the Host: catboat-agent uninstall --force")
 	case client.HostRemovalAgentUpgradeRequired:
 		fmt.Println("this Agent is too old to clean up on its own: it is refused from now on and its engine keeps running;")
-		fmt.Println("remove it by hand on the Host, as the documentation's Remove a Host page shows")
+		fmt.Println("remove it by hand on the Host, as the documentation's \"Remove a host, node or route\" page shows")
 	}
 }
 

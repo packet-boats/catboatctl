@@ -2,6 +2,12 @@
 
 What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) are for Packet Boats' own testing and are not published.
 
+## 1.0.0-rc.1
+
+### Fixed
+
+- When an Agent is too old to clean up after `hosts remove`, catboatctl names the documentation page by its title, "Remove a host, node or route". Before, it called it "Remove a Host".
+
 ## 1.0.0-beta.1
 
 ### Added
