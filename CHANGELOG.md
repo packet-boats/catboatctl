@@ -2,6 +2,12 @@
 
 What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) are for Packet Boats' own testing and are not published.
 
+## 1.0.0
+
+The first public release of `catboatctl`. It has the same code as 1.0.0-rc.1: nothing has changed since. Catboat 1.0.0's server package includes it.
+
+`catboatctl` is the command line client for the Catboat Admin API, for Linux and macOS on amd64 and arm64; on macOS it needs macOS 13 Ventura or later. It signs in to the control plane, prints the one-line install command for a Host, imports external SOCKS5 and HTTP proxy Nodes, applies routes (validate, plan, confirm, apply, follow), manages subscribers, devices and the routes assigned to them, and exports a device's configuration and subscription URL. `api/openapi/admin.yaml` is the Admin API contract that `catboat-server` and `catboatctl` are generated from.
+
 ## 1.0.0-rc.1
 
 ### Fixed
