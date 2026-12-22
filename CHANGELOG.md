@@ -2,6 +2,10 @@
 
 What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) are for Packet Boats' own testing and are not published.
 
+## 1.0.1
+
+It has the same code as 1.0.0: nothing has changed since. Catboat 1.0.1's server package includes it.
+
 ## 1.0.0
 
 The first public release of `catboatctl`. It has the same code as 1.0.0-rc.1: nothing has changed since. Catboat 1.0.0's server package includes it.
