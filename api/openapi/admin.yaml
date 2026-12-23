@@ -6566,7 +6566,7 @@ components:
       type: object
       required: [source, state]
       properties:
-        source: { type: string, enum: [acme, uploaded] }
+        source: { type: string, enum: [acme, uploaded, installation], description: 'installation: issued by the installation CA for a tunnel on the control plane, such as Cloudflare Tunnel, and renewed by it' }
         state: { type: string, description: 'issuing, active, failed, renewing, renew_failed or expired' }
         dns_names:
           type: array
@@ -6585,7 +6585,7 @@ components:
       type: object
       required: [source]
       properties:
-        source: { type: string, enum: [acme, uploaded] }
+        source: { type: string, enum: [acme, uploaded, installation], description: 'installation: a certificate from the installation CA, issued at once and renewed two thirds into its 90 days; only while the portal listener is on a loopback address, for a tunnel on this machine that checks it against pki/ca.crt' }
         certificate_pem: { type: string, description: 'uploaded: the certificate chain, leaf first' }
         private_key_pem: { type: string, description: 'uploaded: its key; sealed, and never returned' }
         dns_credential_id: { type: string, format: uuid, description: 'acme: the DNS credential for DNS-01; its zones must hold the name' }

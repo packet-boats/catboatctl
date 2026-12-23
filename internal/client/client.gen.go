@@ -667,14 +667,16 @@ const (
 
 // Defines values for PortalCertificateSource.
 const (
-	PortalCertificateSourceAcme     PortalCertificateSource = "acme"
-	PortalCertificateSourceUploaded PortalCertificateSource = "uploaded"
+	PortalCertificateSourceAcme         PortalCertificateSource = "acme"
+	PortalCertificateSourceInstallation PortalCertificateSource = "installation"
+	PortalCertificateSourceUploaded     PortalCertificateSource = "uploaded"
 )
 
 // Defines values for PortalCertificateUpdateSource.
 const (
-	PortalCertificateUpdateSourceAcme     PortalCertificateUpdateSource = "acme"
-	PortalCertificateUpdateSourceUploaded PortalCertificateUpdateSource = "uploaded"
+	PortalCertificateUpdateSourceAcme         PortalCertificateUpdateSource = "acme"
+	PortalCertificateUpdateSourceInstallation PortalCertificateUpdateSource = "installation"
+	PortalCertificateUpdateSourceUploaded     PortalCertificateUpdateSource = "uploaded"
 )
 
 // Defines values for PortalDomainKind.
@@ -3721,21 +3723,23 @@ type PortalCertificate struct {
 	Failures      *int              `json:"failures,omitempty"`
 
 	// HasSct Uploaded: the certificate carries SCTs, so its names are in the public Certificate Transparency logs
-	HasSct        *bool                   `json:"has_sct,omitempty"`
-	Issuer        *string                 `json:"issuer,omitempty"`
-	LastError     *string                 `json:"last_error,omitempty"`
-	NextAttemptAt *time.Time              `json:"next_attempt_at,omitempty"`
-	NotAfter      *time.Time              `json:"not_after,omitempty"`
-	NotBefore     *time.Time              `json:"not_before,omitempty"`
-	RenewAfter    *time.Time              `json:"renew_after,omitempty"`
-	Serial        *string                 `json:"serial,omitempty"`
-	Source        PortalCertificateSource `json:"source"`
+	HasSct        *bool      `json:"has_sct,omitempty"`
+	Issuer        *string    `json:"issuer,omitempty"`
+	LastError     *string    `json:"last_error,omitempty"`
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+	NotAfter      *time.Time `json:"not_after,omitempty"`
+	NotBefore     *time.Time `json:"not_before,omitempty"`
+	RenewAfter    *time.Time `json:"renew_after,omitempty"`
+	Serial        *string    `json:"serial,omitempty"`
+
+	// Source installation: issued by the installation CA for a tunnel on the control plane, such as Cloudflare Tunnel, and renewed by it
+	Source PortalCertificateSource `json:"source"`
 
 	// State issuing, active, failed, renewing, renew_failed or expired
 	State string `json:"state"`
 }
 
-// PortalCertificateSource defines model for PortalCertificate.Source.
+// PortalCertificateSource installation: issued by the installation CA for a tunnel on the control plane, such as Cloudflare Tunnel, and renewed by it
 type PortalCertificateSource string
 
 // PortalCertificateUpdate defines model for PortalCertificateUpdate.
@@ -3756,11 +3760,13 @@ type PortalCertificateUpdate struct {
 	DnsCredentialId *openapi_types.UUID `json:"dns_credential_id,omitempty"`
 
 	// PrivateKeyPem uploaded: its key; sealed, and never returned
-	PrivateKeyPem *string                       `json:"private_key_pem,omitempty"`
-	Source        PortalCertificateUpdateSource `json:"source"`
+	PrivateKeyPem *string `json:"private_key_pem,omitempty"`
+
+	// Source installation: a certificate from the installation CA, issued at once and renewed two thirds into its 90 days; only while the portal listener is on a loopback address, for a tunnel on this machine that checks it against pki/ca.crt
+	Source PortalCertificateUpdateSource `json:"source"`
 }
 
-// PortalCertificateUpdateSource defines model for PortalCertificateUpdate.Source.
+// PortalCertificateUpdateSource installation: a certificate from the installation CA, issued at once and renewed two thirds into its 90 days; only while the portal listener is on a loopback address, for a tunnel on this machine that checks it against pki/ca.crt
 type PortalCertificateUpdateSource string
 
 // PortalDomain defines model for PortalDomain.

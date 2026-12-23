@@ -40,6 +40,7 @@ func init() {
 	register("portal-domains remove", "HOSTNAME [--yes]: stop answering for a name; URLs on it stop working (tenant_owner)", cmdPortalDomainRemove)
 	register("portal-domains cert-upload", "HOSTNAME --cert FILE --key FILE: give a portal domain your certificate (tenant_owner)", cmdPortalCertUpload)
 	register("portal-domains cert-acme", "HOSTNAME --dns-credential C [--directory URL] [--acknowledge-public-hostname] [--agree-to-terms]: get a portal domain a certificate through DNS-01 (tenant_owner)", cmdPortalCertACME)
+	register("portal-domains cert-installation", "HOSTNAME: give a portal domain a certificate from the installation CA, for a tunnel on the control plane such as Cloudflare Tunnel (tenant_owner)", cmdPortalCertInstallation)
 	register("portal-domains cert-renew", "HOSTNAME: renew a portal domain's ACME certificate now (tenant_owner)", cmdPortalCertRenew)
 }
 
@@ -692,6 +693,20 @@ func cmdPortalCertACME(ctx context.Context, args []string) error {
 		return orJSON(out, err)
 	}
 	fmt.Println("requested; the control plane is getting the certificate. catboatctl portal show shows how it goes")
+	return nil
+}
+
+func cmdPortalCertInstallation(ctx context.Context, args []string) error {
+	c, d, err := domainArg(ctx, "portal-domains cert-installation", args, nil)
+	if err != nil {
+		return err
+	}
+	out, err := decode[client.PortalDomain](c.UpdatePortalDomainCertificate(ctx, d.Id, client.PortalCertificateUpdate{Source: "installation"}))
+	if err != nil || output == "json" {
+		return orJSON(out, err)
+	}
+	printPortalCert(out)
+	fmt.Println("browsers don't trust it: it is for a tunnel's connector on the control plane, which checks it against pki/ca.crt. The control plane renews it")
 	return nil
 }
 

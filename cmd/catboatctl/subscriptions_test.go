@@ -223,11 +223,14 @@ func TestPortalCommands(t *testing.T) {
 	if _, err := stdout(t, func() error { return cmdPortalCertACME(ctx, []string{"SUB.example.com.", "--dns-credential", "lab"}) }); err != nil {
 		t.Fatal(err)
 	}
+	if out, err := stdout(t, func() error { return cmdPortalCertInstallation(ctx, []string{"sub.example.com"}) }); err != nil || !strings.Contains(out, "pki/ca.crt") {
+		t.Fatalf("installation: %q %v", out, err)
+	}
 	if err := cmdPortalCertRenew(ctx, []string{"other.example.com"}); err == nil {
 		t.Fatal("an unknown domain")
 	}
 	reqs := ss.requests()
-	if len(reqs) != 4 || reqs[0] != `PUT /v1/portal {"enabled":true,"listen_address":":8443","public_port":8443}` ||
+	if len(reqs) != 5 || !strings.HasSuffix(reqs[4], ` {"source":"installation"}`) || reqs[0] != `PUT /v1/portal {"enabled":true,"listen_address":":8443","public_port":8443}` ||
 		reqs[1] != `PUT /v1/portal {"enabled":false,"public_port":null}` ||
 		!strings.Contains(reqs[2], `"source":"uploaded"`) || !strings.Contains(reqs[2], `"private_key_pem":"-----BEGIN PRIVATE KEY-----\n"`) ||
 		!strings.Contains(reqs[3], `"acknowledge_public_hostname":true`) || !strings.Contains(reqs[3], `"dns_credential_id":"`+credID+`"`) {
