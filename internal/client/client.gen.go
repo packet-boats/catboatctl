@@ -2069,6 +2069,11 @@ type ConsoleCertificateUpdate struct {
 	Source string `json:"source"`
 }
 
+// ConsolePreferences defines model for ConsolePreferences.
+type ConsolePreferences struct {
+	GetStartedHidden *bool `json:"get_started_hidden,omitempty"`
+}
+
 // Credential defines model for Credential.
 type Credential struct {
 	// ClientType The client app the device uses, as the subscriber or operator said when adding it: sing-box apps (singbox), mihomo and Clash Meta apps (mihomo), or other apps that import share links (uri). Its URL and QR code are shown with ?format= for that app; absent when not said, and the app is then told by its User-Agent at each pull.
@@ -2617,6 +2622,31 @@ type FieldError struct {
 
 	// Path JSON Pointer
 	Path string `json:"path"`
+}
+
+// GetStarted defines model for GetStarted.
+type GetStarted struct {
+	// Hidden The operator hid the list; it also goes once every step is done or skipped
+	Hidden bool             `json:"hidden"`
+	Steps  []GetStartedStep `json:"steps"`
+}
+
+// GetStartedStep defines model for GetStartedStep.
+type GetStartedStep struct {
+	// Count How many there are of what the step counts, such as ready Hosts
+	Count *int `json:"count,omitempty"`
+
+	// Detail What was found, or what is missing, as a code the console words: server_none, server_not_ready, server_ready; route_none, route_unverified, route_verified; device_none, device_no_route, device_ready; subscription_none, subscription_needs_listener, subscription_fetched; online_none, online_failing, online_passing, online_ssh_tunnel.
+	Detail string `json:"detail"`
+
+	// Href The console page that does the step, for roles that can
+	Href *string `json:"href,omitempty"`
+
+	// Id server, route, device, subscription or online
+	Id string `json:"id"`
+
+	// State done, todo or skipped
+	State string `json:"state"`
 }
 
 // HAAddOn The control plane high availability add-on of a Business License
@@ -5325,6 +5355,9 @@ type ActivateLicenseJSONRequestBody = LicenseActivate
 // ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
 type ImportLicenseJSONRequestBody = LicenseImport
 
+// UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
+type UpdateMyPreferencesJSONRequestBody = ConsolePreferences
+
 // CreateMemberJSONRequestBody defines body for CreateMember for application/json ContentType.
 type CreateMemberJSONRequestBody = MemberCreate
 
@@ -5698,6 +5731,9 @@ type ClientInterface interface {
 	// DeleteDNSCredential request
 	DeleteDNSCredential(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetGetStarted request
+	GetGetStarted(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListHosts request
 	ListHosts(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -5815,6 +5851,11 @@ type ClientInterface interface {
 
 	// RefreshLicense request
 	RefreshLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMyPreferencesWithBody request with any body
+	UpdateMyPreferencesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateMyPreferences(ctx context.Context, body UpdateMyPreferencesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMembers request
 	ListMembers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7068,6 +7109,18 @@ func (c *Client) DeleteDNSCredential(ctx context.Context, id ID, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetGetStarted(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGetStartedRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListHosts(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListHostsRequest(c.Server, params)
 	if err != nil {
@@ -7574,6 +7627,30 @@ func (c *Client) ImportLicense(ctx context.Context, body ImportLicenseJSONReques
 
 func (c *Client) RefreshLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefreshLicenseRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateMyPreferencesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMyPreferencesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateMyPreferences(ctx context.Context, body UpdateMyPreferencesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMyPreferencesRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -11192,6 +11269,33 @@ func NewDeleteDNSCredentialRequest(server string, id ID) (*http.Request, error) 
 	return req, nil
 }
 
+// NewGetGetStartedRequest generates requests for GetGetStarted
+func NewGetGetStartedRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/get-started")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListHostsRequest generates requests for ListHosts
 func NewListHostsRequest(server string, params *ListHostsParams) (*http.Request, error) {
 	var err error
@@ -12672,6 +12776,46 @@ func NewRefreshLicenseRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateMyPreferencesRequest calls the generic UpdateMyPreferences builder with application/json body
+func NewUpdateMyPreferencesRequest(server string, body UpdateMyPreferencesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateMyPreferencesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateMyPreferencesRequestWithBody generates requests for UpdateMyPreferences with any type of body
+func NewUpdateMyPreferencesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/me/preferences")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -17568,6 +17712,9 @@ type ClientWithResponsesInterface interface {
 	// DeleteDNSCredentialWithResponse request
 	DeleteDNSCredentialWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteDNSCredentialResponse, error)
 
+	// GetGetStartedWithResponse request
+	GetGetStartedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetGetStartedResponse, error)
+
 	// ListHostsWithResponse request
 	ListHostsWithResponse(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*ListHostsResponse, error)
 
@@ -17685,6 +17832,11 @@ type ClientWithResponsesInterface interface {
 
 	// RefreshLicenseWithResponse request
 	RefreshLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshLicenseResponse, error)
+
+	// UpdateMyPreferencesWithBodyWithResponse request with any body
+	UpdateMyPreferencesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyPreferencesResponse, error)
+
+	UpdateMyPreferencesWithResponse(ctx context.Context, body UpdateMyPreferencesJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyPreferencesResponse, error)
 
 	// ListMembersWithResponse request
 	ListMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMembersResponse, error)
@@ -19289,6 +19441,29 @@ func (r DeleteDNSCredentialResponse) StatusCode() int {
 	return 0
 }
 
+type GetGetStartedResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *GetStarted
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGetStartedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGetStartedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListHostsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -20044,6 +20219,29 @@ func (r RefreshLicenseResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RefreshLicenseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateMyPreferencesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ConsolePreferences
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateMyPreferencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateMyPreferencesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -23026,6 +23224,15 @@ func (c *ClientWithResponses) DeleteDNSCredentialWithResponse(ctx context.Contex
 	return ParseDeleteDNSCredentialResponse(rsp)
 }
 
+// GetGetStartedWithResponse request returning *GetGetStartedResponse
+func (c *ClientWithResponses) GetGetStartedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetGetStartedResponse, error) {
+	rsp, err := c.GetGetStarted(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGetStartedResponse(rsp)
+}
+
 // ListHostsWithResponse request returning *ListHostsResponse
 func (c *ClientWithResponses) ListHostsWithResponse(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*ListHostsResponse, error) {
 	rsp, err := c.ListHosts(ctx, params, reqEditors...)
@@ -23400,6 +23607,23 @@ func (c *ClientWithResponses) RefreshLicenseWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseRefreshLicenseResponse(rsp)
+}
+
+// UpdateMyPreferencesWithBodyWithResponse request with arbitrary body returning *UpdateMyPreferencesResponse
+func (c *ClientWithResponses) UpdateMyPreferencesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyPreferencesResponse, error) {
+	rsp, err := c.UpdateMyPreferencesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMyPreferencesResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateMyPreferencesWithResponse(ctx context.Context, body UpdateMyPreferencesJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyPreferencesResponse, error) {
+	rsp, err := c.UpdateMyPreferences(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMyPreferencesResponse(rsp)
 }
 
 // ListMembersWithResponse request returning *ListMembersResponse
@@ -26362,6 +26586,39 @@ func ParseDeleteDNSCredentialResponse(rsp *http.Response) (*DeleteDNSCredentialR
 	return response, nil
 }
 
+// ParseGetGetStartedResponse parses an HTTP response from a GetGetStartedWithResponse call
+func ParseGetGetStartedResponse(rsp *http.Response) (*GetGetStartedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGetStartedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetStarted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListHostsResponse parses an HTTP response from a ListHostsWithResponse call
 func ParseListHostsResponse(rsp *http.Response) (*ListHostsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -27454,6 +27711,39 @@ func ParseRefreshLicenseResponse(rsp *http.Response) (*RefreshLicenseResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateMyPreferencesResponse parses an HTTP response from a UpdateMyPreferencesWithResponse call
+func ParseUpdateMyPreferencesResponse(rsp *http.Response) (*UpdateMyPreferencesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateMyPreferencesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConsolePreferences
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

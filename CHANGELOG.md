@@ -7,6 +7,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 ### Added
 
 - `catboatctl members setup-link MEMBER` makes a new one-time setup link for a member, with which they choose a new password and add a new authenticator app, such as after losing either one. It replaces the member's earlier link; their current password and app keep working until the new link is used. Platform admins only. The Admin API contract adds `POST /v1/members/{id}:setup-link`, and the two calls the console's setup page makes, `POST /v1/account-setup:begin` and `POST /v1/account-setup:complete`, which need no sign-in: the link is the credential.
+- The Admin API contract describes the console's Get started list, `GET /v1/get-started` (each step's state, detail and link), and `PUT /v1/me/preferences`, an operator's own console preferences such as `get_started_hidden`. catboatctl has no command for them.
 
 ### Changed
 

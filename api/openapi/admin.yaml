@@ -2684,6 +2684,41 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/get-started:
+    get:
+      operationId: getGetStarted
+      summary: The console home's Get started list, each step worked out from what the installation holds now
+      description: >-
+        Five steps, in any order: server (a Host is ready), route (a route is published and its
+        last change was verified), device (a subscriber's device holds a route), subscription
+        (a device's subscription URL was fetched by a client) and online (every public access
+        check passes, or the installation is reached through an SSH tunnel, which skips it).
+        The first four count the caller's tenant; online is the installation's. href, the page
+        that does the step, is there for the roles that can do it: platform_admin and
+        tenant_owner, and for online platform_admin only. hidden is the caller's own choice.
+      responses:
+        '200':
+          description: Get started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GetStarted' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/preferences:
+    put:
+      operationId: updateMyPreferences
+      summary: The signed-in operator's own console preferences, such as hiding the Get started list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsolePreferences' }
+      responses:
+        '200':
+          description: The preferences as stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsolePreferences' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/tenants:
     get:
       operationId: listTenants
@@ -6041,6 +6076,34 @@ components:
       properties:
         login: { type: string }
         session_expires_at: { type: string, format: date-time }
+    GetStarted:
+      type: object
+      required: [steps, hidden]
+      properties:
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/GetStartedStep' }
+        hidden: { type: boolean, description: 'The operator hid the list; it also goes once every step is done or skipped' }
+    GetStartedStep:
+      type: object
+      required: [id, state, detail]
+      properties:
+        id: { type: string, description: 'server, route, device, subscription or online' }
+        state: { type: string, description: 'done, todo or skipped' }
+        detail:
+          type: string
+          description: >-
+            What was found, or what is missing, as a code the console words: server_none,
+            server_not_ready, server_ready; route_none, route_unverified, route_verified;
+            device_none, device_no_route, device_ready; subscription_none,
+            subscription_needs_listener, subscription_fetched; online_none, online_failing,
+            online_passing, online_ssh_tunnel.
+        count: { type: integer, description: 'How many there are of what the step counts, such as ready Hosts' }
+        href: { type: string, description: "The console page that does the step, for roles that can" }
+    ConsolePreferences:
+      type: object
+      properties:
+        get_started_hidden: { type: boolean }
     TenantCreate:
       type: object
       required: [name, owner_login]
