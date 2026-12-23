@@ -297,6 +297,52 @@ the entry its configuration connects to, each hop with its Host's or Node's
 state, and whether the entry Host has the device's current key (`on_host`,
 `waiting`, `host_offline`, `not_deployed` or `inactive`).
 
+### Moving from an existing sing-box server
+
+Shared entry listeners let several routes use one port: each device's
+credential picks its route. Devices can keep the credentials they used
+before, so clients don't need new configurations.
+
+```sh
+# On your own machine, with a copy of each server's configuration
+catboatctl migrate plan --from-singbox vps-a=old-a.json --from-singbox vps-b=old-b.json -o migration.json
+# Read the notes it prints, then check and edit migration.json (it holds keys: mode 0600)
+catboatctl migrate apply migration.json      # listeners stay disabled; routes, devices and credentials are set up
+# A Host at a time, when you are ready to move its clients
+catboatctl listeners update vps-a-vless-443 --enable
+catboatctl listeners update vps-a-hy2-443 --enable
+catboatctl listeners apply vps-a-vless-443 --take-over-unit sing-box
+rm migration.json
+```
+
+`migrate plan` reads VLESS + REALITY, Hysteria2, Trojan and Shadowsocks 2022
+inbounds, their users, the `auth_user` route rules and the outbounds they
+lead to. Each inbound becomes a listener on the Host you name for that file.
+Each outbound becomes a route on that listener: `direct` leaves from the Host
+and a SOCKS5 or HTTP outbound becomes a Node. Each user becomes a device, one
+subscriber each. The same user name within a file, or the same credential
+value in several files, is one device. The file is not uploaded: `migrate
+apply` only sends what it lists through the Admin API, and running it again
+skips what already exists. Inbounds Catboat doesn't serve (other protocols,
+older Shadowsocks ciphers, WebSocket or gRPC transports) are left out with a
+note, and so are rules on anything other than `inbound` and `auth_user`.
+
+`listeners apply` plans every pending listener change on the Host. When
+another process holds a port, the plan names it and its systemd unit.
+`--take-over-unit` has the Agent stop and disable that unit, start Catboat's
+listeners and verify them. If verification doesn't pass within 60 seconds,
+the Agent stops the new listeners and starts the unit again. Clients
+reconnect, and connections open at the switch are dropped. Services in
+containers can't be taken over: stop them first.
+
+A device with an imported credential shows it as imported. Several clients
+that shared one credential are one device to Catboat, with one device slot
+and one usage. Rotating a device's key, or `devices revert-credential`, moves
+it to a key Catboat derives, and the old one keeps working for the usual
+grace. `devices import-credential` imports one value by hand. A Shadowsocks
+2022 inbound with a single key (no users) becomes a single-key listener
+(Preview), which serves one device on one route.
+
 ### Routes for many subscribers
 
 `assignments bulk` adds routes to, or takes them from, every device of many

@@ -789,6 +789,171 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RealityCheckList' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/listeners:
+    get:
+      operationId: listEntryListeners
+      summary: The Host's shared entry listeners, with the routes on each (1.1)
+      description: >-
+        A route whose spec names a listener in access.listenerRef shares it
+        with the other routes that do, and the login picks the route. A
+        route without one has an entry of its own, as in 1.0; those are not
+        listed here.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Listeners
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/EntryListener' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createEntryListener
+      summary: Make a shared entry listener on the Host (1.1). Audited as entry_listener.create.
+      description: >-
+        Nothing is deployed yet. The Host listens once the listener is
+        enabled and a route that names it is published; enabling it is a
+        deployment of its own (POST /v1/listeners/{id}:plan), which can
+        take over the service that holds the port now. Material is
+        generated unless secrets imports it: an imported value left the
+        Host before, so the listener says material_source imported, and a
+        rotation once clients are updated is worth it. Hysteria2 and Trojan
+        listeners take an entry certificate by certificate_id. 409
+        port_in_use when another listener of the Host has the same
+        address, transport and port (a TCP and a UDP listener can share a
+        port number); a process on the Host holding the port is not an
+        error here, the listener's plan names it. 422 invalid_fields with
+        code invalid_material when an imported value doesn't fit the kind.
+        409 agent_upgrade_required when the Host's Agent lacks
+        listener_routing (or ss2022_single_key for a single-key listener).
+        The audit event records fingerprints of imported values, never the
+        values. Not open to AI agent tokens.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntryListenerWrite' }
+      responses:
+        '201':
+          description: Listener
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryListener' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/listeners:
+    get:
+      operationId: listAllEntryListeners
+      summary: The tenant's shared entry listeners, on every Host (1.1)
+      parameters:
+        - $ref: '#/components/parameters/ListName'
+        - name: host_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Listeners
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/EntryListener' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/listeners/{id}:
+    get:
+      operationId: getEntryListener
+      summary: A shared entry listener, without its secrets, and the routes and devices on it
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Listener
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryListener' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateEntryListener
+      summary: Change a listener's settings, rotate or import its material, or enable or disable it. Audited as entry_listener.update.
+      description: >-
+        If-Match carries the version read (412 etag_mismatch). The change
+        waits as the listener's pending revision until its plan is applied
+        (POST /v1/listeners/{id}:plan); pending says what it holds. A new
+        port, site, key or certificate reaches every route and device on
+        the listener at once, and their clients need the new values.
+        Disabling stops the Host listening at the next deployment; the
+        routes stay published. Not open to AI agent tokens for secrets.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntryListenerUpdate' }
+      responses:
+        '200':
+          description: Listener
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryListener' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteEntryListener
+      summary: Delete a listener no route names. Audited as entry_listener.delete.
+      description: >-
+        409 resource_in_use while a route names it, published or in a
+        draft. A listener the Host listens on stops at the Host's next
+        deployment.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/listeners/{id}:plan:
+    post:
+      operationId: planEntryListener
+      summary: A deployment plan for the listener's pending revision, or to listen for the first time
+      description: >-
+        Plans of kind listener deploy the listener's Host with every pending
+        listener change on it, this listener's and its other listeners':
+        each as it would be, enabled or not, with its pending settings and
+        material, and the routes that name it. So a migration enables all of
+        a Host's listeners and applies one plan, which takes over the old
+        service once for all their ports. Before planning, the control plane asks the
+        Agent whether the listener's ports are free (port_probes); a port
+        that another process holds is listed in impact.port_conflicts with
+        the process and its systemd unit, and applying then needs that unit
+        in take_over, else 409 port_in_use. When the Agent can't be asked
+        (offline, or without port_probes) the plan has the warning
+        port_check_unavailable and the Agent's own check refuses a busy
+        port at prepare. 409 nothing_to_deploy when the listener has no
+        pending revision and the Host already serves it as it is.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '201':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeploymentPlan' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/latency-matrix:
     get:
       operationId: getLatencyMatrix
@@ -2023,6 +2188,82 @@ paths:
         - $ref: '#/components/parameters/CredentialID'
       responses:
         '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/subscribers/{id}/credentials/{credential_id}/routes/{route_id}/imported-credential:
+    get:
+      operationId: getImportedCredential
+      summary: Whether the device uses an imported credential on a route, without the value (1.1)
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+        - $ref: '#/components/parameters/RouteID'
+      responses:
+        '200':
+          description: The imported credential
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportedCredential' }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: importCredential
+      summary: Let the device keep the credential it used before Catboat on a route (1.1). Audited as credential.import.
+      description: >-
+        For a device moving from a server Catboat took over: its client
+        keeps working unchanged. The route must name a shared listener (409
+        listener_required); it may be published or not yet, and the listener
+        enabled or not. The value fits the listener's kind, else 422
+        invalid_fields with code invalid_credential: a UUID for VLESS
+        (stored lower case), 1-128 printable characters for Hysteria2 and
+        Trojan, a Base64 key of the method's length for Shadowsocks 2022.
+        Values are compared by a keyed fingerprint, never as text: 409
+        credential_conflict when another device has it on the same listener
+        (credential_id and route_instance_id name it); the same value on
+        another listener or Host is allowed and answered with the warning
+        credential_reused and where. A single-key Shadowsocks 2022 listener
+        holds one device on one route: 422 single_key_limit for a second.
+        A device whose imported value several clients share is one device
+        to Catboat: one device slot, one usage and quota, and leak detection
+        may flag the shared key (its alerts say the key is imported). The
+        value is never returned or logged, and the audit event records its
+        fingerprint. Not open to AI agent tokens.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+        - $ref: '#/components/parameters/RouteID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value: { type: string, writeOnly: true, maxLength: 256 }
+      responses:
+        '200':
+          description: Imported
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportedCredential' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: revertImportedCredential
+      summary: Move the device to a credential Catboat derives on the route. Audited as credential.import_revert.
+      description: >-
+        The imported value keeps working for the grace of a routine key
+        rotation (24 hours, or until 10 minutes after the device's next
+        pull) unless grace=false, as after a leak. A routine rotation of the
+        device's key (:rotate-key) does the same for every route.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/CredentialID'
+        - $ref: '#/components/parameters/RouteID'
+        - name: grace
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '204': { description: Reverted }
         default: { $ref: '#/components/responses/Problem' }
   /v1/subscribers/{id}/usage:
     get:
@@ -3602,6 +3843,12 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    RouteID:
+      name: route_id
+      in: path
+      required: true
+      description: A route instance's ID
+      schema: { type: string, format: uuid }
     UserCode:
       name: user_code
       in: path
@@ -3714,6 +3961,175 @@ components:
             restore_resync: the Host moving to a restored database's
             configuration.
         operation_id: { type: string, format: uuid, description: 'operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync or a link-sources rollout' }
+    EntryListener:
+      type: object
+      required: [id, host_id, name, kind, port, transports, ip_family, enabled, settings, material_source, revision, routes, devices, created_at]
+      description: >-
+        A shared entry listener (1.1): one port, protocol and material on a
+        Host that several routes use, each device logging in with its
+        credential for a route. Secrets are never returned.
+      properties:
+        id: { type: string, format: uuid }
+        host_id: { type: string, format: uuid }
+        name: { type: string, description: 'Unique in the tenant; routes name it in access.listenerRef' }
+        kind: { $ref: '#/components/schemas/EntryListenerKind' }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        transports:
+          type: array
+          description: 'tcp, udp or both; Hysteria2 is udp only, VLESS and Trojan tcp only'
+          items: { type: string, enum: [tcp, udp] }
+        ip_family: { type: string, enum: [ipv4, dual, ipv6] }
+        enabled: { type: boolean, description: 'The Host listens once enabled and a route names it; a disabled listener keeps its routes published' }
+        listening: { type: boolean, description: 'The Host serves it now: the deployed revision is enabled and a route names it' }
+        settings: { $ref: '#/components/schemas/EntryListenerSettings' }
+        material_source:
+          type: string
+          enum: [generated, imported]
+          description: 'imported: some key or password came from outside Catboat; rotate it once clients are updated'
+        imported_material:
+          type: array
+          description: The material that was imported, by name
+          items: { type: string, enum: [reality_private_key, salamander_password, ss_server_key] }
+        reality_public_key: { type: string, description: 'vless-reality: the public key clients use' }
+        revision: { type: integer, format: int64, description: The deployed revision; a route revision records the listener revision it was published with }
+        pending:
+          type: object
+          description: What the next plan of the listener deploys, when something changed since
+          properties:
+            revision: { type: integer, format: int64 }
+            fields:
+              type: array
+              description: 'The changed fields, such as port, enabled, settings.reality.server_name or secrets.reality_private_key'
+              items: { type: string }
+        routes:
+          type: array
+          items:
+            type: object
+            required: [route_instance_id, name]
+            properties:
+              route_instance_id: { type: string, format: uuid }
+              name: { type: string }
+              display_name: { type: string }
+              published: { type: boolean }
+        devices: { type: integer, description: Devices that may use a route on it }
+        created_at: { type: string, format: date-time }
+    EntryListenerKind:
+      type: string
+      enum: [vless-reality, hysteria2, trojan, shadowsocks-2022-managed, shadowsocks-2022-single-key]
+      description: >-
+        As a route's access.kind, plus shadowsocks-2022-single-key (Preview):
+        for clients that know one key and send no identity header. It holds
+        one device on one route, can share its port with no other listener,
+        and a new key stops the old one at once.
+    EntryListenerSettings:
+      type: object
+      description: The listener's settings without secrets; which apply depends on the kind
+      properties:
+        reality: { $ref: '#/components/schemas/RealitySettings' }
+        certificate_id: { type: string, format: uuid, description: 'hysteria2 and trojan: the entry certificate; the pinned self-signed one when empty' }
+        masquerade: { type: string, description: 'hysteria2: the URL unauthenticated clients are shown' }
+        obfs: { type: string, enum: ['', salamander], description: 'hysteria2: salamander obfuscation, with salamander_password' }
+        method: { type: string, enum: [2022-blake3-aes-128-gcm, 2022-blake3-aes-256-gcm], description: Shadowsocks 2022 }
+        multiplex: { type: boolean, description: 'Accept multiplexed connections from clients that used them before (sing-mux); counted and closed per device' }
+    RealitySettings:
+      type: object
+      description: vless-reality
+      properties:
+        server_name: { type: string, description: The site the entry poses as }
+        target: { type: string, description: 'host:port the entry hands handshakes to; server_name:443 when empty' }
+        short_ids:
+          type: array
+          maxItems: 16
+          description: Hex, up to 16 characters each; one is generated when empty
+          items: { type: string, pattern: '^[0-9a-f]{0,16}$' }
+        allow_shared_address: { type: boolean, description: 'Accept a site whose addresses also serve other sites; audited' }
+        flow:
+          type: string
+          enum: [xtls-rprx-vision, none]
+          default: xtls-rprx-vision
+          description: >-
+            The VLESS flow every device on the listener uses; clients must
+            use the same. none for clients that used no flow before, and
+            for multiplexed clients, which cannot use xtls-rprx-vision
+    EntryListenerSecrets:
+      type: object
+      writeOnly: true
+      description: >-
+        Imported material, never returned. Left out, it is generated (on
+        create) or kept (on update); rotate in an update makes a new one.
+      properties:
+        reality_private_key: { type: string, description: 'vless-reality: X25519 private key, Base64 URL-safe without padding' }
+        salamander_password: { type: string, maxLength: 128 }
+        ss_server_key: { type: string, description: "shadowsocks-2022-managed: the server key, Base64 of the method's length" }
+    EntryListenerWrite:
+      type: object
+      required: [name, kind, port]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$' }
+        kind: { $ref: '#/components/schemas/EntryListenerKind' }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        transports:
+          type: array
+          description: The kind's own when left out; Shadowsocks 2022 may be tcp only
+          items: { type: string, enum: [tcp, udp] }
+        ip_family: { type: string, enum: [ipv4, dual, ipv6], default: ipv4 }
+        enabled: { type: boolean, default: true, description: 'false to set routes, devices and imported credentials up before the Host listens, as a migration does' }
+        settings: { $ref: '#/components/schemas/EntryListenerSettings' }
+        secrets: { $ref: '#/components/schemas/EntryListenerSecrets' }
+    EntryListenerUpdate:
+      type: object
+      properties:
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        transports:
+          type: array
+          items: { type: string, enum: [tcp, udp] }
+        enabled: { type: boolean }
+        settings: { $ref: '#/components/schemas/EntryListenerSettings' }
+        secrets: { $ref: '#/components/schemas/EntryListenerSecrets' }
+        rotate:
+          type: array
+          description: Material to make new
+          items: { type: string, enum: [reality_key, short_ids, salamander_password, ss_server_key] }
+    ImportedCredential:
+      type: object
+      required: [credential_id, route_instance_id, listener_id, fingerprint, imported_at, imported_by]
+      properties:
+        credential_id: { type: string, format: uuid }
+        route_instance_id: { type: string, format: uuid }
+        listener_id: { type: string, format: uuid }
+        fingerprint: { type: string, description: 'The first 12 hex digits of the keyed fingerprint, to tell values apart; not reversible' }
+        imported_at: { type: string, format: date-time }
+        imported_by: { type: string }
+        previous_until: { type: string, format: date-time, description: 'After a revert with grace: when the imported value stops working' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/ValidationIssue' }
+    PortConflict:
+      type: object
+      required: [host_id, host_name, address, proto, port, holders]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        listener_id: { type: string, format: uuid }
+        address: { type: string, description: The address the engine would listen on; empty is every address }
+        proto: { type: string, enum: [tcp, udp] }
+        port: { type: integer }
+        holders:
+          type: array
+          items: { $ref: '#/components/schemas/PortHolder' }
+    PortHolder:
+      type: object
+      required: [process, pid]
+      properties:
+        process: { type: string }
+        pid: { type: integer }
+        unit: { type: string, description: 'The systemd service it runs in, which take_over may name; empty for containers, scopes, user services and processes the Agent could not tell' }
+    TakeOver:
+      type: object
+      required: [host_id, unit]
+      properties:
+        host_id: { type: string, format: uuid }
+        unit: { type: string, pattern: '^[A-Za-z0-9:_.@-]+\.service$', description: A system service the plan's port_conflicts name for the Host }
     FieldError:
       type: object
       required: [path, code, message]
@@ -4393,6 +4809,15 @@ components:
           type: array
           items: { type: string }
         potential_interruption: { type: string }
+        port_conflicts:
+          type: array
+          description: >-
+            Ports the plan's entries would listen on that another process on
+            the Host holds now, as its Agent reports them (1.1). Applying
+            needs, for each Host listed, take_over naming the unit that holds
+            all of its ports; else 409 port_in_use. Stopping that service
+            yourself and planning again also works.
+          items: { $ref: '#/components/schemas/PortConflict' }
         route_revision_from: { type: integer, format: int64, description: The live revision; 0 for a new route }
         route_revision_to: { type: integer, format: int64 }
         egress_from: { type: string, description: "Exit before the change, when it changes" }
@@ -4603,9 +5028,13 @@ components:
         id: { type: string, format: uuid }
         kind:
           type: string
-          enum: [publish, retire]
-          description: 'publish: a draft becomes the next revision. retire: the route is removed from its Hosts'
+          enum: [publish, retire, listener]
+          description: >-
+            publish: a draft becomes the next revision. retire: the route is
+            removed from its Hosts. listener: a shared listener's pending
+            revision is deployed to its Host (1.1)
         draft_id: { type: string, format: uuid, description: The draft a publish plan was made from; absent when a route is removed }
+        listener_id: { type: string, format: uuid, description: 'The listener a listener plan deploys' }
         route_instance_id: { type: string, format: uuid }
         plan_digest: { type: string }
         expected_revision: { type: integer, format: int64 }
@@ -4640,6 +5069,21 @@ components:
             a commit message. When the tenant sets publish_note_required, a
             publish without one is refused: 422 with the field code
             note_required
+        take_over:
+          type: array
+          description: >-
+            Services the rollout may take over (1.1), one per Host: each the
+            unit impact.port_conflicts names for its Host. The Host's Agent
+            (unit_takeover) checks it holds the ports, stops it and disables
+            it if it was enabled, then starts the engine; unless the Host
+            passes verification within 60 seconds it restores the previous
+            configuration and starts the service again. Containers, scopes
+            and user services can't be taken over. Audited as
+            host.unit.takeover; the switch drops the service's connections
+            and clients reconnect. 422 invalid_fields with code
+            takeover_mismatch when a unit is not the one the plan names; 409
+            agent_upgrade_required without unit_takeover.
+          items: { $ref: '#/components/schemas/TakeOver' }
     Operation:
       type: object
       required: [id, plan_id, state, started_at]
@@ -4790,6 +5234,10 @@ components:
           type: array
           description: The leak detection rules with an open alert about this device
           items: { type: string, enum: [url_sources, key_shared, key_regions, pull_rate] }
+        imported_routes:
+          type: array
+          description: The routes on which the device keeps a credential imported from the server it used before Catboat (1.1)
+          items: { type: string, format: uuid }
     AssignmentsBulk:
       type: object
       required: [subscribers]

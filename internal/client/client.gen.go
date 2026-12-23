@@ -360,8 +360,9 @@ const (
 
 // Defines values for DeploymentPlanKind.
 const (
-	Publish DeploymentPlanKind = "publish"
-	Retire  DeploymentPlanKind = "retire"
+	Listener DeploymentPlanKind = "listener"
+	Publish  DeploymentPlanKind = "publish"
+	Retire   DeploymentPlanKind = "retire"
 )
 
 // Defines values for DeviceGroupExpirySource.
@@ -424,6 +425,80 @@ const (
 	EntitlementsManagementApiBasic EntitlementsManagementApi = "basic"
 	EntitlementsManagementApiFull  EntitlementsManagementApi = "full"
 	EntitlementsManagementApiNone  EntitlementsManagementApi = "none"
+)
+
+// Defines values for EntryListenerImportedMaterial.
+const (
+	EntryListenerImportedMaterialRealityPrivateKey  EntryListenerImportedMaterial = "reality_private_key"
+	EntryListenerImportedMaterialSalamanderPassword EntryListenerImportedMaterial = "salamander_password"
+	EntryListenerImportedMaterialSsServerKey        EntryListenerImportedMaterial = "ss_server_key"
+)
+
+// Defines values for EntryListenerIpFamily.
+const (
+	EntryListenerIpFamilyDual EntryListenerIpFamily = "dual"
+	EntryListenerIpFamilyIpv4 EntryListenerIpFamily = "ipv4"
+	EntryListenerIpFamilyIpv6 EntryListenerIpFamily = "ipv6"
+)
+
+// Defines values for EntryListenerMaterialSource.
+const (
+	Generated EntryListenerMaterialSource = "generated"
+	Imported  EntryListenerMaterialSource = "imported"
+)
+
+// Defines values for EntryListenerTransports.
+const (
+	EntryListenerTransportsTcp EntryListenerTransports = "tcp"
+	EntryListenerTransportsUdp EntryListenerTransports = "udp"
+)
+
+// Defines values for EntryListenerKind.
+const (
+	Hysteria2                EntryListenerKind = "hysteria2"
+	Shadowsocks2022Managed   EntryListenerKind = "shadowsocks-2022-managed"
+	Shadowsocks2022SingleKey EntryListenerKind = "shadowsocks-2022-single-key"
+	Trojan                   EntryListenerKind = "trojan"
+	VlessReality             EntryListenerKind = "vless-reality"
+)
+
+// Defines values for EntryListenerSettingsMethod.
+const (
+	N2022Blake3Aes128Gcm EntryListenerSettingsMethod = "2022-blake3-aes-128-gcm"
+	N2022Blake3Aes256Gcm EntryListenerSettingsMethod = "2022-blake3-aes-256-gcm"
+)
+
+// Defines values for EntryListenerSettingsObfs.
+const (
+	Empty      EntryListenerSettingsObfs = ""
+	Salamander EntryListenerSettingsObfs = "salamander"
+)
+
+// Defines values for EntryListenerUpdateRotate.
+const (
+	EntryListenerUpdateRotateRealityKey         EntryListenerUpdateRotate = "reality_key"
+	EntryListenerUpdateRotateSalamanderPassword EntryListenerUpdateRotate = "salamander_password"
+	EntryListenerUpdateRotateShortIds           EntryListenerUpdateRotate = "short_ids"
+	EntryListenerUpdateRotateSsServerKey        EntryListenerUpdateRotate = "ss_server_key"
+)
+
+// Defines values for EntryListenerUpdateTransports.
+const (
+	EntryListenerUpdateTransportsTcp EntryListenerUpdateTransports = "tcp"
+	EntryListenerUpdateTransportsUdp EntryListenerUpdateTransports = "udp"
+)
+
+// Defines values for EntryListenerWriteIpFamily.
+const (
+	EntryListenerWriteIpFamilyDual EntryListenerWriteIpFamily = "dual"
+	EntryListenerWriteIpFamilyIpv4 EntryListenerWriteIpFamily = "ipv4"
+	EntryListenerWriteIpFamilyIpv6 EntryListenerWriteIpFamily = "ipv6"
+)
+
+// Defines values for EntryListenerWriteTransports.
+const (
+	EntryListenerWriteTransportsTcp EntryListenerWriteTransports = "tcp"
+	EntryListenerWriteTransportsUdp EntryListenerWriteTransports = "udp"
 )
 
 // Defines values for HostStatus.
@@ -651,6 +726,12 @@ const (
 	PlanStepSkipOffline PlanStepSkip = "offline"
 )
 
+// Defines values for PortConflictProto.
+const (
+	PortConflictProtoTcp PortConflictProto = "tcp"
+	PortConflictProtoUdp PortConflictProto = "udp"
+)
+
 // Defines values for PortalAccountStatus.
 const (
 	PortalAccountStatusActive        PortalAccountStatus = "active"
@@ -725,6 +806,12 @@ const (
 	RealityCheckFailuresTcpConnect    RealityCheckFailures = "tcp_connect"
 	RealityCheckFailuresTls13         RealityCheckFailures = "tls13"
 	RealityCheckFailuresX25519        RealityCheckFailures = "x25519"
+)
+
+// Defines values for RealitySettingsFlow.
+const (
+	RealitySettingsFlowNone           RealitySettingsFlow = "none"
+	RealitySettingsFlowXtlsRprxVision RealitySettingsFlow = "xtls-rprx-vision"
 )
 
 // Defines values for RetentionHoldEntitlement.
@@ -844,10 +931,10 @@ const (
 
 // Defines values for SubscriberStatus.
 const (
-	SubscriberStatusActive    SubscriberStatus = "active"
-	SubscriberStatusDeleted   SubscriberStatus = "deleted"
-	SubscriberStatusExpired   SubscriberStatus = "expired"
-	SubscriberStatusSuspended SubscriberStatus = "suspended"
+	Active    SubscriberStatus = "active"
+	Deleted   SubscriberStatus = "deleted"
+	Expired   SubscriberStatus = "expired"
+	Suspended SubscriberStatus = "suspended"
 )
 
 // Defines values for SubscriberSubURLExpiryMode.
@@ -1200,6 +1287,9 @@ type ApplyRequest struct {
 	// Note One line of at most 200 characters, stored with the revision like a commit message. When the tenant sets publish_note_required, a publish without one is refused: 422 with the field code note_required
 	Note       *string `json:"note,omitempty"`
 	PlanDigest string  `json:"plan_digest"`
+
+	// TakeOver Services the rollout may take over (1.1), one per Host: each the unit impact.port_conflicts names for its Host. The Host's Agent (unit_takeover) checks it holds the ports, stops it and disables it if it was enabled, then starts the engine; unless the Host passes verification within 60 seconds it restores the previous configuration and starts the service again. Containers, scopes and user services can't be taken over. Audited as host.unit.takeover; the switch drops the service's connections and clients reconnect. 422 invalid_fields with code takeover_mismatch when a unit is not the one the plan names; 409 agent_upgrade_required without unit_takeover.
+	TakeOver *[]TakeOver `json:"take_over,omitempty"`
 }
 
 // Assignment defines model for Assignment.
@@ -2087,6 +2177,9 @@ type Credential struct {
 	FetchSources24h *int               `json:"fetch_sources_24h,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
 
+	// ImportedRoutes The routes on which the device keeps a credential imported from the server it used before Catboat (1.1)
+	ImportedRoutes *[]openapi_types.UUID `json:"imported_routes,omitempty"`
+
 	// KeyRotatedAt When its key was last replaced
 	KeyRotatedAt *time.Time `json:"key_rotated_at,omitempty"`
 
@@ -2181,8 +2274,11 @@ type DeploymentPlan struct {
 	Id               openapi_types.UUID  `json:"id"`
 	Impact           ImpactSummary       `json:"impact"`
 
-	// Kind publish: a draft becomes the next revision. retire: the route is removed from its Hosts
-	Kind            DeploymentPlanKind  `json:"kind"`
+	// Kind publish: a draft becomes the next revision. retire: the route is removed from its Hosts. listener: a shared listener's pending revision is deployed to its Host (1.1)
+	Kind DeploymentPlanKind `json:"kind"`
+
+	// ListenerId The listener a listener plan deploys
+	ListenerId      *openapi_types.UUID `json:"listener_id,omitempty"`
 	OperationId     *openapi_types.UUID `json:"operation_id,omitempty"`
 	PlanDigest      string              `json:"plan_digest"`
 	RouteInstanceId *openapi_types.UUID `json:"route_instance_id,omitempty"`
@@ -2190,7 +2286,7 @@ type DeploymentPlan struct {
 	Warnings        []ValidationIssue   `json:"warnings"`
 }
 
-// DeploymentPlanKind publish: a draft becomes the next revision. retire: the route is removed from its Hosts
+// DeploymentPlanKind publish: a draft becomes the next revision. retire: the route is removed from its Hosts. listener: a shared listener's pending revision is deployed to its Host (1.1)
 type DeploymentPlanKind string
 
 // DeviceGroup defines model for DeviceGroup.
@@ -2616,6 +2712,162 @@ type Entitlements struct {
 
 // EntitlementsManagementApi defines model for Entitlements.ManagementApi.
 type EntitlementsManagementApi string
+
+// EntryListener A shared entry listener (1.1): one port, protocol and material on a Host that several routes use, each device logging in with its credential for a route. Secrets are never returned.
+type EntryListener struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Devices Devices that may use a route on it
+	Devices int `json:"devices"`
+
+	// Enabled The Host listens once enabled and a route names it; a disabled listener keeps its routes published
+	Enabled bool               `json:"enabled"`
+	HostId  openapi_types.UUID `json:"host_id"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// ImportedMaterial The material that was imported, by name
+	ImportedMaterial *[]EntryListenerImportedMaterial `json:"imported_material,omitempty"`
+	IpFamily         EntryListenerIpFamily            `json:"ip_family"`
+
+	// Kind As a route's access.kind, plus shadowsocks-2022-single-key (Preview): for clients that know one key and send no identity header. It holds one device on one route, can share its port with no other listener, and a new key stops the old one at once.
+	Kind EntryListenerKind `json:"kind"`
+
+	// Listening The Host serves it now: the deployed revision is enabled and a route names it
+	Listening *bool `json:"listening,omitempty"`
+
+	// MaterialSource imported: some key or password came from outside Catboat; rotate it once clients are updated
+	MaterialSource EntryListenerMaterialSource `json:"material_source"`
+
+	// Name Unique in the tenant; routes name it in access.listenerRef
+	Name string `json:"name"`
+
+	// Pending What the next plan of the listener deploys, when something changed since
+	Pending *struct {
+		// Fields The changed fields, such as port, enabled, settings.reality.server_name or secrets.reality_private_key
+		Fields   *[]string `json:"fields,omitempty"`
+		Revision *int64    `json:"revision,omitempty"`
+	} `json:"pending,omitempty"`
+	Port int `json:"port"`
+
+	// RealityPublicKey vless-reality: the public key clients use
+	RealityPublicKey *string `json:"reality_public_key,omitempty"`
+
+	// Revision The deployed revision; a route revision records the listener revision it was published with
+	Revision int64 `json:"revision"`
+	Routes   []struct {
+		DisplayName     *string            `json:"display_name,omitempty"`
+		Name            string             `json:"name"`
+		Published       *bool              `json:"published,omitempty"`
+		RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
+	} `json:"routes"`
+
+	// Settings The listener's settings without secrets; which apply depends on the kind
+	Settings EntryListenerSettings `json:"settings"`
+
+	// Transports tcp, udp or both; Hysteria2 is udp only, VLESS and Trojan tcp only
+	Transports []EntryListenerTransports `json:"transports"`
+}
+
+// EntryListenerImportedMaterial defines model for EntryListener.ImportedMaterial.
+type EntryListenerImportedMaterial string
+
+// EntryListenerIpFamily defines model for EntryListener.IpFamily.
+type EntryListenerIpFamily string
+
+// EntryListenerMaterialSource imported: some key or password came from outside Catboat; rotate it once clients are updated
+type EntryListenerMaterialSource string
+
+// EntryListenerTransports defines model for EntryListener.Transports.
+type EntryListenerTransports string
+
+// EntryListenerKind As a route's access.kind, plus shadowsocks-2022-single-key (Preview): for clients that know one key and send no identity header. It holds one device on one route, can share its port with no other listener, and a new key stops the old one at once.
+type EntryListenerKind string
+
+// EntryListenerSecrets Imported material, never returned. Left out, it is generated (on create) or kept (on update); rotate in an update makes a new one.
+type EntryListenerSecrets struct {
+	// RealityPrivateKey vless-reality: X25519 private key, Base64 URL-safe without padding
+	RealityPrivateKey  *string `json:"reality_private_key,omitempty"`
+	SalamanderPassword *string `json:"salamander_password,omitempty"`
+
+	// SsServerKey shadowsocks-2022-managed: the server key, Base64 of the method's length
+	SsServerKey *string `json:"ss_server_key,omitempty"`
+}
+
+// EntryListenerSettings The listener's settings without secrets; which apply depends on the kind
+type EntryListenerSettings struct {
+	// CertificateId hysteria2 and trojan: the entry certificate; the pinned self-signed one when empty
+	CertificateId *openapi_types.UUID `json:"certificate_id,omitempty"`
+
+	// Masquerade hysteria2: the URL unauthenticated clients are shown
+	Masquerade *string `json:"masquerade,omitempty"`
+
+	// Method Shadowsocks 2022
+	Method *EntryListenerSettingsMethod `json:"method,omitempty"`
+
+	// Multiplex Accept multiplexed connections from clients that used them before (sing-mux); counted and closed per device
+	Multiplex *bool `json:"multiplex,omitempty"`
+
+	// Obfs hysteria2: salamander obfuscation, with salamander_password
+	Obfs *EntryListenerSettingsObfs `json:"obfs,omitempty"`
+
+	// Reality vless-reality
+	Reality *RealitySettings `json:"reality,omitempty"`
+}
+
+// EntryListenerSettingsMethod Shadowsocks 2022
+type EntryListenerSettingsMethod string
+
+// EntryListenerSettingsObfs hysteria2: salamander obfuscation, with salamander_password
+type EntryListenerSettingsObfs string
+
+// EntryListenerUpdate defines model for EntryListenerUpdate.
+type EntryListenerUpdate struct {
+	Enabled *bool `json:"enabled,omitempty"`
+	Port    *int  `json:"port,omitempty"`
+
+	// Rotate Material to make new
+	Rotate *[]EntryListenerUpdateRotate `json:"rotate,omitempty"`
+
+	// Secrets Imported material, never returned. Left out, it is generated (on create) or kept (on update); rotate in an update makes a new one.
+	Secrets *EntryListenerSecrets `json:"secrets,omitempty"`
+
+	// Settings The listener's settings without secrets; which apply depends on the kind
+	Settings   *EntryListenerSettings           `json:"settings,omitempty"`
+	Transports *[]EntryListenerUpdateTransports `json:"transports,omitempty"`
+}
+
+// EntryListenerUpdateRotate defines model for EntryListenerUpdate.Rotate.
+type EntryListenerUpdateRotate string
+
+// EntryListenerUpdateTransports defines model for EntryListenerUpdate.Transports.
+type EntryListenerUpdateTransports string
+
+// EntryListenerWrite defines model for EntryListenerWrite.
+type EntryListenerWrite struct {
+	// Enabled false to set routes, devices and imported credentials up before the Host listens, as a migration does
+	Enabled  *bool                       `json:"enabled,omitempty"`
+	IpFamily *EntryListenerWriteIpFamily `json:"ip_family,omitempty"`
+
+	// Kind As a route's access.kind, plus shadowsocks-2022-single-key (Preview): for clients that know one key and send no identity header. It holds one device on one route, can share its port with no other listener, and a new key stops the old one at once.
+	Kind EntryListenerKind `json:"kind"`
+	Name string            `json:"name"`
+	Port int               `json:"port"`
+
+	// Secrets Imported material, never returned. Left out, it is generated (on create) or kept (on update); rotate in an update makes a new one.
+	Secrets *EntryListenerSecrets `json:"secrets,omitempty"`
+
+	// Settings The listener's settings without secrets; which apply depends on the kind
+	Settings *EntryListenerSettings `json:"settings,omitempty"`
+
+	// Transports The kind's own when left out; Shadowsocks 2022 may be tcp only
+	Transports *[]EntryListenerWriteTransports `json:"transports,omitempty"`
+}
+
+// EntryListenerWriteIpFamily defines model for EntryListenerWrite.IpFamily.
+type EntryListenerWriteIpFamily string
+
+// EntryListenerWriteTransports defines model for EntryListenerWrite.Transports.
+type EntryListenerWriteTransports string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -3068,11 +3320,14 @@ type ImpactSummary struct {
 	Devices int           `json:"devices"`
 
 	// EgressFrom Exit before the change, when it changes
-	EgressFrom            *string `json:"egress_from,omitempty"`
-	EgressTo              *string `json:"egress_to,omitempty"`
-	FixedEgressChanges    bool    `json:"fixed_egress_changes"`
-	Hosts                 int     `json:"hosts"`
-	PotentialInterruption string  `json:"potential_interruption"`
+	EgressFrom         *string `json:"egress_from,omitempty"`
+	EgressTo           *string `json:"egress_to,omitempty"`
+	FixedEgressChanges bool    `json:"fixed_egress_changes"`
+	Hosts              int     `json:"hosts"`
+
+	// PortConflicts Ports the plan's entries would listen on that another process on the Host holds now, as its Agent reports them (1.1). Applying needs, for each Host listed, take_over naming the unit that holds all of its ports; else 409 port_in_use. Stopping that service yourself and planning again also works.
+	PortConflicts         *[]PortConflict `json:"port_conflicts,omitempty"`
+	PotentialInterruption string          `json:"potential_interruption"`
 
 	// RealitySharedNames Other sites a VLESS + REALITY entry's site shares its addresses with, when the route sets allowSharedAddress; the apply request must confirm reality_shared_address
 	RealitySharedNames *[]string `json:"reality_shared_names,omitempty"`
@@ -3099,6 +3354,22 @@ type ImpactSummary struct {
 
 // ImpactSummaryRequiredConfirmations defines model for ImpactSummary.RequiredConfirmations.
 type ImpactSummaryRequiredConfirmations string
+
+// ImportedCredential defines model for ImportedCredential.
+type ImportedCredential struct {
+	CredentialId openapi_types.UUID `json:"credential_id"`
+
+	// Fingerprint The first 12 hex digits of the keyed fingerprint, to tell values apart; not reversible
+	Fingerprint string             `json:"fingerprint"`
+	ImportedAt  time.Time          `json:"imported_at"`
+	ImportedBy  string             `json:"imported_by"`
+	ListenerId  openapi_types.UUID `json:"listener_id"`
+
+	// PreviousUntil After a revert with grace: when the imported value stops working
+	PreviousUntil   *time.Time         `json:"previous_until,omitempty"`
+	RouteInstanceId openapi_types.UUID `json:"route_instance_id"`
+	Warnings        *[]ValidationIssue `json:"warnings,omitempty"`
+}
 
 // Installation defines model for Installation.
 type Installation struct {
@@ -3680,6 +3951,30 @@ type PlanStepRole string
 // PlanStepSkip Only in a plan that removes a route, or one of a node replacement for the Host it replaces. offline: the Host's Agent was not connected when the plan was made, so nothing is sent to it; it loses the route's devices when it reconnects and drops the route at its next deployment
 type PlanStepSkip string
 
+// PortConflict defines model for PortConflict.
+type PortConflict struct {
+	// Address The address the engine would listen on; empty is every address
+	Address    string              `json:"address"`
+	Holders    []PortHolder        `json:"holders"`
+	HostId     openapi_types.UUID  `json:"host_id"`
+	HostName   string              `json:"host_name"`
+	ListenerId *openapi_types.UUID `json:"listener_id,omitempty"`
+	Port       int                 `json:"port"`
+	Proto      PortConflictProto   `json:"proto"`
+}
+
+// PortConflictProto defines model for PortConflict.Proto.
+type PortConflictProto string
+
+// PortHolder defines model for PortHolder.
+type PortHolder struct {
+	Pid     int    `json:"pid"`
+	Process string `json:"process"`
+
+	// Unit The systemd service it runs in, which take_over may name; empty for containers, scopes, user services and processes the Agent could not tell
+	Unit *string `json:"unit,omitempty"`
+}
+
 // PortalAccount defines model for PortalAccount.
 type PortalAccount struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -4153,6 +4448,27 @@ type RealityProbeRequest struct {
 		ServerPort *int    `json:"server_port,omitempty"`
 	} `json:"sites,omitempty"`
 }
+
+// RealitySettings vless-reality
+type RealitySettings struct {
+	// AllowSharedAddress Accept a site whose addresses also serve other sites; audited
+	AllowSharedAddress *bool `json:"allow_shared_address,omitempty"`
+
+	// Flow The VLESS flow every device on the listener uses; clients must use the same. none for clients that used no flow before, and for multiplexed clients, which cannot use xtls-rprx-vision
+	Flow *RealitySettingsFlow `json:"flow,omitempty"`
+
+	// ServerName The site the entry poses as
+	ServerName *string `json:"server_name,omitempty"`
+
+	// ShortIds Hex, up to 16 characters each; one is generated when empty
+	ShortIds *[]string `json:"short_ids,omitempty"`
+
+	// Target host:port the entry hands handshakes to; server_name:443 when empty
+	Target *string `json:"target,omitempty"`
+}
+
+// RealitySettingsFlow The VLESS flow every device on the listener uses; clients must use the same. none for clients that used no flow before, and for multiplexed clients, which cannot use xtls-rprx-vision
+type RealitySettingsFlow string
 
 // RealityTarget defines model for RealityTarget.
 type RealityTarget struct {
@@ -4773,6 +5089,14 @@ type TagCount struct {
 	Source string `json:"source"`
 }
 
+// TakeOver defines model for TakeOver.
+type TakeOver struct {
+	HostId openapi_types.UUID `json:"host_id"`
+
+	// Unit A system service the plan's port_conflicts name for the Host
+	Unit string `json:"unit"`
+}
+
 // Tenant defines model for Tenant.
 type Tenant struct {
 	// AllowSubscriberRuleSetUrls Devices may have rule sets of their own by URL, which their clients download through Catboat
@@ -5100,6 +5424,9 @@ type ListTag = []string
 // Revision defines model for Revision.
 type Revision = int64
 
+// RouteID defines model for RouteID.
+type RouteID = openapi_types.UUID
+
 // SHA256 defines model for SHA256.
 type SHA256 = string
 
@@ -5223,6 +5550,18 @@ type ListLatencySamplesParams struct {
 
 // ListLatencySamplesParamsFamily defines parameters for ListLatencySamples.
 type ListLatencySamplesParamsFamily string
+
+// ListAllEntryListenersParams defines parameters for ListAllEntryListeners.
+type ListAllEntryListenersParams struct {
+	// Name Only these exact names, for looking up several at once
+	Name   *ListName           `form:"name,omitempty" json:"name,omitempty"`
+	HostId *openapi_types.UUID `form:"host_id,omitempty" json:"host_id,omitempty"`
+}
+
+// UpdateEntryListenerParams defines parameters for UpdateEntryListener.
+type UpdateEntryListenerParams struct {
+	IfMatch string `json:"If-Match"`
+}
 
 // ListNodesParams defines parameters for ListNodes.
 type ListNodesParams struct {
@@ -5401,6 +5740,16 @@ type ExportCredentialConfigParams struct {
 // ExportCredentialConfigParamsFormat defines parameters for ExportCredentialConfig.
 type ExportCredentialConfigParamsFormat string
 
+// RevertImportedCredentialParams defines parameters for RevertImportedCredential.
+type RevertImportedCredentialParams struct {
+	Grace *bool `form:"grace,omitempty" json:"grace,omitempty"`
+}
+
+// ImportCredentialJSONBody defines parameters for ImportCredential.
+type ImportCredentialJSONBody struct {
+	Value *string `json:"value,omitempty"`
+}
+
 // SetDeviceRulesParams defines parameters for SetDeviceRules.
 type SetDeviceRulesParams struct {
 	IfMatch string `json:"If-Match"`
@@ -5525,6 +5874,9 @@ type SetHostEngineJSONRequestBody = EngineRequest
 // SetHostIPv6JSONRequestBody defines body for SetHostIPv6 for application/json ContentType.
 type SetHostIPv6JSONRequestBody = HostIPv6Update
 
+// CreateEntryListenerJSONRequestBody defines body for CreateEntryListener for application/json ContentType.
+type CreateEntryListenerJSONRequestBody = EntryListenerWrite
+
 // ProbeRealityTargetsJSONRequestBody defines body for ProbeRealityTargets for application/json ContentType.
 type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
 
@@ -5542,6 +5894,9 @@ type ActivateLicenseJSONRequestBody = LicenseActivate
 
 // ImportLicenseJSONRequestBody defines body for ImportLicense for application/json ContentType.
 type ImportLicenseJSONRequestBody = LicenseImport
+
+// UpdateEntryListenerJSONRequestBody defines body for UpdateEntryListener for application/json ContentType.
+type UpdateEntryListenerJSONRequestBody = EntryListenerUpdate
 
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = ConsolePreferences
@@ -5614,6 +5969,9 @@ type CreateCredentialJSONRequestBody = CredentialCreate
 
 // UpdateCredentialJSONRequestBody defines body for UpdateCredential for application/json ContentType.
 type UpdateCredentialJSONRequestBody = CredentialUpdate
+
+// ImportCredentialJSONRequestBody defines body for ImportCredential for application/json ContentType.
+type ImportCredentialJSONRequestBody ImportCredentialJSONBody
 
 // SetDeviceRulesJSONRequestBody defines body for SetDeviceRules for application/json ContentType.
 type SetDeviceRulesJSONRequestBody = DeviceRulesWrite
@@ -5968,6 +6326,14 @@ type ClientInterface interface {
 
 	SetHostIPv6(ctx context.Context, id ID, body SetHostIPv6JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEntryListeners request
+	ListEntryListeners(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEntryListenerWithBody request with any body
+	CreateEntryListenerWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateEntryListener(ctx context.Context, id ID, body CreateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRealityChecks request
 	ListRealityChecks(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6042,6 +6408,23 @@ type ClientInterface interface {
 
 	// RefreshLicense request
 	RefreshLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAllEntryListeners request
+	ListAllEntryListeners(ctx context.Context, params *ListAllEntryListenersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteEntryListener request
+	DeleteEntryListener(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEntryListener request
+	GetEntryListener(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEntryListenerWithBody request with any body
+	UpdateEntryListenerWithBody(ctx context.Context, id ID, params *UpdateEntryListenerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateEntryListener(ctx context.Context, id ID, params *UpdateEntryListenerParams, body UpdateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PlanEntryListener request
+	PlanEntryListener(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateMyPreferencesWithBody request with any body
 	UpdateMyPreferencesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6294,6 +6677,17 @@ type ClientInterface interface {
 
 	// GetCredentialPaths request
 	GetCredentialPaths(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevertImportedCredential request
+	RevertImportedCredential(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, params *RevertImportedCredentialParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetImportedCredential request
+	GetImportedCredential(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportCredentialWithBody request with any body
+	ImportCredentialWithBody(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ImportCredential(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, body ImportCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ResetDeviceRules request
 	ResetDeviceRules(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7515,6 +7909,42 @@ func (c *Client) SetHostIPv6(ctx context.Context, id ID, body SetHostIPv6JSONReq
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListEntryListeners(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEntryListenersRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateEntryListenerWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEntryListenerRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateEntryListener(ctx context.Context, id ID, body CreateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEntryListenerRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListRealityChecks(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRealityChecksRequest(c.Server, id)
 	if err != nil {
@@ -7829,6 +8259,78 @@ func (c *Client) ImportLicense(ctx context.Context, body ImportLicenseJSONReques
 
 func (c *Client) RefreshLicense(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefreshLicenseRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListAllEntryListeners(ctx context.Context, params *ListAllEntryListenersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAllEntryListenersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteEntryListener(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteEntryListenerRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetEntryListener(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEntryListenerRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateEntryListenerWithBody(ctx context.Context, id ID, params *UpdateEntryListenerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEntryListenerRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateEntryListener(ctx context.Context, id ID, params *UpdateEntryListenerParams, body UpdateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEntryListenerRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PlanEntryListener(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPlanEntryListenerRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -8933,6 +9435,54 @@ func (c *Client) ExportCredentialConfig(ctx context.Context, id ID, credentialId
 
 func (c *Client) GetCredentialPaths(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCredentialPathsRequest(c.Server, id, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RevertImportedCredential(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, params *RevertImportedCredentialParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevertImportedCredentialRequest(c.Server, id, credentialId, routeId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetImportedCredential(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetImportedCredentialRequest(c.Server, id, credentialId, routeId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportCredentialWithBody(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportCredentialRequestWithBody(c.Server, id, credentialId, routeId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportCredential(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, body ImportCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportCredentialRequest(c.Server, id, credentialId, routeId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12197,6 +12747,87 @@ func NewSetHostIPv6RequestWithBody(server string, id ID, contentType string, bod
 	return req, nil
 }
 
+// NewListEntryListenersRequest generates requests for ListEntryListeners
+func NewListEntryListenersRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/listeners", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateEntryListenerRequest calls the generic CreateEntryListener builder with application/json body
+func NewCreateEntryListenerRequest(server string, id ID, body CreateEntryListenerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEntryListenerRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCreateEntryListenerRequestWithBody generates requests for CreateEntryListener with any type of body
+func NewCreateEntryListenerRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/listeners", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRealityChecksRequest generates requests for ListRealityChecks
 func NewListRealityChecksRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -13013,6 +13644,233 @@ func NewRefreshLicenseRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := fmt.Sprintf("/v1/license:refresh")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListAllEntryListenersRequest generates requests for ListAllEntryListeners
+func NewListAllEntryListenersRequest(server string, params *ListAllEntryListenersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/listeners")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, *params.Name); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.HostId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "host_id", runtime.ParamLocationQuery, *params.HostId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteEntryListenerRequest generates requests for DeleteEntryListener
+func NewDeleteEntryListenerRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/listeners/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEntryListenerRequest generates requests for GetEntryListener
+func NewGetEntryListenerRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/listeners/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEntryListenerRequest calls the generic UpdateEntryListener builder with application/json body
+func NewUpdateEntryListenerRequest(server string, id ID, params *UpdateEntryListenerParams, body UpdateEntryListenerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEntryListenerRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewUpdateEntryListenerRequestWithBody generates requests for UpdateEntryListener with any type of body
+func NewUpdateEntryListenerRequestWithBody(server string, id ID, params *UpdateEntryListenerParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/listeners/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewPlanEntryListenerRequest generates requests for PlanEntryListener
+func NewPlanEntryListenerRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/listeners/%s:plan", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16332,6 +17190,185 @@ func NewGetCredentialPathsRequest(server string, id ID, credentialId CredentialI
 	return req, nil
 }
 
+// NewRevertImportedCredentialRequest generates requests for RevertImportedCredential
+func NewRevertImportedCredentialRequest(server string, id ID, credentialId CredentialID, routeId RouteID, params *RevertImportedCredentialParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "route_id", runtime.ParamLocationPath, routeId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/routes/%s/imported-credential", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Grace != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "grace", runtime.ParamLocationQuery, *params.Grace); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetImportedCredentialRequest generates requests for GetImportedCredential
+func NewGetImportedCredentialRequest(server string, id ID, credentialId CredentialID, routeId RouteID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "route_id", runtime.ParamLocationPath, routeId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/routes/%s/imported-credential", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportCredentialRequest calls the generic ImportCredential builder with application/json body
+func NewImportCredentialRequest(server string, id ID, credentialId CredentialID, routeId RouteID, body ImportCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportCredentialRequestWithBody(server, id, credentialId, routeId, "application/json", bodyReader)
+}
+
+// NewImportCredentialRequestWithBody generates requests for ImportCredential with any type of body
+func NewImportCredentialRequestWithBody(server string, id ID, credentialId CredentialID, routeId RouteID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "credential_id", runtime.ParamLocationPath, credentialId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "route_id", runtime.ParamLocationPath, routeId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/subscribers/%s/credentials/%s/routes/%s/imported-credential", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewResetDeviceRulesRequest generates requests for ResetDeviceRules
 func NewResetDeviceRulesRequest(server string, id ID, credentialId CredentialID) (*http.Request, error) {
 	var err error
@@ -18102,6 +19139,14 @@ type ClientWithResponsesInterface interface {
 
 	SetHostIPv6WithResponse(ctx context.Context, id ID, body SetHostIPv6JSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostIPv6Response, error)
 
+	// ListEntryListenersWithResponse request
+	ListEntryListenersWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListEntryListenersResponse, error)
+
+	// CreateEntryListenerWithBodyWithResponse request with any body
+	CreateEntryListenerWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEntryListenerResponse, error)
+
+	CreateEntryListenerWithResponse(ctx context.Context, id ID, body CreateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEntryListenerResponse, error)
+
 	// ListRealityChecksWithResponse request
 	ListRealityChecksWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListRealityChecksResponse, error)
 
@@ -18176,6 +19221,23 @@ type ClientWithResponsesInterface interface {
 
 	// RefreshLicenseWithResponse request
 	RefreshLicenseWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshLicenseResponse, error)
+
+	// ListAllEntryListenersWithResponse request
+	ListAllEntryListenersWithResponse(ctx context.Context, params *ListAllEntryListenersParams, reqEditors ...RequestEditorFn) (*ListAllEntryListenersResponse, error)
+
+	// DeleteEntryListenerWithResponse request
+	DeleteEntryListenerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteEntryListenerResponse, error)
+
+	// GetEntryListenerWithResponse request
+	GetEntryListenerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetEntryListenerResponse, error)
+
+	// UpdateEntryListenerWithBodyWithResponse request with any body
+	UpdateEntryListenerWithBodyWithResponse(ctx context.Context, id ID, params *UpdateEntryListenerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEntryListenerResponse, error)
+
+	UpdateEntryListenerWithResponse(ctx context.Context, id ID, params *UpdateEntryListenerParams, body UpdateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEntryListenerResponse, error)
+
+	// PlanEntryListenerWithResponse request
+	PlanEntryListenerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*PlanEntryListenerResponse, error)
 
 	// UpdateMyPreferencesWithBodyWithResponse request with any body
 	UpdateMyPreferencesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyPreferencesResponse, error)
@@ -18428,6 +19490,17 @@ type ClientWithResponsesInterface interface {
 
 	// GetCredentialPathsWithResponse request
 	GetCredentialPathsWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*GetCredentialPathsResponse, error)
+
+	// RevertImportedCredentialWithResponse request
+	RevertImportedCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, params *RevertImportedCredentialParams, reqEditors ...RequestEditorFn) (*RevertImportedCredentialResponse, error)
+
+	// GetImportedCredentialWithResponse request
+	GetImportedCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, reqEditors ...RequestEditorFn) (*GetImportedCredentialResponse, error)
+
+	// ImportCredentialWithBodyWithResponse request with any body
+	ImportCredentialWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportCredentialResponse, error)
+
+	ImportCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, body ImportCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportCredentialResponse, error)
 
 	// ResetDeviceRulesWithResponse request
 	ResetDeviceRulesWithResponse(ctx context.Context, id ID, credentialId CredentialID, reqEditors ...RequestEditorFn) (*ResetDeviceRulesResponse, error)
@@ -20090,6 +21163,54 @@ func (r SetHostIPv6Response) StatusCode() int {
 	return 0
 }
 
+type ListEntryListenersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []EntryListener `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEntryListenersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEntryListenersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateEntryListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *EntryListener
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEntryListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEntryListenerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListRealityChecksResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -20574,6 +21695,122 @@ func (r RefreshLicenseResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RefreshLicenseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListAllEntryListenersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []EntryListener `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAllEntryListenersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAllEntryListenersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteEntryListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteEntryListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteEntryListenerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetEntryListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *EntryListener
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEntryListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEntryListenerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateEntryListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *EntryListener
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEntryListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEntryListenerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type PlanEntryListenerResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *DeploymentPlan
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r PlanEntryListenerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PlanEntryListenerResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -22191,6 +23428,75 @@ func (r GetCredentialPathsResponse) StatusCode() int {
 	return 0
 }
 
+type RevertImportedCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RevertImportedCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevertImportedCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetImportedCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ImportedCredential
+	ApplicationproblemJSON404     *Problem
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetImportedCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetImportedCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ImportCredentialResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ImportedCredential
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ResetDeviceRulesResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -23796,6 +25102,32 @@ func (c *ClientWithResponses) SetHostIPv6WithResponse(ctx context.Context, id ID
 	return ParseSetHostIPv6Response(rsp)
 }
 
+// ListEntryListenersWithResponse request returning *ListEntryListenersResponse
+func (c *ClientWithResponses) ListEntryListenersWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListEntryListenersResponse, error) {
+	rsp, err := c.ListEntryListeners(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEntryListenersResponse(rsp)
+}
+
+// CreateEntryListenerWithBodyWithResponse request with arbitrary body returning *CreateEntryListenerResponse
+func (c *ClientWithResponses) CreateEntryListenerWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEntryListenerResponse, error) {
+	rsp, err := c.CreateEntryListenerWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEntryListenerResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateEntryListenerWithResponse(ctx context.Context, id ID, body CreateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEntryListenerResponse, error) {
+	rsp, err := c.CreateEntryListener(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEntryListenerResponse(rsp)
+}
+
 // ListRealityChecksWithResponse request returning *ListRealityChecksResponse
 func (c *ClientWithResponses) ListRealityChecksWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListRealityChecksResponse, error) {
 	rsp, err := c.ListRealityChecks(ctx, id, reqEditors...)
@@ -24031,6 +25363,59 @@ func (c *ClientWithResponses) RefreshLicenseWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseRefreshLicenseResponse(rsp)
+}
+
+// ListAllEntryListenersWithResponse request returning *ListAllEntryListenersResponse
+func (c *ClientWithResponses) ListAllEntryListenersWithResponse(ctx context.Context, params *ListAllEntryListenersParams, reqEditors ...RequestEditorFn) (*ListAllEntryListenersResponse, error) {
+	rsp, err := c.ListAllEntryListeners(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAllEntryListenersResponse(rsp)
+}
+
+// DeleteEntryListenerWithResponse request returning *DeleteEntryListenerResponse
+func (c *ClientWithResponses) DeleteEntryListenerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteEntryListenerResponse, error) {
+	rsp, err := c.DeleteEntryListener(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteEntryListenerResponse(rsp)
+}
+
+// GetEntryListenerWithResponse request returning *GetEntryListenerResponse
+func (c *ClientWithResponses) GetEntryListenerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetEntryListenerResponse, error) {
+	rsp, err := c.GetEntryListener(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEntryListenerResponse(rsp)
+}
+
+// UpdateEntryListenerWithBodyWithResponse request with arbitrary body returning *UpdateEntryListenerResponse
+func (c *ClientWithResponses) UpdateEntryListenerWithBodyWithResponse(ctx context.Context, id ID, params *UpdateEntryListenerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEntryListenerResponse, error) {
+	rsp, err := c.UpdateEntryListenerWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEntryListenerResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateEntryListenerWithResponse(ctx context.Context, id ID, params *UpdateEntryListenerParams, body UpdateEntryListenerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEntryListenerResponse, error) {
+	rsp, err := c.UpdateEntryListener(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEntryListenerResponse(rsp)
+}
+
+// PlanEntryListenerWithResponse request returning *PlanEntryListenerResponse
+func (c *ClientWithResponses) PlanEntryListenerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*PlanEntryListenerResponse, error) {
+	rsp, err := c.PlanEntryListener(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePlanEntryListenerResponse(rsp)
 }
 
 // UpdateMyPreferencesWithBodyWithResponse request with arbitrary body returning *UpdateMyPreferencesResponse
@@ -24835,6 +26220,41 @@ func (c *ClientWithResponses) GetCredentialPathsWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseGetCredentialPathsResponse(rsp)
+}
+
+// RevertImportedCredentialWithResponse request returning *RevertImportedCredentialResponse
+func (c *ClientWithResponses) RevertImportedCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, params *RevertImportedCredentialParams, reqEditors ...RequestEditorFn) (*RevertImportedCredentialResponse, error) {
+	rsp, err := c.RevertImportedCredential(ctx, id, credentialId, routeId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevertImportedCredentialResponse(rsp)
+}
+
+// GetImportedCredentialWithResponse request returning *GetImportedCredentialResponse
+func (c *ClientWithResponses) GetImportedCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, reqEditors ...RequestEditorFn) (*GetImportedCredentialResponse, error) {
+	rsp, err := c.GetImportedCredential(ctx, id, credentialId, routeId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetImportedCredentialResponse(rsp)
+}
+
+// ImportCredentialWithBodyWithResponse request with arbitrary body returning *ImportCredentialResponse
+func (c *ClientWithResponses) ImportCredentialWithBodyWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportCredentialResponse, error) {
+	rsp, err := c.ImportCredentialWithBody(ctx, id, credentialId, routeId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportCredentialResponse(rsp)
+}
+
+func (c *ClientWithResponses) ImportCredentialWithResponse(ctx context.Context, id ID, credentialId CredentialID, routeId RouteID, body ImportCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportCredentialResponse, error) {
+	rsp, err := c.ImportCredential(ctx, id, credentialId, routeId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportCredentialResponse(rsp)
 }
 
 // ResetDeviceRulesWithResponse request returning *ResetDeviceRulesResponse
@@ -27453,6 +28873,74 @@ func ParseSetHostIPv6Response(rsp *http.Response) (*SetHostIPv6Response, error) 
 	return response, nil
 }
 
+// ParseListEntryListenersResponse parses an HTTP response from a ListEntryListenersWithResponse call
+func ParseListEntryListenersResponse(rsp *http.Response) (*ListEntryListenersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEntryListenersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []EntryListener `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateEntryListenerResponse parses an HTTP response from a CreateEntryListenerWithResponse call
+func ParseCreateEntryListenerResponse(rsp *http.Response) (*CreateEntryListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEntryListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest EntryListener
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRealityChecksResponse parses an HTTP response from a ListRealityChecksWithResponse call
 func ParseListRealityChecksResponse(rsp *http.Response) (*ListRealityChecksResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -28170,6 +29658,166 @@ func ParseRefreshLicenseResponse(rsp *http.Response) (*RefreshLicenseResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAllEntryListenersResponse parses an HTTP response from a ListAllEntryListenersWithResponse call
+func ParseListAllEntryListenersResponse(rsp *http.Response) (*ListAllEntryListenersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAllEntryListenersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []EntryListener `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteEntryListenerResponse parses an HTTP response from a DeleteEntryListenerWithResponse call
+func ParseDeleteEntryListenerResponse(rsp *http.Response) (*DeleteEntryListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteEntryListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEntryListenerResponse parses an HTTP response from a GetEntryListenerWithResponse call
+func ParseGetEntryListenerResponse(rsp *http.Response) (*GetEntryListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEntryListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EntryListener
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEntryListenerResponse parses an HTTP response from a UpdateEntryListenerWithResponse call
+func ParseUpdateEntryListenerResponse(rsp *http.Response) (*UpdateEntryListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEntryListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EntryListener
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePlanEntryListenerResponse parses an HTTP response from a PlanEntryListenerWithResponse call
+func ParsePlanEntryListenerResponse(rsp *http.Response) (*PlanEntryListenerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PlanEntryListenerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeploymentPlan
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -30433,6 +32081,105 @@ func ParseGetCredentialPathsResponse(rsp *http.Response) (*GetCredentialPathsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DevicePaths
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevertImportedCredentialResponse parses an HTTP response from a RevertImportedCredentialWithResponse call
+func ParseRevertImportedCredentialResponse(rsp *http.Response) (*RevertImportedCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevertImportedCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetImportedCredentialResponse parses an HTTP response from a GetImportedCredentialWithResponse call
+func ParseGetImportedCredentialResponse(rsp *http.Response) (*GetImportedCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetImportedCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportedCredential
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseImportCredentialResponse parses an HTTP response from a ImportCredentialWithResponse call
+func ParseImportCredentialResponse(rsp *http.Response) (*ImportCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportedCredential
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

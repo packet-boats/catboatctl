@@ -88,7 +88,7 @@ func init() {
 
 	register("routes validate", "-f FILE: check a route without changing anything", cmdRouteValidate)
 	register("routes plan", "-f FILE: show what applying a route would change", cmdRoutePlan)
-	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note]: plan, apply and watch", cmdRouteApply)
+	register("routes apply", "-f FILE [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--take-over-unit UNIT] [--note]: plan, apply and watch", cmdRouteApply)
 	register("routes list", "[--uses HOST|NODE] [--search T] [--health H,...] [--state S,...] [--tag T,...] [--sort F] [--limit N]: list routes, or the routes that use a Host or Node", cmdRouteList)
 	register("routes get", "ROUTE: show a route and its Hosts", cmdRouteGet)
 
@@ -1244,6 +1244,7 @@ func printPlan(p client.DeploymentPlan) {
 	for _, u := range im.UnencryptedSegments {
 		fmt.Printf("  unencrypted: %s\n", u)
 	}
+	printConflicts(deref(im.PortConflicts))
 	if names := deref(im.RealitySharedNames); len(names) > 0 {
 		fmt.Printf("  the entry's site also serves: %s\n", strings.Join(names, ", "))
 	}
@@ -1311,7 +1312,7 @@ func cmdRouteApply(ctx context.Context, args []string) error {
 // applyOptions are the flags of every command that applies a route plan.
 type applyOptions struct {
 	yes, unencrypted, egress, shared *bool
-	note                             *string
+	note, takeOver                   *string
 	timeout                          *time.Duration
 }
 
@@ -1322,6 +1323,7 @@ func applyFlags(fs *flag.FlagSet) applyOptions {
 		egress:      fs.Bool("confirm-egress-change", false, "accept that the exit, and the address destinations see, changes"),
 		shared:      fs.Bool("confirm-shared-address", false, "accept a VLESS + REALITY site whose addresses also serve other sites"),
 		note:        fs.String("note", "", "one line stored with the revision"),
+		takeOver:    fs.String("take-over-unit", "", "UNIT, or HOST=UNIT,...: the systemd service holding the plan's ports that the Agent stops (and starts again if the Host fails verification within 60 s)"),
 		timeout:     fs.Duration("timeout", 15*time.Minute, "how long to follow the operation"),
 	}
 }
@@ -1352,6 +1354,13 @@ func (o applyOptions) apply(ctx context.Context, c *client.Client, p client.Depl
 	if len(p.Impact.UnencryptedSegments) > 0 && !*o.unencrypted {
 		return errors.New("the plan has an unencrypted segment; pass --confirm-unencrypted to accept it")
 	}
+	takeOver, err := takeOvers(deref(p.Impact.PortConflicts), *o.takeOver)
+	if err != nil {
+		return err
+	}
+	if len(takeOver) > 0 {
+		fmt.Println("taking over a service drops its connections; clients reconnect to Catboat")
+	}
 	if !*o.yes {
 		a, err := readLine("apply this plan? [y/N] ")
 		if err != nil || (a != "y" && a != "yes") {
@@ -1365,6 +1374,9 @@ func (o applyOptions) apply(ctx context.Context, c *client.Client, p client.Depl
 	}
 	if *o.note != "" {
 		body.Note = o.note
+	}
+	if len(takeOver) > 0 {
+		body.TakeOver = &takeOver
 	}
 	op, err := decode[client.Operation](c.ApplyDeploymentPlan(ctx, p.Id, &client.ApplyDeploymentPlanParams{IdempotencyKey: &key}, body))
 	if err != nil {
