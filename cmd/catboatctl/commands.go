@@ -117,7 +117,7 @@ func cmdLogin(ctx context.Context, args []string) error {
 	name := fs.String("server-name", "", "TLS name of the control plane (default: host of --server)")
 	login := fs.String("login", "", "login")
 	pwFile := fs.String("password-file", "", "read the password from a file (else $CATBOAT_PASSWORD or stdin)")
-	totp := fs.String("totp", "", "one-time code (else $CATBOAT_TOTP or stdin)")
+	totp := fs.String("totp", "", "one-time code, spaces and hyphens allowed (else $CATBOAT_TOTP or stdin)")
 	label := fs.String("label", "", "session label")
 	web := fs.Bool("web", false, "approve the login in Catboat Console instead of typing a password and code here")
 	public := fs.Bool("public-ca", false, "check the server's certificate with the system's trusted roots for the host of --server, instead of pinning the control plane CA: for a console behind Cloudflare Tunnel or with a public certificate")
@@ -195,11 +195,9 @@ func cmdLogin(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		code := *totp
-		if code == "" {
-			if code, err = secretArg("", "CATBOAT_TOTP", "one-time code: "); err != nil {
-				return err
-			}
+		code, err := oneTimeCode(*totp)
+		if err != nil {
+			return err
 		}
 		c, err := newClient(cfg)
 		if err != nil {

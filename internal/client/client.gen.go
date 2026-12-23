@@ -3330,7 +3330,9 @@ type LoginRequest struct {
 	Label    *string `json:"label,omitempty"`
 	Login    string  `json:"login"`
 	Password string  `json:"password"`
-	TotpCode string  `json:"totp_code"`
+
+	// TotpCode The six digits from the authenticator app. Spaces of any kind, hyphens and full-width digits are taken out or read as ASCII first. Anything else gets 422 with the field error code_format, or code_is_setup_key for an authenticator setup key or otpauth:// URI, before the password is checked; neither counts toward the lockout.
+	TotpCode string `json:"totp_code"`
 }
 
 // Member defines model for Member.

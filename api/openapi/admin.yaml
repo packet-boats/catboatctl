@@ -3550,7 +3550,13 @@ components:
       properties:
         login: { type: string }
         password: { type: string, format: password }
-        totp_code: { type: string, pattern: '^[0-9]{6}$' }
+        totp_code:
+          type: string
+          description: >-
+            The six digits from the authenticator app. Spaces of any kind, hyphens and full-width
+            digits are taken out or read as ASCII first. Anything else gets 422 with the field error
+            code_format, or code_is_setup_key for an authenticator setup key or otpauth:// URI, before
+            the password is checked; neither counts toward the lockout.
         label: { type: string, maxLength: 64 }
     CliSession:
       type: object

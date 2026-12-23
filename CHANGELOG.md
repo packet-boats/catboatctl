@@ -6,6 +6,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 ### Changed
 
+- `catboatctl login` takes the one-time code as you type or paste it, from `--totp`, `$CATBOAT_TOTP` or the prompt: spaces of any kind, hyphens and full-width digits are fine, such as `123 456`. Anything that isn't six digits then is refused before the password is sent, with "This is your authenticator's setup key, not a code. Add it to your authenticator app, then type the 6-digit code the app shows." for a pasted setup key or `otpauth://` URI, and "Type the 6-digit code from your authenticator app." otherwise; at a terminal the prompt asks again, up to three times. In the Admin API contract, `LoginRequest.totp_code` loses its six-digit pattern and says how the control plane reads it: from its next release, a code that isn't six digits gets 422 with the field error `code_format` or `code_is_setup_key`, before the password is checked.
 - The Admin API contract (`api/openapi/admin.yaml`) names Ubuntu 26.04 among the systems tested for every release, in `HostSupport.level`, as `catboat-server` does from its next release. Only the description changed; the client code is regenerated from it.
 
 ## 1.0.1
