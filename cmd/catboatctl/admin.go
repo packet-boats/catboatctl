@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -25,7 +27,8 @@ func init() {
 	register("alerts list", "[--state open|resolved]: alerts, newest first, and when each went to the alert channels", cmdAlertList)
 
 	register("members list", "staff accounts of this tenant", cmdMemberList)
-	register("members add", "--login L --role tenant_owner|tenant_operator|tenant_auditor|platform_admin: create an account; prints its password and TOTP secret once", cmdMemberAdd)
+	register("members add", "--login L --role tenant_owner|tenant_operator|tenant_auditor|platform_admin: create an account; prints its one-time setup link", cmdMemberAdd)
+	register("members setup-link", "MEMBER: a new one-time setup link, to set a new password and authenticator app; replaces the member's earlier link (platform_admin)", cmdMemberSetupLink)
 	register("members set-role", "MEMBER ROLE: change a member's role; their sessions end", cmdMemberSetRole)
 	register("members remove", "MEMBER: disable a member's account and end their sessions", cmdMemberRemove)
 
@@ -316,10 +319,30 @@ func printMembers(ms []client.Member) {
 	tw.Flush()
 }
 
-func printSecrets(m client.Member) {
-	fmt.Printf("login:        %s\nrole:         %s\npassword:     %s\ntotp secret:  %s\ntotp uri:     %s\n",
-		m.Login, m.Role, deref(m.Password), deref(m.TotpSecret), deref(m.TotpUri))
-	fmt.Fprintln(os.Stderr, "the password and TOTP secret are shown once; pass them to the person over a private channel")
+// printNewMember shows how a new member signs in for the first time: with a
+// setup link, or, from a server older than setup links, with the password
+// and TOTP secret it made.
+func printNewMember(m client.Member) {
+	if m.SetupLink == nil {
+		fmt.Printf("login:        %s\nrole:         %s\npassword:     %s\ntotp secret:  %s\ntotp uri:     %s\n",
+			m.Login, m.Role, deref(m.Password), deref(m.TotpSecret), deref(m.TotpUri))
+		fmt.Fprintln(os.Stderr, "the password and TOTP secret are shown once; pass them to the person over a private channel")
+		return
+	}
+	fmt.Printf("login:        %s\nrole:         %s\n", m.Login, m.Role)
+	printSetupLink(*m.SetupLink)
+}
+
+func printSetupLink(l client.SetupLink) {
+	fmt.Printf("setup link:   %s\nlink expires: %s\n", l.Url, l.ExpiresAt.Local().Format(time.RFC3339))
+	fmt.Fprintln(os.Stderr, "the setup link is shown once and works once, for 24 hours: send it to the person over a private channel;\n"+
+		"on it they choose a password and add an authenticator app")
+	if u, err := url.Parse(l.Url); err == nil {
+		if a, err := netip.ParseAddr(u.Hostname()); (err == nil && a.IsLoopback()) || u.Hostname() == "localhost" {
+			fmt.Fprintf(os.Stderr, "the link opens the console on the control plane's own loopback address: they need an SSH tunnel to it\n"+
+				"(ssh -N -L %[1]s:%[2]s:%[1]s <control plane>), or a platform admin sets the console address (notification-settings set --console-url)\n", u.Port(), u.Hostname())
+		}
+	}
 }
 
 func cmdMemberList(ctx context.Context, _ []string) error {
@@ -363,7 +386,33 @@ func cmdMemberAdd(ctx context.Context, args []string) error {
 	if err != nil || output == "json" {
 		return orJSON(m, err)
 	}
-	printSecrets(m)
+	printNewMember(m)
+	return nil
+}
+
+func cmdMemberSetupLink(ctx context.Context, args []string) error {
+	pos, err := parse(flags("members setup-link"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New("usage: catboatctl members setup-link MEMBER")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	m, err := resolveMember(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	l, err := decode[client.SetupLink](c.CreateMemberSetupLink(ctx, m.Id))
+	if err != nil || output == "json" {
+		return orJSON(l, err)
+	}
+	fmt.Printf("login:        %s\n", m.Login)
+	printSetupLink(l)
+	fmt.Fprintln(os.Stderr, "the member's earlier link no longer works; their current password and app work until this link is used")
 	return nil
 }
 
@@ -449,7 +498,7 @@ func cmdTenantCreate(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("tenant %s  %s\n", t.Name, t.Id)
 	if t.Owner != nil {
-		printSecrets(*t.Owner)
+		printNewMember(*t.Owner)
 	}
 	return nil
 }

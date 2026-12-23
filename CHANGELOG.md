@@ -4,7 +4,13 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 ## Unreleased
 
+### Added
+
+- `catboatctl members setup-link MEMBER` makes a new one-time setup link for a member, with which they choose a new password and add a new authenticator app, such as after losing either one. It replaces the member's earlier link; their current password and app keep working until the new link is used. Platform admins only. The Admin API contract adds `POST /v1/members/{id}:setup-link`, and the two calls the console's setup page makes, `POST /v1/account-setup:begin` and `POST /v1/account-setup:complete`, which need no sign-in: the link is the credential.
+
 ### Changed
+
+- `catboatctl members add` and `catboatctl tenants create` print the new account's one-time setup link and when it runs out (24 hours), instead of a generated password and TOTP secret: the member opens the link, chooses a password and adds an authenticator app on the console's setup page, and is signed in. When the link opens the console on the control plane's loopback address, catboatctl says that an SSH tunnel is needed. From a server older than setup links, they still print the password and TOTP secret. In the contract, `Member.setup_link` is new, and `password`, `totp_secret` and `totp_uri` are no longer set for a new member.
 
 - `catboatctl login` takes the one-time code as you type or paste it, from `--totp`, `$CATBOAT_TOTP` or the prompt: spaces of any kind, hyphens and full-width digits are fine, such as `123 456`. Anything that isn't six digits then is refused before the password is sent, with "This is your authenticator's setup key, not a code. Add it to your authenticator app, then type the 6-digit code the app shows." for a pasted setup key or `otpauth://` URI, and "Type the 6-digit code from your authenticator app." otherwise; at a terminal the prompt asks again, up to three times. In the Admin API contract, `LoginRequest.totp_code` loses its six-digit pattern and says how the control plane reads it: from its next release, a code that isn't six digits gets 422 with the field error `code_format` or `code_is_setup_key`, before the password is checked.
 - The Admin API contract (`api/openapi/admin.yaml`) names Ubuntu 26.04 among the systems tested for every release, in `HostSupport.level`, as `catboat-server` does from its next release. Only the description changed; the client code is regenerated from it.

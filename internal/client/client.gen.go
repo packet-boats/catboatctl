@@ -979,6 +979,44 @@ const (
 	GetUsageParamsWindowPeriod GetUsageParamsWindow = "period"
 )
 
+// AccountSetup defines model for AccountSetup.
+type AccountSetup struct {
+	// ExpiresAt When the link stops working
+	ExpiresAt time.Time `json:"expires_at"`
+	Login     string    `json:"login"`
+
+	// OtpauthUri otpauth://totp/ URI, issuer Catboat, account <login>@<server name>
+	OtpauthUri string `json:"otpauth_uri"`
+
+	// QrSvg The otpauth URI as a QR code
+	QrSvg string `json:"qr_svg"`
+
+	// TotpSecret The same secret in Base32
+	TotpSecret string `json:"totp_secret"`
+}
+
+// AccountSetupComplete defines model for AccountSetupComplete.
+type AccountSetupComplete struct {
+	// Code The six digits the authenticator app shows now
+	Code string `json:"code"`
+
+	// Password At least 12 characters
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
+// AccountSetupDone defines model for AccountSetupDone.
+type AccountSetupDone struct {
+	Login            string    `json:"login"`
+	SessionExpiresAt time.Time `json:"session_expires_at"`
+}
+
+// AccountSetupToken defines model for AccountSetupToken.
+type AccountSetupToken struct {
+	// Token The part of the setup link after "#", cbs_...
+	Token string `json:"token"`
+}
+
 // AgentRelease What the Host's Agent keeps of its own releases, from its last heartbeat; absent before an Agent that upgrades itself
 type AgentRelease struct {
 	// PreviousVersion The release a rollback goes back to; absent when the Host keeps none
@@ -3341,15 +3379,18 @@ type Member struct {
 	Id        openapi_types.UUID `json:"id"`
 	Login     string             `json:"login"`
 
-	// Password Only in the create response
+	// Password Not set: a new member gets setup_link instead
 	Password *string `json:"password,omitempty"`
 	Role     string  `json:"role"`
-	Status   string  `json:"status"`
 
-	// TotpSecret Only in the create response
+	// SetupLink A one-time link to Catboat Console's /setup page, where its member sets a password and an authenticator app. Only in the response that made it.
+	SetupLink *SetupLink `json:"setup_link,omitempty"`
+	Status    string     `json:"status"`
+
+	// TotpSecret Not set: a new member gets setup_link instead
 	TotpSecret *string `json:"totp_secret,omitempty"`
 
-	// TotpUri Only in the create response
+	// TotpUri Not set: a new member gets setup_link instead
 	TotpUri *string `json:"totp_uri,omitempty"`
 }
 
@@ -4312,6 +4353,14 @@ type ScaleLimits struct {
 	Subscribers   int64 `json:"subscribers"`
 }
 
+// SetupLink A one-time link to Catboat Console's /setup page, where its member sets a password and an authenticator app. Only in the response that made it.
+type SetupLink struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Url https://<console>/setup#cbs_...: the console address set for alert links, or the admin listener (https://127.0.0.1:<port> when it listens on loopback, else the server name). The token is after "#", so it never reaches server logs or proxies.
+	Url string `json:"url"`
+}
+
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -5180,6 +5229,12 @@ type ListUsageAnomaliesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// BeginAccountSetupJSONRequestBody defines body for BeginAccountSetup for application/json ContentType.
+type BeginAccountSetupJSONRequestBody = AccountSetupToken
+
+// CompleteAccountSetupJSONRequestBody defines body for CompleteAccountSetup for application/json ContentType.
+type CompleteAccountSetupJSONRequestBody = AccountSetupComplete
+
 // CreateAlertChannelJSONRequestBody defines body for CreateAlertChannel for application/json ContentType.
 type CreateAlertChannelJSONRequestBody = AlertChannelCreate
 
@@ -5442,6 +5497,16 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// BeginAccountSetupWithBody request with any body
+	BeginAccountSetupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	BeginAccountSetup(ctx context.Context, body BeginAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteAccountSetupWithBody request with any body
+	CompleteAccountSetupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CompleteAccountSetup(ctx context.Context, body CompleteAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAlertChannels request
 	ListAlertChannels(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -5766,6 +5831,9 @@ type ClientInterface interface {
 	UpdateMemberWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMemberSetupLink request
+	CreateMemberSetupLink(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateNodeReplacementWithBody request with any body
 	CreateNodeReplacementWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6110,6 +6178,54 @@ type ClientInterface interface {
 
 	// ListUsageAnomalies request
 	ListUsageAnomalies(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) BeginAccountSetupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBeginAccountSetupRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) BeginAccountSetup(ctx context.Context, body BeginAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBeginAccountSetupRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CompleteAccountSetupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteAccountSetupRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CompleteAccountSetup(ctx context.Context, body CompleteAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteAccountSetupRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) ListAlertChannels(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7530,6 +7646,18 @@ func (c *Client) UpdateMemberWithBody(ctx context.Context, id ID, contentType st
 
 func (c *Client) UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMemberRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateMemberSetupLink(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMemberSetupLinkRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -9038,6 +9166,86 @@ func (c *Client) ListUsageAnomalies(ctx context.Context, params *ListUsageAnomal
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewBeginAccountSetupRequest calls the generic BeginAccountSetup builder with application/json body
+func NewBeginAccountSetupRequest(server string, body BeginAccountSetupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBeginAccountSetupRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewBeginAccountSetupRequestWithBody generates requests for BeginAccountSetup with any type of body
+func NewBeginAccountSetupRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/account-setup:begin")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCompleteAccountSetupRequest calls the generic CompleteAccountSetup builder with application/json body
+func NewCompleteAccountSetupRequest(server string, body CompleteAccountSetupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCompleteAccountSetupRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCompleteAccountSetupRequestWithBody generates requests for CompleteAccountSetup with any type of body
+func NewCompleteAccountSetupRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/account-setup:complete")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewListAlertChannelsRequest generates requests for ListAlertChannels
@@ -12612,6 +12820,40 @@ func NewUpdateMemberRequestWithBody(server string, id ID, contentType string, bo
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateMemberSetupLinkRequest generates requests for CreateMemberSetupLink
+func NewCreateMemberSetupLinkRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/members/%s:setup-link", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -17125,6 +17367,16 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// BeginAccountSetupWithBodyWithResponse request with any body
+	BeginAccountSetupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BeginAccountSetupResponse, error)
+
+	BeginAccountSetupWithResponse(ctx context.Context, body BeginAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*BeginAccountSetupResponse, error)
+
+	// CompleteAccountSetupWithBodyWithResponse request with any body
+	CompleteAccountSetupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteAccountSetupResponse, error)
+
+	CompleteAccountSetupWithResponse(ctx context.Context, body CompleteAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteAccountSetupResponse, error)
+
 	// ListAlertChannelsWithResponse request
 	ListAlertChannelsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAlertChannelsResponse, error)
 
@@ -17449,6 +17701,9 @@ type ClientWithResponsesInterface interface {
 	UpdateMemberWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
 
 	UpdateMemberWithResponse(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
+
+	// CreateMemberSetupLinkWithResponse request
+	CreateMemberSetupLinkWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error)
 
 	// CreateNodeReplacementWithBodyWithResponse request with any body
 	CreateNodeReplacementWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNodeReplacementResponse, error)
@@ -17793,6 +18048,58 @@ type ClientWithResponsesInterface interface {
 
 	// ListUsageAnomaliesWithResponse request
 	ListUsageAnomaliesWithResponse(ctx context.Context, params *ListUsageAnomaliesParams, reqEditors ...RequestEditorFn) (*ListUsageAnomaliesResponse, error)
+}
+
+type BeginAccountSetupResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AccountSetup
+	ApplicationproblemJSON404     *Problem
+	ApplicationproblemJSON429     *Problem
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r BeginAccountSetupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BeginAccountSetupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CompleteAccountSetupResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *AccountSetupDone
+	ApplicationproblemJSON404     *Problem
+	ApplicationproblemJSON409     *Problem
+	ApplicationproblemJSON422     *Problem
+	ApplicationproblemJSON429     *Problem
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteAccountSetupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteAccountSetupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type ListAlertChannelsResponse struct {
@@ -19830,6 +20137,29 @@ func (r UpdateMemberResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r UpdateMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateMemberSetupLinkResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *SetupLink
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateMemberSetupLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateMemberSetupLinkResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -22051,6 +22381,40 @@ func (r ListUsageAnomaliesResponse) StatusCode() int {
 	return 0
 }
 
+// BeginAccountSetupWithBodyWithResponse request with arbitrary body returning *BeginAccountSetupResponse
+func (c *ClientWithResponses) BeginAccountSetupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BeginAccountSetupResponse, error) {
+	rsp, err := c.BeginAccountSetupWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBeginAccountSetupResponse(rsp)
+}
+
+func (c *ClientWithResponses) BeginAccountSetupWithResponse(ctx context.Context, body BeginAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*BeginAccountSetupResponse, error) {
+	rsp, err := c.BeginAccountSetup(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBeginAccountSetupResponse(rsp)
+}
+
+// CompleteAccountSetupWithBodyWithResponse request with arbitrary body returning *CompleteAccountSetupResponse
+func (c *ClientWithResponses) CompleteAccountSetupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteAccountSetupResponse, error) {
+	rsp, err := c.CompleteAccountSetupWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteAccountSetupResponse(rsp)
+}
+
+func (c *ClientWithResponses) CompleteAccountSetupWithResponse(ctx context.Context, body CompleteAccountSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteAccountSetupResponse, error) {
+	rsp, err := c.CompleteAccountSetup(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteAccountSetupResponse(rsp)
+}
+
 // ListAlertChannelsWithResponse request returning *ListAlertChannelsResponse
 func (c *ClientWithResponses) ListAlertChannelsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAlertChannelsResponse, error) {
 	rsp, err := c.ListAlertChannels(ctx, reqEditors...)
@@ -23088,6 +23452,15 @@ func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, id I
 		return nil, err
 	}
 	return ParseUpdateMemberResponse(rsp)
+}
+
+// CreateMemberSetupLinkWithResponse request returning *CreateMemberSetupLinkResponse
+func (c *ClientWithResponses) CreateMemberSetupLinkWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error) {
+	rsp, err := c.CreateMemberSetupLink(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMemberSetupLinkResponse(rsp)
 }
 
 // CreateNodeReplacementWithBodyWithResponse request with arbitrary body returning *CreateNodeReplacementResponse
@@ -24182,6 +24555,114 @@ func (c *ClientWithResponses) ListUsageAnomaliesWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseListUsageAnomaliesResponse(rsp)
+}
+
+// ParseBeginAccountSetupResponse parses an HTTP response from a BeginAccountSetupWithResponse call
+func ParseBeginAccountSetupResponse(rsp *http.Response) (*BeginAccountSetupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BeginAccountSetupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AccountSetup
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteAccountSetupResponse parses an HTTP response from a CompleteAccountSetupWithResponse call
+func ParseCompleteAccountSetupResponse(rsp *http.Response) (*CompleteAccountSetupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteAccountSetupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AccountSetupDone
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListAlertChannelsResponse parses an HTTP response from a ListAlertChannelsWithResponse call
@@ -27100,6 +27581,39 @@ func ParseUpdateMemberResponse(rsp *http.Response) (*UpdateMemberResponse, error
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateMemberSetupLinkResponse parses an HTTP response from a CreateMemberSetupLinkWithResponse call
+func ParseCreateMemberSetupLinkResponse(rsp *http.Response) (*CreateMemberSetupLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateMemberSetupLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SetupLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

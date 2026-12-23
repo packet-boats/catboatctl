@@ -2567,7 +2567,11 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: createMember
-      summary: Add an operator; limited by the License's operator_accounts entitlement. The response carries a generated password and TOTP secret, shown only once.
+      summary: >-
+        Add an operator; limited by the License's operator_accounts entitlement. The member is
+        invited, with no password or authenticator app, until they open the setup link in the
+        response, shown only once, and set both. Audited as member.create and
+        account.setup_link_issued.
       requestBody:
         required: true
         content:
@@ -2606,6 +2610,80 @@ paths:
       responses:
         '204': { description: Disabled }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/members/{id}:setup-link:
+    post:
+      operationId: createMemberSetupLink
+      summary: >-
+        Issue a one-time setup link for a member (platform_admin): to finish an invitation, or to
+        reset the sign-in of someone who forgot their password or lost their authenticator app.
+        Audited as account.setup_link_issued, without the link.
+      description: >-
+        The link replaces the member's earlier one and works for 24 hours, once. A member who has
+        a password and an authenticator app keeps them until the link is used; using it sets new
+        ones and ends the member's other sessions. 409 member_disabled for a removed member.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '201':
+          description: The link, shown only once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetupLink' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/account-setup:begin:
+    post:
+      operationId: beginAccountSetup
+      summary: Open a setup link (Catboat Console's /setup page) and get the authenticator app to add
+      description: >-
+        The token is the part of the setup link after "#", which the browser never sends; the
+        page reads it and posts it here. The first call makes the account's new TOTP secret, and
+        later calls show the same one until the setup is completed. An unknown, used, replaced or
+        expired token gets 404 setup_link_invalid, and 20 of them from one source address in 10
+        minutes get 429 for the rest of the 10 minutes. Takes JSON only, from the same site.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountSetupToken' }
+      responses:
+        '200':
+          description: The account and its new authenticator app
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountSetup' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/account-setup:complete:
+    post:
+      operationId: completeAccountSetup
+      summary: Set the password and the authenticator app with a setup link, and sign in to Catboat Console
+      description: >-
+        The password needs at least 12 characters (422 password_too_short), and the code must come
+        from the TOTP secret beginAccountSetup gave (422 invalid_code; 409 setup_not_begun before
+        that call). The code is read as at sign-in: spaces of any kind, hyphens and full-width
+        digits are fine, and anything else gets 422 code_format or code_is_setup_key. On success
+        the link stops working, the account is active, its other sessions end, and the response
+        sets the console's session cookie. Tokens are refused and limited as in beginAccountSetup.
+        Audited as account.setup_completed; refusals too, with the reason.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountSetupComplete' }
+      responses:
+        '200':
+          description: Set up and signed in; the console's session cookie is set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountSetupDone' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/tenants:
     get:
       operationId: listTenants
@@ -2636,7 +2714,7 @@ paths:
             schema: { $ref: '#/components/schemas/TenantCreate' }
       responses:
         '201':
-          description: Tenant created; the owner's password and TOTP secret are shown only once
+          description: Tenant created; the owner's setup link is shown only once
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TenantSummary' }
@@ -5918,9 +5996,51 @@ components:
         role: { type: string }
         status: { type: string }
         created_at: { type: string, format: date-time }
-        password: { type: string, description: Only in the create response }
-        totp_secret: { type: string, description: Only in the create response }
-        totp_uri: { type: string, description: Only in the create response }
+        password: { type: string, description: 'Not set: a new member gets setup_link instead' }
+        totp_secret: { type: string, description: 'Not set: a new member gets setup_link instead' }
+        totp_uri: { type: string, description: 'Not set: a new member gets setup_link instead' }
+        setup_link: { $ref: '#/components/schemas/SetupLink' }
+    SetupLink:
+      type: object
+      description: >-
+        A one-time link to Catboat Console's /setup page, where its member sets a password and an
+        authenticator app. Only in the response that made it.
+      required: [url, expires_at]
+      properties:
+        url:
+          type: string
+          description: >-
+            https://<console>/setup#cbs_...: the console address set for alert links, or the admin
+            listener (https://127.0.0.1:<port> when it listens on loopback, else the server name).
+            The token is after "#", so it never reaches server logs or proxies.
+        expires_at: { type: string, format: date-time }
+    AccountSetupToken:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 128, description: 'The part of the setup link after "#", cbs_...' }
+    AccountSetup:
+      type: object
+      required: [login, otpauth_uri, totp_secret, qr_svg, expires_at]
+      properties:
+        login: { type: string }
+        otpauth_uri: { type: string, description: 'otpauth://totp/ URI, issuer Catboat, account <login>@<server name>' }
+        totp_secret: { type: string, description: The same secret in Base32, to type in when the QR code can't be scanned }
+        qr_svg: { type: string, description: The otpauth URI as a QR code, an SVG document }
+        expires_at: { type: string, format: date-time, description: When the link stops working }
+    AccountSetupComplete:
+      type: object
+      required: [token, password, code]
+      properties:
+        token: { type: string, maxLength: 128 }
+        password: { type: string, format: password, description: At least 12 characters }
+        code: { type: string, description: 'The six digits the authenticator app shows now' }
+    AccountSetupDone:
+      type: object
+      required: [login, session_expires_at]
+      properties:
+        login: { type: string }
+        session_expires_at: { type: string, format: date-time }
     TenantCreate:
       type: object
       required: [name, owner_login]
