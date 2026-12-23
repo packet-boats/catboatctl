@@ -3987,7 +3987,7 @@ components:
         level:
           type: string
           enum: [supported, best_effort, unsupported]
-          description: 'supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.'
+          description: 'supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.'
         reason: { type: string, description: 'Why the level is not supported, written for people' }
     HostRemoval:
       type: object

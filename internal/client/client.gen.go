@@ -2742,14 +2742,14 @@ type HostStatsWindow string
 
 // HostSupport Whether Catboat supports the Host's system, from the distribution and init system its Agent reports. Absent until an Agent that reports them has connected.
 type HostSupport struct {
-	// Level supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
+	// Level supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
 	Level HostSupportLevel `json:"level"`
 
 	// Reason Why the level is not supported, written for people
 	Reason *string `json:"reason,omitempty"`
 }
 
-// HostSupportLevel supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04 and 24.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
+// HostSupportLevel supported: a distribution and release tested for every release, with systemd (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, RHEL-compatible 8 to 10). best_effort: another system with systemd, or Alpine Linux with OpenRC. unsupported: any other system without systemd.
 type HostSupportLevel string
 
 // HostSystem The Agent's latest reading of the whole Host, from /proc and statfs. Absent until an Agent that reports it (host_system) has sent a heartbeat. A figure the Agent could not read is absent, never 0. When the Host is unreachable this is its last reading, from at.

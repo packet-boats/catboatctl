@@ -2,6 +2,12 @@
 
 What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) are for Packet Boats' own testing and are not published.
 
+## Unreleased
+
+### Changed
+
+- The Admin API contract (`api/openapi/admin.yaml`) names Ubuntu 26.04 among the systems tested for every release, in `HostSupport.level`, as `catboat-server` does from its next release. Only the description changed; the client code is regenerated from it.
+
 ## 1.0.1
 
 It has the same code as 1.0.0: nothing has changed since. Catboat 1.0.1's server package includes it.
