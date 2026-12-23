@@ -1013,7 +1013,7 @@ type AccountSetupDone struct {
 
 // AccountSetupToken defines model for AccountSetupToken.
 type AccountSetupToken struct {
-	// Token The part of the setup link after "#", cbs_...
+	// Token The part of the setup link after "#", cba_...
 	Token string `json:"token"`
 }
 
@@ -4357,7 +4357,7 @@ type ScaleLimits struct {
 type SetupLink struct {
 	ExpiresAt time.Time `json:"expires_at"`
 
-	// Url https://<console>/setup#cbs_...: the console address set for alert links, or the admin listener (https://127.0.0.1:<port> when it listens on loopback, else the server name). The token is after "#", so it never reaches server logs or proxies.
+	// Url https://<console>/setup#cba_...: the console address set for alert links, or the admin listener (https://127.0.0.1:<port> when it listens on loopback, else the server name). The token is after "#", so it never reaches server logs or proxies.
 	Url string `json:"url"`
 }
 

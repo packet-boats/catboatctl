@@ -6010,7 +6010,7 @@ components:
         url:
           type: string
           description: >-
-            https://<console>/setup#cbs_...: the console address set for alert links, or the admin
+            https://<console>/setup#cba_...: the console address set for alert links, or the admin
             listener (https://127.0.0.1:<port> when it listens on loopback, else the server name).
             The token is after "#", so it never reaches server logs or proxies.
         expires_at: { type: string, format: date-time }
@@ -6018,7 +6018,7 @@ components:
       type: object
       required: [token]
       properties:
-        token: { type: string, maxLength: 128, description: 'The part of the setup link after "#", cbs_...' }
+        token: { type: string, maxLength: 128, description: 'The part of the setup link after "#", cba_...' }
     AccountSetup:
       type: object
       required: [login, otpauth_uri, totp_secret, qr_svg, expires_at]
