@@ -250,6 +250,21 @@ catboatctl portal show
 catboatctl devices url --subscriber alice --device laptop [--format singbox|mihomo|uri|auto]
 ```
 
+Behind Cloudflare Tunnel, whose connector runs on the control plane, no port
+opens: `public-access setup` takes an API token once, from a file or
+`$CLOUDFLARE_API_TOKEN`, and never prints it. It moves the portal listener to
+127.0.0.1:9444, makes the links name a subscription domain with a certificate
+from the installation CA, creates the tunnel, its proxied DNS records and an
+Access application on the console name only, and prints the connector command
+once:
+
+```sh
+CLOUDFLARE_API_TOKEN=... catboatctl public-access setup --console console.example.com \
+  --links links.example.com --access-email ops@example.com
+catboatctl public-access check
+#   by hand: catboatctl public-access setup --mode cloudflare_manual --console ... --links ...
+```
+
 A device added with `--client singbox|mihomo|uri` (or changed later with
 `devices set-client`) gets its URL shown for that app. Without a client app
 set, or with `--format auto`, the client app picks at each pull: sing-box apps

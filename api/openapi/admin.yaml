@@ -3516,6 +3516,70 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PortalDomain' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/public-access:
+    get:
+      operationId: getPublicAccess
+      summary: How the console and the subscription links are reached from the internet
+      description: >-
+        The public access settings, what the last setup did and the last
+        checks' results. Access emails are shown to platform admins only.
+      responses:
+        '200':
+          description: Public access
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicAccess' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updatePublicAccess
+      summary: Set up public access (platform admins)
+      description: >-
+        Sets the mode and names, and applies them. For cloudflare_api and
+        cloudflare_manual: the portal listener moves to 127.0.0.1:9444 with
+        public port 443, the links name becomes a subscription domain and
+        the portal name a portal domain, each with a certificate from the
+        installation CA, and the admin and portal listeners trust
+        127.0.0.1/32 and ::1/128 with CF-Connecting-IP within seconds,
+        unless catboat.json sets those (file_overrides lists the lines to
+        remove). cloudflare_api then finds or creates the tunnel, sets its
+        rules, creates the proxied DNS records (never overwriting one), puts
+        a Cloudflare Access application on the console name only, and
+        returns connector_command once; last_setup lists each step's
+        result, and a failed step stops the rest. The checks run at the
+        end. cloudflare_api_token is used for this request only: it is
+        never stored, logged or audited. Audited as public_access.update,
+        without the token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicAccessUpdate' }
+      responses:
+        '200':
+          description: Public access, with this setup's steps and checks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicAccess' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/public-access:check:
+    post:
+      operationId: checkPublicAccess
+      summary: Run the public access checks again
+      description: >-
+        Checks that the server name is DNS only, that the console name goes
+        through Cloudflare to Access, that the links and portal names reach
+        this control plane's portal listener with a nonce it issued and not
+        through Access, that the listener, the certificates and the
+        subscription URLs are as the tunnel needs, and tells Cloudflare's
+        error 1033 (no connector) from 502 (the origin). Keeps the results
+        as last_check. Audited as public_access.check.
+      responses:
+        '200':
+          description: The checks' results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicAccessChecks' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth:
@@ -6530,6 +6594,157 @@ components:
         created_at: { type: string, format: date-time }
         retired_at: { type: string, format: date-time }
         devices_30d: { type: integer, description: Devices that pulled with a URL signed by this key in the last 30 days }
+    PublicAccess:
+      type: object
+      required: [mode, server_name, access_emails, admin_trusted_proxies, admin_client_ip_header, portal_trusted_proxies, portal_client_ip_header, file_overrides, tunnel_name, token_permissions]
+      properties:
+        mode: { type: string, description: 'none, cloudflare_api (set up through the Cloudflare API), cloudflare_manual (by hand), ssh_tunnel (the console only through an SSH tunnel) or other (another proxy or tunnel)' }
+        server_name: { type: string, description: 'The name Hosts reach the control plane by, on the Agent port; it stays DNS only' }
+        console_name: { type: string, description: 'The console, behind Cloudflare Access' }
+        links_name: { type: string, description: 'Subscription links; never behind Access' }
+        portal_name: { type: string, description: 'The subscriber portal, optional; never behind Access' }
+        access_emails:
+          type: array
+          items: { type: string }
+          description: Who the Access application lets reach the console; empty for other roles than platform_admin
+        admin_trusted_proxies:
+          type: array
+          items: { type: string }
+        admin_client_ip_header: { type: string }
+        portal_trusted_proxies:
+          type: array
+          items: { type: string }
+        portal_client_ip_header: { type: string }
+        file_overrides:
+          type: array
+          items: { $ref: '#/components/schemas/PublicAccessOverride' }
+          description: catboat.json lines that keep these settings from applying; remove them and restart
+        tunnel_name: { type: string, description: 'The tunnel setup finds or creates: catboat- and the first 8 characters of the installation ID' }
+        token_permissions: { type: string, description: 'What a Cloudflare API token for setup needs' }
+        cloudflare: { $ref: '#/components/schemas/PublicAccessCloudflare' }
+        manual: { $ref: '#/components/schemas/PublicAccessManual' }
+        last_setup: { $ref: '#/components/schemas/PublicAccessSetup' }
+        last_check: { $ref: '#/components/schemas/PublicAccessChecks' }
+        connector_command: { type: string, description: "Only in the response to the setup that made it: sudo cloudflared service install and the tunnel's token. Never stored or shown again" }
+        connector_hint: { type: string, description: 'Where cloudflared comes from' }
+        updated_at: { type: string, format: date-time }
+    PublicAccessUpdate:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, description: 'none, cloudflare_api, cloudflare_manual, ssh_tunnel or other' }
+        console_name: { type: string }
+        links_name: { type: string }
+        portal_name: { type: string }
+        access_emails:
+          type: array
+          items: { type: string }
+        cloudflare_api_token: { type: string, writeOnly: true, description: 'cloudflare_api: used for this request only; never stored, logged or audited. A token with a short TTL, such as an hour, is enough' }
+        cloudflare_account_id: { type: string, description: 'cloudflare_api: needed when the token can use several accounts' }
+        admin_trusted_proxies:
+          type: array
+          items: { type: string }
+          description: 'other: the proxies in front of the admin listener'
+        admin_client_ip_header: { type: string }
+        portal_trusted_proxies:
+          type: array
+          items: { type: string }
+        portal_client_ip_header: { type: string }
+    PublicAccessOverride:
+      type: object
+      required: [setting, file, wanted]
+      properties:
+        setting: { type: string, description: 'admin_trusted_proxies, admin_client_ip_header, portal_trusted_proxies or portal_client_ip_header' }
+        file:
+          type: array
+          items: { type: string }
+        wanted:
+          type: array
+          items: { type: string }
+    PublicAccessCloudflare:
+      type: object
+      properties:
+        account_id: { type: string }
+        account_name: { type: string }
+        tunnel_id: { type: string }
+        tunnel_name: { type: string }
+        access_app_id: { type: string }
+        zones:
+          type: object
+          additionalProperties: { type: string }
+          description: Each name's zone ID
+    PublicAccessManual:
+      type: object
+      required: [tunnel_name, hostnames, dns_records, config_yml]
+      description: Everything to enter in Cloudflare's dashboard, or for a locally managed tunnel
+      properties:
+        tunnel_name: { type: string }
+        hostnames:
+          type: array
+          items: { $ref: '#/components/schemas/PublicAccessHostname' }
+        dns_records:
+          type: array
+          items: { $ref: '#/components/schemas/PublicAccessRecord' }
+        config_yml: { type: string, description: "cloudflared's config.yml for a locally managed tunnel; TUNNEL_ID is the ID cloudflared tunnel create prints" }
+        access_name: { type: string, description: 'The name to put behind Access: the console name only' }
+    PublicAccessHostname:
+      type: object
+      required: [hostname, service, origin_server_name, ca_pool]
+      properties:
+        hostname: { type: string }
+        service: { type: string }
+        origin_server_name: { type: string }
+        ca_pool: { type: string }
+    PublicAccessRecord:
+      type: object
+      required: [name, type, content, proxied]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        content: { type: string }
+        proxied: { type: boolean }
+    PublicAccessSetup:
+      type: object
+      required: [at, result, steps]
+      properties:
+        at: { type: string, format: date-time }
+        result: { type: string, description: 'ok, or failed when a step failed' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/PublicAccessStep' }
+    PublicAccessStep:
+      type: object
+      required: [id, result, code]
+      properties:
+        id: { type: string, description: 'portal_listener, portal_domains, certificates, admin_trust, portal_trust, account, zones, dns_conflicts, tunnel, tunnel_config, dns, access, access_scope or connector' }
+        result: { type: string, description: 'ok, failed or skipped' }
+        code: { type: string, description: 'What happened, as a stable message code that clients can show in their own language from params' }
+        params: { $ref: '#/components/schemas/PublicAccessParams' }
+        detail: { type: string, description: 'The message in English' }
+    PublicAccessParams:
+      type: object
+      description: "A message's values, such as a name, an address, an HTTP status or a Cloudflare error code"
+      additionalProperties: { type: string }
+    PublicAccessChecks:
+      type: object
+      required: [checked_at, passing, checks]
+      properties:
+        checked_at: { type: string, format: date-time }
+        passing: { type: boolean, description: 'No check failed; warnings pass' }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/PublicAccessCheck' }
+    PublicAccessCheck:
+      type: object
+      required: [id, result, code, reason]
+      properties:
+        id: { type: string, description: 'server_name, console_dns, console_access, links_dns, links_probe, portal_dns, portal_probe, portal_listener, certificates or subscription_urls' }
+        result: { type: string, description: 'ok, warn, fail or skipped' }
+        code: { type: string, description: "The reason, as a stable message code that clients can show in their own language from params" }
+        params: { $ref: '#/components/schemas/PublicAccessParams' }
+        reason: { type: string, description: 'The reason in English' }
+        fix_code: { type: string, description: 'The fix, as a message code with the same params' }
+        fix: { type: string, description: 'The fix in English' }
     PortalListener:
       type: object
       required: [enabled, listen_address, listening]

@@ -3885,6 +3885,188 @@ type Problem struct {
 // ProblemBusyKind operation_in_progress: what runs on the Host. deployment: a rollout with a step on it; agent_upgrade: an Agent upgrade or rollback while the Agent switches releases; engine_switch: the engine being installed and redeployed after an Agent upgrade; restore_resync: the Host moving to a restored database's configuration.
 type ProblemBusyKind string
 
+// PublicAccess defines model for PublicAccess.
+type PublicAccess struct {
+	// AccessEmails Who the Access application lets reach the console; empty for other roles than platform_admin
+	AccessEmails        []string                `json:"access_emails"`
+	AdminClientIpHeader string                  `json:"admin_client_ip_header"`
+	AdminTrustedProxies []string                `json:"admin_trusted_proxies"`
+	Cloudflare          *PublicAccessCloudflare `json:"cloudflare,omitempty"`
+
+	// ConnectorCommand Only in the response to the setup that made it: sudo cloudflared service install and the tunnel's token. Never stored or shown again
+	ConnectorCommand *string `json:"connector_command,omitempty"`
+
+	// ConnectorHint Where cloudflared comes from
+	ConnectorHint *string `json:"connector_hint,omitempty"`
+
+	// ConsoleName The console, behind Cloudflare Access
+	ConsoleName *string `json:"console_name,omitempty"`
+
+	// FileOverrides catboat.json lines that keep these settings from applying; remove them and restart
+	FileOverrides []PublicAccessOverride `json:"file_overrides"`
+	LastCheck     *PublicAccessChecks    `json:"last_check,omitempty"`
+	LastSetup     *PublicAccessSetup     `json:"last_setup,omitempty"`
+
+	// LinksName Subscription links; never behind Access
+	LinksName *string `json:"links_name,omitempty"`
+
+	// Manual Everything to enter in Cloudflare's dashboard, or for a locally managed tunnel
+	Manual *PublicAccessManual `json:"manual,omitempty"`
+
+	// Mode none, cloudflare_api (set up through the Cloudflare API), cloudflare_manual (by hand), ssh_tunnel (the console only through an SSH tunnel) or other (another proxy or tunnel)
+	Mode                 string `json:"mode"`
+	PortalClientIpHeader string `json:"portal_client_ip_header"`
+
+	// PortalName The subscriber portal, optional; never behind Access
+	PortalName           *string  `json:"portal_name,omitempty"`
+	PortalTrustedProxies []string `json:"portal_trusted_proxies"`
+
+	// ServerName The name Hosts reach the control plane by, on the Agent port; it stays DNS only
+	ServerName string `json:"server_name"`
+
+	// TokenPermissions What a Cloudflare API token for setup needs
+	TokenPermissions string `json:"token_permissions"`
+
+	// TunnelName The tunnel setup finds or creates: catboat- and the first 8 characters of the installation ID
+	TunnelName string     `json:"tunnel_name"`
+	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
+}
+
+// PublicAccessCheck defines model for PublicAccessCheck.
+type PublicAccessCheck struct {
+	// Code The reason, as a stable message code that clients can show in their own language from params
+	Code string `json:"code"`
+
+	// Fix The fix in English
+	Fix *string `json:"fix,omitempty"`
+
+	// FixCode The fix, as a message code with the same params
+	FixCode *string `json:"fix_code,omitempty"`
+
+	// Id server_name, console_dns, console_access, links_dns, links_probe, portal_dns, portal_probe, portal_listener, certificates or subscription_urls
+	Id string `json:"id"`
+
+	// Params A message's values, such as a name, an address, an HTTP status or a Cloudflare error code
+	Params *PublicAccessParams `json:"params,omitempty"`
+
+	// Reason The reason in English
+	Reason string `json:"reason"`
+
+	// Result ok, warn, fail or skipped
+	Result string `json:"result"`
+}
+
+// PublicAccessChecks defines model for PublicAccessChecks.
+type PublicAccessChecks struct {
+	CheckedAt time.Time           `json:"checked_at"`
+	Checks    []PublicAccessCheck `json:"checks"`
+
+	// Passing No check failed; warnings pass
+	Passing bool `json:"passing"`
+}
+
+// PublicAccessCloudflare defines model for PublicAccessCloudflare.
+type PublicAccessCloudflare struct {
+	AccessAppId *string `json:"access_app_id,omitempty"`
+	AccountId   *string `json:"account_id,omitempty"`
+	AccountName *string `json:"account_name,omitempty"`
+	TunnelId    *string `json:"tunnel_id,omitempty"`
+	TunnelName  *string `json:"tunnel_name,omitempty"`
+
+	// Zones Each name's zone ID
+	Zones *map[string]string `json:"zones,omitempty"`
+}
+
+// PublicAccessHostname defines model for PublicAccessHostname.
+type PublicAccessHostname struct {
+	CaPool           string `json:"ca_pool"`
+	Hostname         string `json:"hostname"`
+	OriginServerName string `json:"origin_server_name"`
+	Service          string `json:"service"`
+}
+
+// PublicAccessManual Everything to enter in Cloudflare's dashboard, or for a locally managed tunnel
+type PublicAccessManual struct {
+	// AccessName The name to put behind Access: the console name only
+	AccessName *string `json:"access_name,omitempty"`
+
+	// ConfigYml cloudflared's config.yml for a locally managed tunnel; TUNNEL_ID is the ID cloudflared tunnel create prints
+	ConfigYml  string                 `json:"config_yml"`
+	DnsRecords []PublicAccessRecord   `json:"dns_records"`
+	Hostnames  []PublicAccessHostname `json:"hostnames"`
+	TunnelName string                 `json:"tunnel_name"`
+}
+
+// PublicAccessOverride defines model for PublicAccessOverride.
+type PublicAccessOverride struct {
+	File []string `json:"file"`
+
+	// Setting admin_trusted_proxies, admin_client_ip_header, portal_trusted_proxies or portal_client_ip_header
+	Setting string   `json:"setting"`
+	Wanted  []string `json:"wanted"`
+}
+
+// PublicAccessParams A message's values, such as a name, an address, an HTTP status or a Cloudflare error code
+type PublicAccessParams map[string]string
+
+// PublicAccessRecord defines model for PublicAccessRecord.
+type PublicAccessRecord struct {
+	Content string `json:"content"`
+	Name    string `json:"name"`
+	Proxied bool   `json:"proxied"`
+	Type    string `json:"type"`
+}
+
+// PublicAccessSetup defines model for PublicAccessSetup.
+type PublicAccessSetup struct {
+	At time.Time `json:"at"`
+
+	// Result ok, or failed when a step failed
+	Result string             `json:"result"`
+	Steps  []PublicAccessStep `json:"steps"`
+}
+
+// PublicAccessStep defines model for PublicAccessStep.
+type PublicAccessStep struct {
+	// Code What happened, as a stable message code that clients can show in their own language from params
+	Code string `json:"code"`
+
+	// Detail The message in English
+	Detail *string `json:"detail,omitempty"`
+
+	// Id portal_listener, portal_domains, certificates, admin_trust, portal_trust, account, zones, dns_conflicts, tunnel, tunnel_config, dns, access, access_scope or connector
+	Id string `json:"id"`
+
+	// Params A message's values, such as a name, an address, an HTTP status or a Cloudflare error code
+	Params *PublicAccessParams `json:"params,omitempty"`
+
+	// Result ok, failed or skipped
+	Result string `json:"result"`
+}
+
+// PublicAccessUpdate defines model for PublicAccessUpdate.
+type PublicAccessUpdate struct {
+	AccessEmails        *[]string `json:"access_emails,omitempty"`
+	AdminClientIpHeader *string   `json:"admin_client_ip_header,omitempty"`
+
+	// AdminTrustedProxies other: the proxies in front of the admin listener
+	AdminTrustedProxies *[]string `json:"admin_trusted_proxies,omitempty"`
+
+	// CloudflareAccountId cloudflare_api: needed when the token can use several accounts
+	CloudflareAccountId *string `json:"cloudflare_account_id,omitempty"`
+
+	// CloudflareApiToken cloudflare_api: used for this request only; never stored, logged or audited. A token with a short TTL, such as an hour, is enough
+	CloudflareApiToken *string `json:"cloudflare_api_token,omitempty"`
+	ConsoleName        *string `json:"console_name,omitempty"`
+	LinksName          *string `json:"links_name,omitempty"`
+
+	// Mode none, cloudflare_api, cloudflare_manual, ssh_tunnel or other
+	Mode                 string    `json:"mode"`
+	PortalClientIpHeader *string   `json:"portal_client_ip_header,omitempty"`
+	PortalName           *string   `json:"portal_name,omitempty"`
+	PortalTrustedProxies *[]string `json:"portal_trusted_proxies,omitempty"`
+}
+
 // Quota defines model for Quota.
 type Quota struct {
 	CredentialId    *openapi_types.UUID `json:"credential_id,omitempty"`
@@ -5397,6 +5579,9 @@ type CreatePortalDomainJSONRequestBody = PortalDomainCreate
 // UpdatePortalDomainCertificateJSONRequestBody defines body for UpdatePortalDomainCertificate for application/json ContentType.
 type UpdatePortalDomainCertificateJSONRequestBody = PortalCertificateUpdate
 
+// UpdatePublicAccessJSONRequestBody defines body for UpdatePublicAccess for application/json ContentType.
+type UpdatePublicAccessJSONRequestBody = PublicAccessUpdate
+
 // CreateQuotaJSONRequestBody defines body for CreateQuota for application/json ContentType.
 type CreateQuotaJSONRequestBody = QuotaWrite
 
@@ -5968,6 +6153,17 @@ type ClientInterface interface {
 
 	// RenewPortalDomainCertificate request
 	RenewPortalDomainCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicAccess request
+	GetPublicAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePublicAccessWithBody request with any body
+	UpdatePublicAccessWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdatePublicAccess(ctx context.Context, body UpdatePublicAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckPublicAccess request
+	CheckPublicAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListQuotas request
 	ListQuotas(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8125,6 +8321,54 @@ func (c *Client) UpdatePortalDomainCertificate(ctx context.Context, id ID, body 
 
 func (c *Client) RenewPortalDomainCertificate(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRenewPortalDomainCertificateRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetPublicAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicAccessRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePublicAccessWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePublicAccessRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePublicAccess(ctx context.Context, body UpdatePublicAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePublicAccessRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CheckPublicAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckPublicAccessRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -14091,6 +14335,100 @@ func NewRenewPortalDomainCertificateRequest(server string, id ID) (*http.Request
 	return req, nil
 }
 
+// NewGetPublicAccessRequest generates requests for GetPublicAccess
+func NewGetPublicAccessRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/public-access")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePublicAccessRequest calls the generic UpdatePublicAccess builder with application/json body
+func NewUpdatePublicAccessRequest(server string, body UpdatePublicAccessJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePublicAccessRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdatePublicAccessRequestWithBody generates requests for UpdatePublicAccess with any type of body
+func NewUpdatePublicAccessRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/public-access")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCheckPublicAccessRequest generates requests for CheckPublicAccess
+func NewCheckPublicAccessRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/public-access:check")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListQuotasRequest generates requests for ListQuotas
 func NewListQuotasRequest(server string, params *ListQuotasParams) (*http.Request, error) {
 	var err error
@@ -17950,6 +18288,17 @@ type ClientWithResponsesInterface interface {
 	// RenewPortalDomainCertificateWithResponse request
 	RenewPortalDomainCertificateWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RenewPortalDomainCertificateResponse, error)
 
+	// GetPublicAccessWithResponse request
+	GetPublicAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicAccessResponse, error)
+
+	// UpdatePublicAccessWithBodyWithResponse request with any body
+	UpdatePublicAccessWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePublicAccessResponse, error)
+
+	UpdatePublicAccessWithResponse(ctx context.Context, body UpdatePublicAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePublicAccessResponse, error)
+
+	// CheckPublicAccessWithResponse request
+	CheckPublicAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CheckPublicAccessResponse, error)
+
 	// ListQuotasWithResponse request
 	ListQuotasWithResponse(ctx context.Context, params *ListQuotasParams, reqEditors ...RequestEditorFn) (*ListQuotasResponse, error)
 
@@ -20909,6 +21258,75 @@ func (r RenewPortalDomainCertificateResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r RenewPortalDomainCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetPublicAccessResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PublicAccess
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdatePublicAccessResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PublicAccess
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePublicAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePublicAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CheckPublicAccessResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PublicAccessChecks
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckPublicAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckPublicAccessResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -23970,6 +24388,41 @@ func (c *ClientWithResponses) RenewPortalDomainCertificateWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseRenewPortalDomainCertificateResponse(rsp)
+}
+
+// GetPublicAccessWithResponse request returning *GetPublicAccessResponse
+func (c *ClientWithResponses) GetPublicAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicAccessResponse, error) {
+	rsp, err := c.GetPublicAccess(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicAccessResponse(rsp)
+}
+
+// UpdatePublicAccessWithBodyWithResponse request with arbitrary body returning *UpdatePublicAccessResponse
+func (c *ClientWithResponses) UpdatePublicAccessWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePublicAccessResponse, error) {
+	rsp, err := c.UpdatePublicAccessWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePublicAccessResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdatePublicAccessWithResponse(ctx context.Context, body UpdatePublicAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePublicAccessResponse, error) {
+	rsp, err := c.UpdatePublicAccess(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePublicAccessResponse(rsp)
+}
+
+// CheckPublicAccessWithResponse request returning *CheckPublicAccessResponse
+func (c *ClientWithResponses) CheckPublicAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CheckPublicAccessResponse, error) {
+	rsp, err := c.CheckPublicAccess(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckPublicAccessResponse(rsp)
 }
 
 // ListQuotasWithResponse request returning *ListQuotasResponse
@@ -28679,6 +29132,105 @@ func ParseRenewPortalDomainCertificateResponse(rsp *http.Response) (*RenewPortal
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicAccessResponse parses an HTTP response from a GetPublicAccessWithResponse call
+func ParseGetPublicAccessResponse(rsp *http.Response) (*GetPublicAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublicAccess
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePublicAccessResponse parses an HTTP response from a UpdatePublicAccessWithResponse call
+func ParseUpdatePublicAccessResponse(rsp *http.Response) (*UpdatePublicAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePublicAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublicAccess
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCheckPublicAccessResponse parses an HTTP response from a CheckPublicAccessWithResponse call
+func ParseCheckPublicAccessResponse(rsp *http.Response) (*CheckPublicAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckPublicAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublicAccessChecks
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
