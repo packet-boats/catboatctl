@@ -1174,12 +1174,14 @@ type Alert struct {
 	OpenedAt    time.Time  `json:"opened_at"`
 
 	// Quiet Resolved because it no longer applies (a route was removed or a Host is being removed), so no recovery notice was sent
-	Quiet       *bool              `json:"quiet,omitempty"`
-	ResolvedAt  *time.Time         `json:"resolved_at,omitempty"`
-	State       AlertState         `json:"state"`
-	SubjectId   openapi_types.UUID `json:"subject_id"`
-	SubjectType string             `json:"subject_type"`
-	Type        string             `json:"type"`
+	Quiet      *bool              `json:"quiet,omitempty"`
+	ResolvedAt *time.Time         `json:"resolved_at,omitempty"`
+	State      AlertState         `json:"state"`
+	SubjectId  openapi_types.UUID `json:"subject_id"`
+
+	// SubjectType What the alert is about, such as host, node, route or entry_listener. A REALITY site that stopped being fit raises one alert for the shared listener that uses it, not one per route: its details list the listener's routes and offer another site as listener_change (the body of a PATCH of the listener).
+	SubjectType string `json:"subject_type"`
+	Type        string `json:"type"`
 }
 
 // AlertState defines model for Alert.State.
@@ -4545,7 +4547,7 @@ type RevisionConfig struct {
 
 // RouteChange defines model for RouteChange.
 type RouteChange struct {
-	// Area The part of the route: name, entry, relay, exit, link (the link into the hop the path names), requirements or other
+	// Area The part of the route: name, entry, relay, exit, link (the link into the hop the path names), listener (the shared entry listener the route is on), requirements or other
 	Area string `json:"area"`
 
 	// From The value before; absent when added
@@ -4554,7 +4556,7 @@ type RouteChange struct {
 	// Kind added, removed or changed
 	Kind string `json:"kind"`
 
-	// Path JSON pointer into the route file, such as /spec/hops/0/link/protocol
+	// Path JSON pointer into the route file, such as /spec/hops/0/link/protocol, or, for the shared listener, under /listener. A listener deployment that changes what its routes serve makes a revision of each, and secrets show as (secret). Against a revision from before listeners were recorded, the whole listener is one item, added at /listener
 	Path string `json:"path"`
 
 	// To The value after; absent when removed

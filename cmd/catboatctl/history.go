@@ -123,8 +123,12 @@ func changeSummary(ch *client.RouteChanges, base int64) string {
 	for _, n := range ch.NodesRemoved {
 		parts = append(parts, "-"+n)
 	}
-	other := 0
+	other, listener := 0, false
 	for _, it := range ch.Items {
+		if it.Area == "listener" {
+			listener = true
+			continue
+		}
 		if it.Area != "relay" && it.Area != "exit" && !(it.Area == "entry" && strings.HasSuffix(it.Path, "/nodeRef")) {
 			other++
 		}
@@ -132,19 +136,26 @@ func changeSummary(ch *client.RouteChanges, base int64) string {
 	if other > 0 {
 		parts = append(parts, plural(other, "setting"))
 	}
-	if len(parts) == 0 {
+	s := strings.Join(parts, " ")
+	switch {
+	case listener && s != "":
+		return s + ", listener changed"
+	case listener:
+		return "listener changed"
+	case s == "":
 		return "no change"
 	}
-	return strings.Join(parts, " ")
+	return s
 }
 
-// printChanges lists a route file's changes, one per line.
+// printChanges lists a route file's changes, and those of the shared
+// listener it is on, one per line.
 func printChanges(ch client.RouteChanges, indent string) {
 	if strings.Join(ch.PathFrom, " ") != strings.Join(ch.PathTo, " ") {
 		fmt.Printf("%spath: %s -> %s\n", indent, orDash(strings.Join(ch.PathFrom, " > ")), orDash(strings.Join(ch.PathTo, " > ")))
 	}
 	if len(ch.Items) == 0 {
-		fmt.Printf("%sno change to the route file\n", indent)
+		fmt.Printf("%sno change to the route\n", indent)
 	}
 	for _, it := range ch.Items {
 		switch it.Kind {

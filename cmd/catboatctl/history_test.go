@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/packet-boats/catboatctl/internal/client"
 )
 
 // historyServer is a fake Admin API with one route at revision 4, whose
@@ -210,5 +212,20 @@ func TestRouteRevert(t *testing.T) {
 	json.Unmarshal([]byte((*calls)[3][strings.Index((*calls)[3], "{"):]), &apply)
 	if apply.ExpectedRevision != 4 || apply.Note != "undo the cipher change" {
 		t.Errorf("apply: %+v", apply)
+	}
+}
+
+// A listener deployment makes a revision of each route on it.
+func TestListenerChangeSummary(t *testing.T) {
+	ch := client.RouteChanges{Items: []client.RouteChange{
+		{Area: "listener", Path: "/listener/settings/reality/server_name", Kind: "changed"},
+		{Area: "listener", Path: "/listener/settings/reality/target", Kind: "changed"},
+	}}
+	if got := changeSummary(&ch, 3); got != "listener changed" {
+		t.Errorf("listener only: %q", got)
+	}
+	ch.Items = append(ch.Items, client.RouteChange{Area: "requirements", Path: "/spec/requirements/protocols", Kind: "changed"})
+	if got := changeSummary(&ch, 3); got != "1 setting, listener changed" {
+		t.Errorf("with a setting: %q", got)
 	}
 }

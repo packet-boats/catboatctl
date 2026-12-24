@@ -117,9 +117,10 @@ func TestPlanMigration(t *testing.T) {
 	}
 	var routes []string
 	for _, r := range m.Routes {
-		routes = append(routes, r.Name+">"+r.Node)
+		routes = append(routes, r.Name+">"+r.Node+" "+strings.Join(r.Protocols, ","))
 	}
-	wantRoutes := []string{"vps-a-vless-443-us-socks>vps-a-us-socks", "vps-a-vless-443-direct>", "vps-a-hy2-443-us-socks>vps-a-us-socks", "vps-b-ss-8443-out>", "vps-b-ss-9000-out>"}
+	// The multi-user Shadowsocks inbound listens on TCP alone.
+	wantRoutes := []string{"vps-a-vless-443-us-socks>vps-a-us-socks tcp,udp", "vps-a-vless-443-direct> tcp,udp", "vps-a-hy2-443-us-socks>vps-a-us-socks tcp,udp", "vps-b-ss-8443-out> tcp", "vps-b-ss-9000-out> tcp,udp"}
 	if !slices.Equal(routes, wantRoutes) {
 		t.Errorf("routes %v, want %v", routes, wantRoutes)
 	}
@@ -201,12 +202,12 @@ func TestMigratePlanFile(t *testing.T) {
 	os.WriteFile(a, []byte(serverA), 0o600)
 	out := filepath.Join(dir, "m.json")
 	text, err := stdout(t, func() error {
-		return cmdMigratePlan(context.Background(), []string{"--from-singbox", a, "--host", "vps-a", "-o", out})
+		return cmdMigratePlan(context.Background(), []string{"--from-singbox", a, "--host", "vps-a", "--out", out})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "2 listeners, 1 Node, 3 routes, 3 devices") || !strings.Contains(text, "then delete it") {
+	if !strings.Contains(text, "2 listeners, 1 Node, 3 routes, 3 devices") || !strings.Contains(text, "--confirm-unencrypted, then delete it") {
 		t.Errorf("output\n%s", text)
 	}
 	fi, err := os.Stat(out)
@@ -215,6 +216,38 @@ func TestMigratePlanFile(t *testing.T) {
 	}
 	if err := cmdMigratePlan(context.Background(), []string{"--from-singbox", a}); err == nil || !strings.Contains(err.Error(), "name its Host") {
 		t.Errorf("no Host: %v", err)
+	}
+}
+
+func TestCarried(t *testing.T) {
+	vless, both := sbInbound{Type: "vless"}, []string{"tcp", "udp"}
+	for _, c := range []struct {
+		in   sbInbound
+		out  sbOutbound
+		want []string
+	}{
+		{vless, sbOutbound{Type: "direct"}, both},
+		{vless, sbOutbound{Type: "socks"}, both},
+		{vless, sbOutbound{Type: "socks", Network: "tcp"}, []string{"tcp"}},
+		{vless, sbOutbound{Type: "http"}, []string{"tcp"}},
+		{sbInbound{Type: "shadowsocks"}, sbOutbound{Type: "direct"}, both},
+		{sbInbound{Type: "shadowsocks", Network: "tcp"}, sbOutbound{Type: "direct"}, []string{"tcp"}},
+	} {
+		if got := carried(c.in, c.out); !slices.Equal(got, c.want) {
+			t.Errorf("%s to %s %s: %v, want %v", c.in.Type, c.out.Type, c.out.Network, got, c.want)
+		}
+	}
+}
+
+func TestOutputFlag(t *testing.T) {
+	defer func(o string) { output = o }(output)
+	args := []string{"hosts", "list", "-o", "json", "--name", "a"}
+	got, err := outputFlag(args)
+	if err != nil || output != "json" || !slices.Equal(got, []string{"hosts", "list", "--name", "a"}) {
+		t.Errorf("%v, output %q, %v", got, output, err)
+	}
+	if _, err := outputFlag([]string{"migrate", "plan", "-o", "migration.json"}); err == nil || !strings.Contains(err.Error(), "--out") {
+		t.Errorf("a file as the format: %v", err)
 	}
 }
 
@@ -266,12 +299,16 @@ type migrationServer struct {
 	assigned  map[uuid.UUID][]client.Assignment
 	imports   []string // "subscriber/device route value"
 	applies   int
+	ipv6      map[string]any
+	udp       string // state of the Host's udp_outbound and the Nodes' udp_relay
+	unfit     bool   // the REALITY site
+	probes    []string
 }
 
 func newMigrationServer(t *testing.T) *migrationServer {
 	s := &migrationServer{host: uuid.New(), nodes: map[string]map[string]any{}, listeners: map[string]map[string]any{},
 		drafts: map[string]map[string]any{}, routes: map[string]uuid.UUID{}, subs: map[string]uuid.UUID{},
-		creds: map[uuid.UUID][]client.Credential{}, assigned: map[uuid.UUID][]client.Assignment{}}
+		creds: map[uuid.UUID][]client.Credential{}, assigned: map[uuid.UUID][]client.Assignment{}, udp: "unknown"}
 	send := func(w http.ResponseWriter, code int, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
@@ -288,12 +325,30 @@ func newMigrationServer(t *testing.T) *migrationServer {
 	lock := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { s.mu.Lock(); defer s.mu.Unlock(); h(w, r) }
 	}
+	hostJSON := func() map[string]any {
+		h := map[string]any{"id": s.host, "name": "vps-a", "status": "online", "capabilities": map[string]any{"udp_outbound": map[string]any{"state": s.udp}}}
+		if s.ipv6 != nil {
+			h["ipv6"] = s.ipv6
+		}
+		return h
+	}
+	mux.HandleFunc("GET /v1/hosts/{id}", lock(func(w http.ResponseWriter, r *http.Request) { send(w, 200, hostJSON()) }))
+	mux.HandleFunc("POST /v1/hosts/{id}/reality-targets:probe", lock(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := json.Marshal(body(r)["sites"])
+		s.probes = append(s.probes, string(b))
+		c := map[string]any{"addresses": []any{"192.0.2.1"}, "checked_at": "2026-12-23T12:00:00Z", "failures": []any{}, "fit": true, "results": map[string]any{},
+			"server_name": "www.example.com", "shared_names": []any{}, "target": "www.example.com:443"}
+		if s.unfit {
+			c["fit"], c["failures"] = false, []any{"tls13"}
+		}
+		send(w, 200, map[string]any{"items": []any{c}})
+	}))
 	mux.HandleFunc("GET /v1/hosts", lock(func(w http.ResponseWriter, r *http.Request) {
 		if byName(r) != "vps-a" {
 			send(w, 200, page[any]{Items: []any{}})
 			return
 		}
-		send(w, 200, map[string]any{"items": []any{map[string]any{"id": s.host, "name": "vps-a", "status": "online"}}, "total": 1})
+		send(w, 200, map[string]any{"items": []any{hostJSON()}, "total": 1})
 	}))
 	mux.HandleFunc("GET /v1/nodes", lock(func(w http.ResponseWriter, r *http.Request) {
 		items := []any{}
@@ -304,7 +359,9 @@ func newMigrationServer(t *testing.T) *migrationServer {
 	}))
 	mux.HandleFunc("POST /v1/nodes", lock(func(w http.ResponseWriter, r *http.Request) {
 		b := body(r)
-		b["id"], b["status"] = uuid.New(), "probing"
+		b["id"], b["status"] = uuid.New(), "ready"
+		b["dial_hosts"] = []any{map[string]any{"host_id": s.host, "host_name": "vps-a", "status": "ready", "routes": 0,
+			"capabilities": map[string]any{"udp_relay": map[string]any{"state": s.udp, "detail": "no answer"}}}}
 		s.nodes[b["name"].(string)] = b
 		send(w, 201, b)
 	}))
@@ -442,14 +499,17 @@ func newMigrationServer(t *testing.T) *migrationServer {
 
 func TestMigrateApply(t *testing.T) {
 	s := newMigrationServer(t)
-	m, err := planMigration([]migrationSource{{host: "vps-a", file: "a.json", data: []byte(serverA)}})
-	if err != nil {
-		t.Fatal(err)
+	file := migrationFile(t)
+	// The way to the proxy is plain text: told before anything is made.
+	if _, err := stdout(t, func() error { return cmdMigrateApply(context.Background(), []string{file, "--yes"}) }); err == nil || !strings.Contains(err.Error(), "--confirm-unencrypted") {
+		t.Errorf("without --confirm-unencrypted: %v", err)
 	}
-	b, _ := json.Marshal(m)
-	file := filepath.Join(t.TempDir(), "m.json")
-	os.WriteFile(file, b, 0o600)
-	out, err := stdout(t, func() error { return cmdMigrateApply(context.Background(), []string{file, "--yes"}) })
+	if len(s.nodes)+len(s.listeners) != 0 {
+		t.Errorf("made %v %v before asking", s.nodes, s.listeners)
+	}
+	out, err := stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -467,6 +527,25 @@ func TestMigrateApply(t *testing.T) {
 	}
 	if s.applies != 3 || len(s.routes) != 3 {
 		t.Errorf("%d routes published: %v", s.applies, s.routes)
+	}
+	// The Host has no IPv6 and no confirmed UDP: both are told, not refused.
+	if f := s.listeners["vps-a-vless-443"]["ip_family"]; f != "ipv4" {
+		t.Errorf("ip_family %v on a Host without IPv6", f)
+	}
+	if p := s.protocols(); p != "vps-a-hy2-443-us-socks:tcp vps-a-vless-443-direct:tcp vps-a-vless-443-us-socks:tcp" {
+		t.Errorf("protocols %s", p)
+	}
+	if !slices.Equal(s.probes, []string{`[{"server_name":"www.example.com","server_port":443}]`}) {
+		t.Errorf("sites checked: %v", s.probes)
+	}
+	for _, w := range []string{
+		"clients will notice these once they move over:\n  listener vps-a-vless-443 takes IPv4 clients only",
+		"route vps-a-vless-443-direct carries TCP only, so UDP the old server carried stops when its clients move over: no working UDP from vps-a to the internet",
+		"the proxy vps-a-us-socks has no confirmed UDP relay (no answer)",
+	} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
 	}
 	slices.Sort(s.imports)
 	want := []string{
@@ -498,4 +577,113 @@ func TestMigrateApply(t *testing.T) {
 			t.Errorf("second run: missing %q in\n%s", w, out)
 		}
 	}
+}
+
+// protocols lists each published route's protocols, by route.
+func (s *migrationServer) protocols() string {
+	var ps []string
+	for _, ir := range s.drafts {
+		req, _ := ir["spec"].(map[string]any)["requirements"].(map[string]any)
+		p := ir["metadata"].(map[string]any)["name"].(string) + ":"
+		for i, v := range req["protocols"].([]any) {
+			if i > 0 {
+				p += ","
+			}
+			p += v.(string)
+		}
+		ps = append(ps, p)
+	}
+	slices.Sort(ps)
+	return strings.Join(ps, " ")
+}
+
+// A Host with IPv6 and UDP keeps both, and nothing is reported as lost.
+func TestMigrateApplyIPv6AndUDP(t *testing.T) {
+	s := newMigrationServer(t)
+	s.ipv6, s.udp = map[string]any{"enabled": true, "ready": true, "address": "2001:db8::a", "inbound": "unknown"}, "verified"
+	file := migrationFile(t)
+	out, err := stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if f := s.listeners["vps-a-vless-443"]["ip_family"]; f != "dual" {
+		t.Errorf("ip_family %v", f)
+	}
+	if p := s.protocols(); p != "vps-a-hy2-443-us-socks:tcp,udp vps-a-vless-443-direct:tcp,udp vps-a-vless-443-us-socks:tcp,udp" {
+		t.Errorf("protocols %s", p)
+	}
+	if strings.Contains(out, "clients will notice") {
+		t.Errorf("output\n%s", out)
+	}
+}
+
+// IPv6 that works but is off in Catboat is the operator's to turn on, before
+// a listener is made without it.
+func TestMigrateApplyIPv6Off(t *testing.T) {
+	s := newMigrationServer(t)
+	s.ipv6 = map[string]any{"enabled": false, "ready": true, "address": "2001:db8::a"}
+	file := migrationFile(t)
+	_, err := stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	})
+	if err == nil || !strings.Contains(err.Error(), "catboatctl hosts ipv6 vps-a on") {
+		t.Errorf("IPv6 off: %v", err)
+	}
+	if len(s.nodes)+len(s.listeners) != 0 {
+		t.Errorf("made %v %v before asking", s.nodes, s.listeners)
+	}
+}
+
+func TestNoIPv6(t *testing.T) {
+	on := func(addr string, in client.HostIPv6Inbound) client.Host {
+		return client.Host{Ipv6: &client.HostIPv6{Enabled: true, Ready: true, Address: &addr, Inbound: &in}}
+	}
+	pinned := on("2001:db8::a", client.HostIPv6InboundVerified)
+	pinned.SourceAddress = ptr("192.0.2.10")
+	for name, c := range map[string]struct {
+		h    client.Host
+		want string
+	}{
+		"works":       {on("2001:db8::a", client.HostIPv6InboundVerified), ""},
+		"unchecked":   {on("2001:db8::a", client.HostIPv6InboundUnknown), ""},
+		"none":        {client.Host{}, "no confirmed IPv6 address"},
+		"no address":  {on("", client.HostIPv6InboundUnknown), "no confirmed IPv6 address"},
+		"unreachable": {on("2001:db8::a", client.HostIPv6InboundFalse), "can't reach"},
+		"pinned":      {pinned, "pinned source address"},
+	} {
+		if got := noIPv6(c.h); (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestMigrateApplyUnfitSite(t *testing.T) {
+	s := newMigrationServer(t)
+	s.unfit = true
+	file := migrationFile(t)
+	out, err := stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, w := range []string{"www.example.com is not fit for this Host", "tls13"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
+	}
+}
+
+// migrationFile is vps-a's migration file.
+func migrationFile(t *testing.T) string {
+	m, err := planMigration([]migrationSource{{host: "vps-a", file: "a.json", data: []byte(serverA)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(m)
+	file := filepath.Join(t.TempDir(), "m.json")
+	os.WriteFile(file, b, 0o600)
+	return file
 }

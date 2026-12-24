@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -24,7 +25,7 @@ import (
 )
 
 func init() {
-	register("migrate plan", "--from-singbox [HOST=]FILE ... [--host HOST] [-o FILE]: read sing-box server configurations on this machine and write a migration file (JSON, mode 0600: it holds keys) of listeners, Nodes, routes, subscribers and devices with their current credentials", cmdMigratePlan)
+	register("migrate plan", "--from-singbox [HOST=]FILE ... [--host HOST] [--out FILE]: read sing-box server configurations on this machine and write a migration file (JSON, mode 0600: it holds keys) of listeners, Nodes, routes, subscribers and devices with their current credentials", cmdMigratePlan)
 	register("migrate apply", "FILE [--yes] [--confirm-unencrypted] [--note]: create what a migration file lists through the Admin API, with the listeners disabled, publish the routes and import the credentials; then enable each listener and apply it", cmdMigrateApply)
 }
 
@@ -68,6 +69,8 @@ type MigrationRoute struct {
 	Listener    string `json:"listener"`
 	Node        string `json:"node,omitempty"` // empty: the Host is the exit
 	Outbound    string `json:"outbound"`       // the tag in the source configuration
+	// Protocols is what the old server carried on it: tcp, or tcp and udp.
+	Protocols []string `json:"protocols"`
 }
 
 type MigrationSubscriber struct {
@@ -145,6 +148,7 @@ type sbOutbound struct {
 	ServerPort int    `json:"server_port"`
 	Username   string `json:"username"`
 	Password   string `json:"password"`
+	Network    string `json:"network"`
 }
 
 var nameClean = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -264,7 +268,8 @@ func planMigration(srcs []migrationSource) (Migration, error) {
 				rname := slug(l.Name, out)
 				if !routes[rname] {
 					routes[rname] = true
-					m.Routes = append(m.Routes, MigrationRoute{Name: rname, DisplayName: out, Listener: l.Name, Node: nodeName, Outbound: out})
+					m.Routes = append(m.Routes, MigrationRoute{Name: rname, DisplayName: out, Listener: l.Name, Node: nodeName, Outbound: out,
+						Protocols: carried(in, o)})
 				}
 				uu := use{name: u.name, nameKey: "n:" + src.file + "\x00" + u.name, valueKey: "v:" + u.key, route: rname, value: u.value}
 				uses = append(uses, uu)
@@ -333,6 +338,16 @@ func planMigration(srcs []migrationSource) (Migration, error) {
 		m.Nodes = append(m.Nodes, *nodes[n])
 	}
 	return m, nil
+}
+
+// carried is what the old server carried from an inbound to an outbound.
+// UDP needs both: a Shadowsocks inbound may listen on TCP alone, and an HTTP
+// proxy, or a SOCKS5 outbound limited to TCP, takes none.
+func carried(in sbInbound, o sbOutbound) []string {
+	if in.Type == "shadowsocks" && in.Network == "tcp" || o.Type == "http" || o.Network == "tcp" {
+		return []string{"tcp"}
+	}
+	return []string{"tcp", "udp"}
 }
 
 type migUser struct {
@@ -545,7 +560,7 @@ func cmdMigratePlan(ctx context.Context, args []string) error {
 	var from stringsFlag
 	fs.Var(&from, "from-singbox", "[HOST=]FILE: a sing-box server configuration and the Catboat Host that will replace that server; repeat for each server")
 	host := fs.String("host", "", "the Host for a --from-singbox without HOST=")
-	out := fs.String("o", "migration.json", "the migration file to write")
+	out := fs.String("out", "migration.json", "the migration file to write")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -588,7 +603,12 @@ func cmdMigratePlan(ctx context.Context, args []string) error {
 	for _, n := range m.Notes {
 		fmt.Println("  note: " + n)
 	}
-	fmt.Println("it holds keys and passwords: check it, run catboatctl migrate apply " + *out + ", then delete it")
+	confirm := ""
+	if len(m.Nodes) > 0 {
+		confirm = " --confirm-unencrypted"
+		fmt.Println("  note: the way to a SOCKS5 or HTTP proxy is plain text, as it was from the old server; --confirm-unencrypted accepts that")
+	}
+	fmt.Println("it holds keys and passwords: check it, run catboatctl migrate apply " + *out + confirm + ", then delete it")
 	return nil
 }
 
@@ -611,6 +631,7 @@ func cmdMigrateApply(ctx context.Context, args []string) error {
 	if m.Kind != "Migration" {
 		return fmt.Errorf("%s is not a migration file", rest[0])
 	}
+	requestTimeout = 4 * time.Minute // for the REALITY site checks
 	c, _, err := api()
 	if err != nil {
 		return err
@@ -629,6 +650,48 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			hosts[name] = h
 		}
 		return h, err
+	}
+	// What the old servers did and these Hosts won't, told again at the end.
+	var changes []string
+	change := func(format string, a ...any) {
+		s := fmt.Sprintf(format, a...)
+		changes = append(changes, s)
+		fmt.Println("  note: " + s)
+	}
+	// What needs the operator's word is asked before anything is made. A
+	// listener's address family can't change later.
+	ipv4Only := map[string]string{} // listener -> why
+	for _, ml := range m.Listeners {
+		if deref(ml.Listener.IpFamily) != client.EntryListenerWriteIpFamilyDual {
+			continue
+		}
+		if _, err := resolveListener(ctx, c, ml.Listener.Name); err == nil {
+			continue
+		}
+		h, err := host(ml.Host)
+		if err != nil {
+			return err
+		}
+		// Only a single Host says whether others reach its IPv6.
+		if h, err = decode[client.Host](c.GetHost(ctx, h.Id)); err != nil {
+			return err
+		}
+		if v6 := deref(h.Ipv6); v6.Ready && !v6.Enabled && deref(h.SourceAddress) == "" {
+			return fmt.Errorf("listener %s takes IPv6 clients, and %s has IPv6 that is off in Catboat: run catboatctl hosts ipv6 %s on first, or set the listener's ip_family to ipv4 in the file", ml.Listener.Name, h.Name, h.Name)
+		}
+		if why := noIPv6(h); why != "" {
+			ipv4Only[ml.Listener.Name] = why
+		}
+	}
+	if !*o.unencrypted {
+		for _, mr := range m.Routes {
+			if mr.Node == "" {
+				continue
+			}
+			if _, err := resolveRoute(ctx, c, mr.Name); err != nil {
+				return fmt.Errorf("route %s goes to the proxy %s in plain text, as it did from the old server; pass --confirm-unencrypted to accept that", mr.Name, mr.Node)
+			}
+		}
 	}
 	// Nodes, by name.
 	for _, n := range m.Nodes {
@@ -661,10 +724,15 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			}
 			body.Auth = &a
 		}
-		if _, err := decode[client.Node](c.CreateNode(ctx, body)); err != nil {
+		node, err := decode[client.Node](c.CreateNode(ctx, body))
+		if err != nil {
 			return fmt.Errorf("Node %s: %w", n.Name, err)
 		}
-		fmt.Printf("Node %s imported\n", n.Name)
+		// Its routes need the Hosts' first check of it.
+		if node, err = waitProbe(ctx, c, node); err != nil {
+			return fmt.Errorf("Node %s: %w", n.Name, err)
+		}
+		fmt.Printf("Node %s imported, %s\n", n.Name, node.Status)
 	}
 	// Listeners, disabled, by name.
 	for _, ml := range m.Listeners {
@@ -679,6 +747,11 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		w := ml.Listener
 		off := false
 		w.Enabled = &off
+		if why := ipv4Only[w.Name]; why != "" {
+			v4 := client.EntryListenerWriteIpFamilyIpv4
+			w.IpFamily = &v4
+			change("listener %s takes IPv4 clients only, where the old server listened on every address: %s", w.Name, why)
+		}
 		if _, err := decode[client.EntryListener](c.CreateEntryListener(ctx, h.Id, w)); err != nil {
 			return fmt.Errorf("listener %s: %w", w.Name, err)
 		}
@@ -687,16 +760,49 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 	// Routes: published while their listeners are disabled, so nothing
 	// listens yet.
 	routeIDs := map[string]uuid.UUID{}
+	listeners := map[string]MigrationListener{}
+	for _, ml := range m.Listeners {
+		listeners[ml.Listener.Name] = ml
+	}
+	probed := map[string]bool{} // listeners
 	for _, mr := range m.Routes {
 		if r, err := resolveRoute(ctx, c, mr.Name); err == nil {
 			fmt.Printf("route %s exists\n", mr.Name)
 			routeIDs[mr.Name] = r.Id
 			continue
 		}
+		ml, ok := listeners[mr.Listener]
+		if !ok {
+			return fmt.Errorf("route %s: listener %s is not in the file", mr.Name, mr.Listener)
+		}
+		h, err := host(ml.Host)
+		if err != nil {
+			return err
+		}
+		// A VLESS + REALITY route publishes once its Host checked the site.
+		if ml.Listener.Kind == client.VlessReality && !probed[mr.Listener] {
+			probed[mr.Listener] = true
+			if err := probeMigratedSite(ctx, c, h, ml.Listener); err != nil {
+				return fmt.Errorf("listener %s: %w", mr.Listener, err)
+			}
+		}
 		spec := map[string]any{"access": map[string]any{"listenerRef": mr.Listener}, "hops": []any{}}
 		if mr.Node != "" {
 			spec["hops"] = []any{map[string]any{"nodeRef": mr.Node}}
 		}
+		protocols := []string{"tcp"}
+		if slices.Contains(mr.Protocols, "udp") {
+			why, err := noUDP(ctx, c, h, mr.Node)
+			if err != nil {
+				return fmt.Errorf("route %s: %w", mr.Name, err)
+			}
+			if why == "" {
+				protocols = append(protocols, "udp")
+			} else {
+				change("route %s carries TCP only, so UDP the old server carried stops when its clients move over: %s", mr.Name, why)
+			}
+		}
+		spec["requirements"] = map[string]any{"protocols": protocols}
 		t := client.RouteTemplate{ApiVersion: "catboat.packet.boats/v1alpha1", Kind: "RouteTemplate", Spec: spec}
 		t.Metadata.Name = mr.Name
 		if mr.DisplayName != "" {
@@ -707,7 +813,7 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		if err != nil {
 			return fmt.Errorf("route %s: %w", mr.Name, err)
 		}
-		ok, err := validate(ctx, c, d, true)
+		ok, err = validate(ctx, c, d, true)
 		if err != nil {
 			return err
 		}
@@ -781,6 +887,13 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			fmt.Printf("device %s/%s: %s imported\n", ms.Name, md.Name, plural(len(md.Credentials), "credential"))
 		}
 	}
+	if len(changes) > 0 {
+		fmt.Println("clients will notice these once they move over:")
+		for _, s := range changes {
+			fmt.Println("  " + s)
+		}
+	}
+	fmt.Println("one credential is one device: where several people or devices share one, a limit on sources counts them together (catboatctl quotas set --max-ips, 2 in a new quota unless you set it)")
 	fmt.Println("next, a Host at a time, when you are ready to move its clients over:")
 	byHost := map[string][]string{}
 	var hostOrder []string
@@ -800,4 +913,100 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 	}
 	fmt.Println("one plan deploys all of a Host's enabled listeners and names the service holding their ports (UNIT); then delete the migration file")
 	return nil
+}
+
+// probeMigratedSite has the entry Host check the site a VLESS + REALITY
+// listener poses as, which a route needs before it is published. An unfit
+// site is told here and refused when the route is validated.
+func probeMigratedSite(ctx context.Context, c *client.Client, h client.Host, l client.EntryListenerWrite) error {
+	r := deref(deref(l.Settings).Reality)
+	name := deref(r.ServerName)
+	site := map[string]any{"server_name": name}
+	if t := deref(r.Target); t != "" {
+		addr, port, err := net.SplitHostPort(t)
+		if err != nil {
+			return fmt.Errorf("settings.reality.target: %w", err)
+		}
+		n, err := strconv.Atoi(port)
+		if err != nil {
+			return fmt.Errorf("settings.reality.target %s: the port is not a number", t)
+		}
+		site["server_port"] = n
+		if addr != name {
+			site["address"] = addr
+		}
+	}
+	var body client.RealityProbeRequest
+	raw, _ := json.Marshal([]map[string]any{site})
+	if err := json.Unmarshal(raw, &body.Sites); err != nil {
+		return err
+	}
+	fmt.Printf("checking %s from %s, which can take a minute\n", name, h.Name)
+	cs, err := decode[client.RealityCheckList](c.ProbeRealityTargets(ctx, h.Id, body))
+	if err != nil {
+		return err
+	}
+	for _, rc := range cs.Items {
+		if !rc.Fit {
+			printRealityChecks(cs.Items)
+			fmt.Printf("  %s is not fit for this Host: another site needs a change in every client of this listener\n", rc.ServerName)
+		}
+	}
+	return nil
+}
+
+// noIPv6 says why entries on a Host can't take IPv6 clients, or nothing when
+// they can.
+func noIPv6(h client.Host) string {
+	v6 := deref(h.Ipv6)
+	switch {
+	case deref(h.SourceAddress) != "":
+		return "the Agent there dials from a pinned source address"
+	case !v6.Enabled || deref(v6.Address) == "":
+		return "the Host has no confirmed IPv6 address"
+	case deref(v6.Inbound) == client.HostIPv6InboundFalse:
+		return "your other Hosts can't reach the Host's IPv6 address"
+	}
+	return ""
+}
+
+// noUDP says why a route from Host h, through node if it names one, can't
+// carry UDP, or nothing when it can. As in validation, what no probe or
+// operator confirmed counts as missing.
+func noUDP(ctx context.Context, c *client.Client, h client.Host, node string) (string, error) {
+	works := func(cp client.Capability) bool {
+		return cp.State == client.CapabilityStateVerified || cp.State == client.CapabilityStateDeclared
+	}
+	why := func(what string, cp client.Capability) string {
+		if d := deref(cp.Detail); d != "" {
+			return what + " (" + d + ")"
+		}
+		return what
+	}
+	if node == "" {
+		h, err := decode[client.Host](c.GetHost(ctx, h.Id))
+		if err != nil {
+			return "", err
+		}
+		if cp := deref(h.Capabilities)["udp_outbound"]; !works(cp) {
+			return why("no working UDP from "+h.Name+" to the internet", cp), nil
+		}
+		return "", nil
+	}
+	n, err := resolveNode(ctx, c, node)
+	if err != nil {
+		return "", err
+	}
+	if n, err = waitProbe(ctx, c, n); err != nil {
+		return "", err
+	}
+	for _, d := range n.DialHosts {
+		if d.HostId == h.Id {
+			if cp := d.Capabilities["udp_relay"]; !works(cp) {
+				return why("the proxy "+node+" has no confirmed UDP relay", cp), nil
+			}
+			return "", nil
+		}
+	}
+	return h.Name + " does not dial " + node, nil
 }

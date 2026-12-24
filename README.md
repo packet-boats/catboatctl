@@ -305,9 +305,9 @@ before, so clients don't need new configurations.
 
 ```sh
 # On your own machine, with a copy of each server's configuration
-catboatctl migrate plan --from-singbox vps-a=old-a.json --from-singbox vps-b=old-b.json -o migration.json
+catboatctl migrate plan --from-singbox vps-a=old-a.json --from-singbox vps-b=old-b.json --out migration.json
 # Read the notes it prints, then check and edit migration.json (it holds keys: mode 0600)
-catboatctl migrate apply migration.json      # listeners stay disabled; routes, devices and credentials are set up
+catboatctl migrate apply migration.json --confirm-unencrypted   # listeners stay disabled; routes, devices and credentials are set up
 # A Host at a time, when you are ready to move its clients
 catboatctl listeners update vps-a-vless-443 --enable
 catboatctl listeners update vps-a-hy2-443 --enable
@@ -326,6 +326,23 @@ apply` only sends what it lists through the Admin API, and running it again
 skips what already exists. Inbounds Catboat doesn't serve (other protocols,
 older Shadowsocks ciphers, WebSocket or gRPC transports) are left out with a
 note, and so are rules on anything other than `inbound` and `auth_user`.
+
+`migrate apply` checks each Host before it copies what the old server did,
+and lists what clients will notice at the end:
+
+- A listener that took IPv6 clients is made for IPv4 only where the Host has
+  no working IPv6. Where it has, but IPv6 is off in Catboat, `migrate apply`
+  stops before making anything: turn it on with `hosts ipv6 HOST on`, or set
+  the listener's `ip_family` to `ipv4` in the file.
+- A route carries UDP when the old one did and Catboat confirmed UDP on the
+  way: from the Host for a direct route, and through the proxy for a SOCKS5
+  exit. HTTP proxies carry TCP only. On a TCP-only route, UDP that worked
+  before stops when its clients move over.
+- The way to a SOCKS5 or HTTP proxy is plain text, as it was from the old
+  server. `--confirm-unencrypted` accepts that; without such routes it isn't
+  needed.
+- The Host checks the site of a VLESS + REALITY listener, which its routes
+  need before they are published. The check can take a minute.
 
 `listeners apply` plans every pending listener change on the Host. When
 another process holds a port, the plan names it and its systemd unit.

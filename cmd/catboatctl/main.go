@@ -38,13 +38,10 @@ var output = "text"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	args := os.Args[1:]
-	for i := 0; i < len(args); i++ {
-		if (args[i] == "-o" || args[i] == "--output") && i+1 < len(args) {
-			output = args[i+1]
-			args = append(args[:i:i], args[i+2:]...)
-			i--
-		}
+	args, err := outputFlag(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(2)
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		usage()
@@ -72,6 +69,24 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+// outputFlag takes -o FORMAT out of args and sets output. It works on every
+// command, so a command that writes a file names it with --out.
+func outputFlag(args []string) ([]string, error) {
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] != "-o" && args[i] != "--output" {
+			continue
+		}
+		f := args[i+1]
+		if f != "text" && f != "json" {
+			return nil, fmt.Errorf("%s takes text or json, not %q; commands that write a file name it with --out", args[i], f)
+		}
+		output = f
+		args = append(args[:i:i], args[i+2:]...)
+		i--
+	}
+	return args, nil
 }
 
 // exitError ends the program with a status code after output was printed.

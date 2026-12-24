@@ -1650,6 +1650,9 @@ paths:
         period's usage, and returns a digest, which the apply sends back as
         preview_digest; if the selection or its grants changed in between,
         the apply is refused with 409 preview_stale and nothing changes.
+        A route on a single-key Shadowsocks 2022 listener takes one device:
+        422 single_key_limit, in the dry run too, when add would give it to
+        a second.
         Usage is metered once, at each route's entry, under the device that
         signed in there, whoever else uses the same exit. Audited as
         subscriber.assignments.update for each subscriber changed and
@@ -1681,6 +1684,9 @@ paths:
     put:
       operationId: putAssignments
       summary: Replace the subscriber's route assignments; ingress Agents add or remove users over SSM
+      description: >-
+        A route on a single-key Shadowsocks 2022 listener takes one device:
+        422 single_key_limit for a second, with the path of the assignment.
       parameters:
         - $ref: '#/components/parameters/ID'
       requestBody:
@@ -4875,8 +4881,8 @@ components:
       properties:
         area:
           type: string
-          description: 'The part of the route: name, entry, relay, exit, link (the link into the hop the path names), requirements or other'
-        path: { type: string, description: 'JSON pointer into the route file, such as /spec/hops/0/link/protocol' }
+          description: 'The part of the route: name, entry, relay, exit, link (the link into the hop the path names), listener (the shared entry listener the route is on), requirements or other'
+        path: { type: string, description: 'JSON pointer into the route file, such as /spec/hops/0/link/protocol, or, for the shared listener, under /listener. A listener deployment that changes what its routes serve makes a revision of each, and secrets show as (secret). Against a revision from before listeners were recorded, the whole listener is one item, added at /listener' }
         kind: { type: string, description: 'added, removed or changed' }
         from: { description: The value before; absent when added }
         to: { description: The value after; absent when removed }
@@ -6297,7 +6303,14 @@ components:
       properties:
         id: { type: string, format: uuid }
         type: { type: string }
-        subject_type: { type: string }
+        subject_type:
+          type: string
+          description: >-
+            What the alert is about, such as host, node, route or
+            entry_listener. A REALITY site that stopped being fit raises one
+            alert for the shared listener that uses it, not one per route:
+            its details list the listener's routes and offer another site as
+            listener_change (the body of a PATCH of the listener).
         subject_id: { type: string, format: uuid }
         state: { type: string, enum: [open, resolved] }
         opened_at: { type: string, format: date-time }
