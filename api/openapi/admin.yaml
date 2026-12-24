@@ -618,6 +618,82 @@ paths:
       responses:
         '204': { description: Deleted }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}/settings:
+    patch:
+      operationId: updateNodeSettings
+      summary: Change an external Node's address, port, username or password in place. Audited as node.settings.update.
+      description: >-
+        The Node keeps its ID, name, tags, dialing Hosts and routes, and
+        counts once against the external_nodes entitlement. If-Match carries
+        the settings_revision read (412 etag_mismatch). The change waits as
+        the Node's pending settings, and each dialing Host probes it straight
+        away; routes keep the settings their Host serves until the plan is
+        applied (POST /v1/nodes/{id}/settings:plan). A Node no route reaches
+        takes the change once a probe passes. When the Node has a password, a
+        new host or port needs auth or clear_auth with it (422
+        auth_required), so that a saved password is never sent to an address
+        its owner did not enter it for. The audit entry has the old and new
+        address and whether the username or password changed, never the
+        password. The type can't change; import another Node for that.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NodeSettingsUpdate' }
+      responses:
+        '200':
+          description: Node, with the pending settings probing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}/settings:plan:
+    post:
+      operationId: planNodeSettings
+      summary: Plan deploying the Node's pending settings to every route through it
+      description: >-
+        Makes a NodeReplacement of kind node_update, with one batch per
+        dialing Host that routes reach the Node from: one deployment and one
+        engine restart for all of that Host's routes. Nothing is published
+        until POST /v1/node-replacements/{id}:apply. A Host that is offline,
+        whose probe of the pending settings failed, or that has a route
+        needing something the new proxy lacks, is a blocked batch and keeps
+        the settings it serves. fixed_egress_change must be confirmed when
+        the exit address changes. 409 probe_in_progress while a dialing Host
+        still probes, 409 nothing_to_deploy without pending settings.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '201':
+          description: Replacement, with a plan per Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeReplacement' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}/settings:restore:
+    post:
+      operationId: restoreNodeSettings
+      summary: Make the Node's previous settings its pending settings again. Audited as node.settings.restore.
+      description: >-
+        They are probed, planned and applied like any other change. Previous
+        settings, with their password, are kept for 7 days after the last
+        Host stopped using them, or until the next change; after that 409
+        no_previous_settings.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Node, with the pending settings probing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/nodes/{id}/dial-hosts/{host_id}:
     put:
       operationId: addNodeDialHost
@@ -2780,7 +2856,9 @@ paths:
         because an earlier route moved a shared Host is made again from the
         same draft, unless the route itself changed. The first route that
         fails stops the rest, which keep the old node; a route whose Hosts
-        run other work when its turn comes fails with operation_in_progress. Replacements expire
+        run other work when its turn comes fails with operation_in_progress. A replacement with
+        batches publishes those instead, one deployment per Host, and goes on when one fails; 409
+        nothing_to_deploy when all are blocked. Replacements expire
         after an hour and run once. Audited as route.node.replace.
       parameters:
         - $ref: '#/components/parameters/ID'
@@ -4647,6 +4725,24 @@ components:
       required: [display_name]
       properties:
         display_name: { type: string, maxLength: 64, description: 'Readable name; empty clears it' }
+    NodeSettingsUpdate:
+      type: object
+      description: What to change; at least one property. Properties left out keep the value of the newest saved settings (settings_revision).
+      properties:
+        endpoint: { $ref: '#/components/schemas/Endpoint' }
+        auth: { $ref: '#/components/schemas/NodeAuth' }
+        clear_auth: { type: boolean, description: The proxy takes no username and password; not together with auth }
+    NodeSettings:
+      type: object
+      description: One revision of a Node's address and sign-in, without the password
+      required: [revision, endpoint, has_auth, created_at]
+      properties:
+        revision: { type: integer, format: int64 }
+        endpoint: { $ref: '#/components/schemas/Endpoint' }
+        has_auth: { type: boolean }
+        created_at: { type: string, format: date-time }
+        created_by: { type: string }
+        purge_after: { type: string, format: date-time, description: 'Previous settings: when they and their password are deleted' }
     Endpoint:
       type: object
       required: [host, port]
@@ -4688,6 +4784,13 @@ components:
         type: { type: string, description: 'external.socks (SOCKS5) or external.http (HTTP proxy)' }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         has_auth: { type: boolean }
+        settings_revision: { type: integer, format: int64, description: 'The newest saved settings, and the If-Match of PATCH /v1/nodes/{id}/settings; absent from a control plane that cannot change them' }
+        pending_settings:
+          description: Saved settings that not every Host with routes serves yet; endpoint and has_auth are the ones in use
+          allOf: [{ $ref: '#/components/schemas/NodeSettings' }]
+        previous_settings:
+          description: The settings before the ones in use, while POST /v1/nodes/{id}/settings:restore can bring them back
+          allOf: [{ $ref: '#/components/schemas/NodeSettings' }]
         status:
           type: string
           enum: [pending, probing, ready, failed]
@@ -4719,6 +4822,12 @@ components:
           additionalProperties: { $ref: '#/components/schemas/Capability' }
         added_at: { type: string, format: date-time }
         routes: { type: integer, description: 'Routes, not retired, that reach the Node from this Host' }
+        deployed_revision: { type: integer, format: int64, description: 'The Node settings this Host serves; absent when no route reaches the Node from it' }
+        pending_status: { type: string, enum: [probing, ready, failed], description: 'This Host''s probe of pending_settings' }
+        pending_capabilities:
+          type: object
+          description: The Node's capabilities with pending_settings, as seen from this Host
+          additionalProperties: { $ref: '#/components/schemas/Capability' }
     RouteDraftWrite:
       type: object
       required: [graph_ir]
@@ -5035,11 +5144,13 @@ components:
         id: { type: string, format: uuid }
         kind:
           type: string
-          enum: [publish, retire, listener]
+          enum: [publish, retire, listener, node_exit]
           description: >-
             publish: a draft becomes the next revision. retire: the route is
             removed from its Hosts. listener: a shared listener's pending
-            revision is deployed to its Host (1.1)
+            revision is deployed to its Host (1.1). node_exit: one batch of a
+            node replacement, every route through an external Node on one
+            dialing Host (1.1); it is applied with its replacement
         draft_id: { type: string, format: uuid, description: The draft a publish plan was made from; absent when a route is removed }
         listener_id: { type: string, format: uuid, description: 'The listener a listener plan deploys' }
         route_instance_id: { type: string, format: uuid }
@@ -6515,10 +6626,12 @@ components:
         id: { type: string, format: uuid }
         kind:
           type: string
-          enum: [replace, ipv6_off]
+          enum: [replace, ipv6_off, node_update]
           description: >-
             replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries
             and links on it go back to IPv4, with is node, and the switch turns off once they all published.
+            node_update: an external Node's pending settings go to its routes (1.1); with is node, routes is empty
+            and batches has the work.
         node: { $ref: '#/components/schemas/NodeRef' }
         with: { $ref: '#/components/schemas/NodeRef' }
         state: { type: string, enum: [planned, running, succeeded, failed, interrupted] }
@@ -6536,6 +6649,40 @@ components:
         routes:
           type: array
           items: { $ref: '#/components/schemas/NodeReplacementRoute' }
+        batches:
+          type: array
+          description: >-
+            When an external Node is replaced or updated (1.1): one per dialing Host, published one after another,
+            each in one deployment with one engine restart. A batch that fails goes back to what its Host served
+            and the others go on. The replacement ends failed unless every batch succeeded. Routes then have no
+            plan or operation of their own.
+          items: { $ref: '#/components/schemas/NodeReplacementBatch' }
+    NodeReplacementBatch:
+      type: object
+      required: [host_id, host_name, state, routes]
+      properties:
+        host_id: { type: string, format: uuid }
+        host_name: { type: string }
+        host_display_name: { type: string }
+        state: { type: string, enum: [planned, blocked, running, succeeded, failed, interrupted] }
+        reason:
+          type: string
+          description: 'Why a batch is blocked: host_offline, probe_failed or capability_missing; error says it in words'
+        routes:
+          type: array
+          description: The routes that reach the Node from this Host
+          items: { $ref: '#/components/schemas/ReplacedRoute' }
+        plan: { $ref: '#/components/schemas/DeploymentPlan' }
+        operation_id: { type: string, format: uuid }
+        error: { type: string }
+    ReplacedRoute:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        display_name: { type: string }
+        error: { type: string, description: 'What the route lacks with the new exit, or why its path check failed' }
     NodeReplacementRoute:
       type: object
       required: [route_instance_id, name, state, entry_changed, draft_id]

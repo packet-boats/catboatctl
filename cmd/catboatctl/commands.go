@@ -802,6 +802,16 @@ var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress",
 
 func printNode(n client.Node) {
 	fmt.Printf("%s  %s  %s:%d  status %s\n", labelled(n.DisplayName, n.Name), n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
+	if p := n.PendingSettings; p != nil {
+		fmt.Printf("saved, not on every Host yet: %s (nodes apply %s)\n", endpointText(p.Endpoint), n.Name)
+	}
+	if p := n.PreviousSettings; p != nil {
+		until := ""
+		if p.PurgeAfter != nil {
+			until = " until " + p.PurgeAfter.Local().Format("2006-01-02 15:04")
+		}
+		fmt.Printf("before: %s, kept%s (nodes restore %s)\n", endpointText(p.Endpoint), until, n.Name)
+	}
 	for _, d := range n.DialHosts {
 		fmt.Printf("from %s  %s  %s\n", labelled(d.HostDisplayName, d.HostName), d.Status, plural(d.Routes, "route"))
 		printCaps(d.Capabilities, capOrder)

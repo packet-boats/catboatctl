@@ -75,6 +75,29 @@ catboatctl nodes probe socks-c --host vps-a       # probe again from one Host
 catboatctl nodes remove-host socks-c vps-a        # refused while a route reaches socks-c from vps-a
 ```
 
+### Changing a proxy's address or password
+
+When the provider gives you a new address or password, change the Node itself:
+its routes, name and tags stay, and devices need nothing.
+
+```sh
+catboatctl nodes update socks-c --proxy-file line.txt      # socks5://USER:PASSWORD@HOST:PORT or HOST:PORT:USER:PASSWORD
+catboatctl nodes update socks-c --username u --password-file pw                  # only the password
+catboatctl nodes update socks-c --endpoint 198.51.100.20:1080 --username u --password-file pw --save-only
+catboatctl nodes apply socks-c       # publish what was saved, or reach a Host that was offline
+catboatctl nodes restore socks-c     # back to the address and password before, for 7 days
+```
+
+Each Host that dials the Node probes the change first, while routes keep the
+old settings. Then you see each Host's routes and what changes, and confirm.
+Each Host gets one deployment for all of its routes, so its engine restarts
+once, which closes the connections open on it. A Host that is offline or can't use
+the new proxy keeps the settings it has, and `nodes apply` tries it again;
+when one stays behind, the command exits 1. A new exit address needs
+`--confirm-egress-change`. A new `--endpoint` needs the username and password
+again, or `--no-auth`. To use another Node instead, see `routes replace-node`.
+These commands need a 1.1 control plane.
+
 ### Removing a Host, Node or route
 
 ```sh

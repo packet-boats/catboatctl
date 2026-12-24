@@ -20,7 +20,7 @@ import (
 
 func init() {
 	register("routes health", "ROUTE: the route's health, the segment that fails and every check behind it", cmdRouteHealth)
-	register("routes replace-node", "--node HOST|NODE --with HOST|NODE [--route R]... [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note] [--timeout]: plan moving every route through a Host or Node onto another, then publish them one after another", cmdRouteReplaceNode)
+	register("routes replace-node", "--node HOST|NODE --with HOST|NODE [--route R]... [--yes] [--confirm-unencrypted] [--confirm-egress-change] [--confirm-shared-address] [--note] [--timeout]: plan moving every route through a Host or Node onto another, then publish them one after another. To change a proxy's own address or password, use nodes update", cmdRouteReplaceNode)
 
 	register("alert-channels list", "where alerts are sent, and how the last delivery went", cmdChannelList)
 	register("alert-channels add", "--name N (--email ADDRESS | --webhook URL) [--events E,...] [--disabled] [--platform-alerts] [--allow-private-target]: send alerts to an email address or a webhook (tenant_owner); a webhook's signing key is shown once", cmdChannelAdd)
@@ -251,19 +251,38 @@ type replaceOpts struct {
 	timeout                          time.Duration
 }
 
-// applyReplacement shows a planned replacement's routes and plans, asks
-// unless told not to, publishes them one after another and follows them.
+// applyReplacement shows a planned replacement's plans, by route or, for an
+// external Node's exit, by dialing Host, asks unless told not to, publishes
+// them one after another and follows them.
 func applyReplacement(ctx context.Context, c *client.Client, rep client.NodeReplacement, o replaceOpts) error {
-	if output != "json" {
-		if rep.Kind == client.Ipv6Off {
-			fmt.Printf("turn %s's IPv6 off: %s back on IPv4 first\n", rep.Node.Name, plural(len(rep.Routes), "route"))
-		} else {
-			fmt.Printf("replace %s with %s on %s\n", rep.Node.Name, rep.With.Name, plural(len(rep.Routes), "route"))
+	batches := deref(rep.Batches)
+	routes, ready := len(rep.Routes), 0
+	if len(batches) > 0 {
+		routes = 0
+	}
+	for _, b := range batches {
+		routes += len(b.Routes)
+		if b.State != client.NodeReplacementBatchStateBlocked {
+			ready++
 		}
+	}
+	if output != "json" {
+		switch rep.Kind {
+		case client.NodeReplacementKindIpv6Off:
+			fmt.Printf("turn %s's IPv6 off: %s back on IPv4 first\n", rep.Node.Name, plural(len(rep.Routes), "route"))
+		case client.NodeReplacementKindNodeUpdate:
+			fmt.Printf("update %s on %s\n", rep.Node.Name, plural(routes, "route"))
+		default:
+			fmt.Printf("replace %s with %s on %s\n", rep.Node.Name, rep.With.Name, plural(routes, "route"))
+		}
+		printBatches(batches)
 		for _, r := range rep.Routes {
+			if len(batches) > 0 {
+				break // shown by Host
+			}
 			fmt.Printf("\nroute %s\n", r.Name)
 			switch {
-			case r.EntryChanged && rep.Kind == client.Ipv6Off:
+			case r.EntryChanged && rep.Kind == client.NodeReplacementKindIpv6Off:
 				fmt.Println("  the entry goes back to IPv4: its address changes, so every device of the route must import its configuration again")
 			case r.EntryChanged:
 				fmt.Println("  the entry changes: its address and keys are new, so every device of the route must import its configuration again")
@@ -273,6 +292,9 @@ func applyReplacement(ctx context.Context, c *client.Client, rep client.NodeRepl
 			}
 		}
 		fmt.Println()
+	}
+	if len(batches) > 0 && ready == 0 {
+		return errors.New("no Host can publish this; nothing was changed")
 	}
 	for _, rc := range rep.RequiredConfirmations {
 		switch rc {
@@ -292,6 +314,9 @@ func applyReplacement(ctx context.Context, c *client.Client, rep client.NodeRepl
 	}
 	if !o.yes {
 		q := fmt.Sprintf("publish %s one after another? [y/N] ", plural(len(rep.Routes), "route"))
+		if len(batches) > 0 {
+			q = fmt.Sprintf("publish on %s, one after another? Each engine restarts once, which closes its connections. [y/N] ", plural(ready, "Host"))
+		}
 		if a, err := readLine(q); err != nil || (a != "y" && a != "yes") {
 			return errors.New("not applied; nothing was published")
 		}
@@ -318,13 +343,36 @@ func applyReplacement(ctx context.Context, c *client.Client, rep client.NodeRepl
 func watchReplacement(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	seen := map[uuid.UUID]client.NodeReplacementRouteState{}
+	seenHost := map[uuid.UUID]client.NodeReplacementBatchState{}
 	for {
 		rep, err := decode[client.NodeReplacement](c.GetNodeReplacement(ctx, id))
 		if err != nil {
 			return err
 		}
+		for _, b := range deref(rep.Batches) {
+			if seenHost[b.HostId] == b.State {
+				continue
+			}
+			seenHost[b.HostId] = b.State
+			if output == "json" || b.State == client.NodeReplacementBatchStatePlanned || b.State == client.NodeReplacementBatchStateBlocked {
+				continue
+			}
+			line := fmt.Sprintf("  %s  %s: %s", time.Now().Format("15:04:05"), b.HostName, b.State)
+			if b.OperationId != nil && b.State == client.NodeReplacementBatchStateRunning {
+				line += " (operation " + b.OperationId.String() + ")"
+			}
+			if e := deref(b.Error); e != "" {
+				line += ": " + e
+			}
+			fmt.Println(line)
+			for _, r := range b.Routes {
+				if e := deref(r.Error); e != "" {
+					fmt.Printf("    %s: %s\n", r.Name, e)
+				}
+			}
+		}
 		for _, r := range rep.Routes {
-			if seen[r.RouteInstanceId] == r.State {
+			if len(deref(rep.Batches)) > 0 || seen[r.RouteInstanceId] == r.State {
 				continue
 			}
 			seen[r.RouteInstanceId] = r.State

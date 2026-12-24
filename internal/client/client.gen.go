@@ -361,6 +361,7 @@ const (
 // Defines values for DeploymentPlanKind.
 const (
 	Listener DeploymentPlanKind = "listener"
+	NodeExit DeploymentPlanKind = "node_exit"
 	Publish  DeploymentPlanKind = "publish"
 	Retire   DeploymentPlanKind = "retire"
 )
@@ -663,6 +664,13 @@ const (
 	ExternalSocks NodeCreateType = "external.socks"
 )
 
+// Defines values for NodeDialHostPendingStatus.
+const (
+	NodeDialHostPendingStatusFailed  NodeDialHostPendingStatus = "failed"
+	NodeDialHostPendingStatusProbing NodeDialHostPendingStatus = "probing"
+	NodeDialHostPendingStatusReady   NodeDialHostPendingStatus = "ready"
+)
+
 // Defines values for NodeDialHostStatus.
 const (
 	NodeDialHostStatusFailed  NodeDialHostStatus = "failed"
@@ -678,8 +686,9 @@ const (
 
 // Defines values for NodeReplacementKind.
 const (
-	Ipv6Off NodeReplacementKind = "ipv6_off"
-	Replace NodeReplacementKind = "replace"
+	NodeReplacementKindIpv6Off    NodeReplacementKind = "ipv6_off"
+	NodeReplacementKindNodeUpdate NodeReplacementKind = "node_update"
+	NodeReplacementKindReplace    NodeReplacementKind = "replace"
 )
 
 // Defines values for NodeReplacementState.
@@ -689,6 +698,16 @@ const (
 	NodeReplacementStatePlanned     NodeReplacementState = "planned"
 	NodeReplacementStateRunning     NodeReplacementState = "running"
 	NodeReplacementStateSucceeded   NodeReplacementState = "succeeded"
+)
+
+// Defines values for NodeReplacementBatchState.
+const (
+	NodeReplacementBatchStateBlocked     NodeReplacementBatchState = "blocked"
+	NodeReplacementBatchStateFailed      NodeReplacementBatchState = "failed"
+	NodeReplacementBatchStateInterrupted NodeReplacementBatchState = "interrupted"
+	NodeReplacementBatchStatePlanned     NodeReplacementBatchState = "planned"
+	NodeReplacementBatchStateRunning     NodeReplacementBatchState = "running"
+	NodeReplacementBatchStateSucceeded   NodeReplacementBatchState = "succeeded"
 )
 
 // Defines values for NodeReplacementRouteState.
@@ -2276,7 +2295,7 @@ type DeploymentPlan struct {
 	Id               openapi_types.UUID  `json:"id"`
 	Impact           ImpactSummary       `json:"impact"`
 
-	// Kind publish: a draft becomes the next revision. retire: the route is removed from its Hosts. listener: a shared listener's pending revision is deployed to its Host (1.1)
+	// Kind publish: a draft becomes the next revision. retire: the route is removed from its Hosts. listener: a shared listener's pending revision is deployed to its Host (1.1). node_exit: one batch of a node replacement, every route through an external Node on one dialing Host (1.1); it is applied with its replacement
 	Kind DeploymentPlanKind `json:"kind"`
 
 	// ListenerId The listener a listener plan deploys
@@ -2288,7 +2307,7 @@ type DeploymentPlan struct {
 	Warnings        []ValidationIssue   `json:"warnings"`
 }
 
-// DeploymentPlanKind publish: a draft becomes the next revision. retire: the route is removed from its Hosts. listener: a shared listener's pending revision is deployed to its Host (1.1)
+// DeploymentPlanKind publish: a draft becomes the next revision. retire: the route is removed from its Hosts. listener: a shared listener's pending revision is deployed to its Host (1.1). node_exit: one batch of a node replacement, every route through an external Node on one dialing Host (1.1); it is applied with its replacement
 type DeploymentPlanKind string
 
 // DeviceGroup defines model for DeviceGroup.
@@ -3735,6 +3754,15 @@ type Node struct {
 	// Name Stable name: lowercase letters, digits and hyphens; routes refer to it
 	Name string `json:"name"`
 
+	// PendingSettings Saved settings that not every Host with routes serves yet; endpoint and has_auth are the ones in use
+	PendingSettings *NodeSettings `json:"pending_settings,omitempty"`
+
+	// PreviousSettings The settings before the ones in use, while POST /v1/nodes/{id}/settings:restore can bring them back
+	PreviousSettings *NodeSettings `json:"previous_settings,omitempty"`
+
+	// SettingsRevision The newest saved settings, and the If-Match of PATCH /v1/nodes/{id}/settings; absent from a control plane that cannot change them
+	SettingsRevision *int64 `json:"settings_revision,omitempty"`
+
 	// Status Over all dialing Hosts: ready while at least one Host's probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.
 	Status NodeStatus `json:"status"`
 	Tags   *[]Tag     `json:"tags,omitempty"`
@@ -3776,15 +3804,27 @@ type NodeDialHost struct {
 	// Capabilities The Node's capabilities as seen from this Host
 	Capabilities map[string]Capability `json:"capabilities"`
 
+	// DeployedRevision The Node settings this Host serves; absent when no route reaches the Node from it
+	DeployedRevision *int64 `json:"deployed_revision,omitempty"`
+
 	// HostDisplayName The Host's display name; absent when not set
 	HostDisplayName *string            `json:"host_display_name,omitempty"`
 	HostId          openapi_types.UUID `json:"host_id"`
 	HostName        string             `json:"host_name"`
 
+	// PendingCapabilities The Node's capabilities with pending_settings, as seen from this Host
+	PendingCapabilities *map[string]Capability `json:"pending_capabilities,omitempty"`
+
+	// PendingStatus This Host's probe of pending_settings
+	PendingStatus *NodeDialHostPendingStatus `json:"pending_status,omitempty"`
+
 	// Routes Routes, not retired, that reach the Node from this Host
 	Routes int                `json:"routes"`
 	Status NodeDialHostStatus `json:"status"`
 }
+
+// NodeDialHostPendingStatus This Host's probe of pending_settings
+type NodeDialHostPendingStatus string
 
 // NodeDialHostStatus defines model for NodeDialHost.Status.
 type NodeDialHostStatus string
@@ -3803,14 +3843,16 @@ type NodeRefKind string
 
 // NodeReplacement defines model for NodeReplacement.
 type NodeReplacement struct {
-	Confirmed  *[]string          `json:"confirmed,omitempty"`
-	CreatedAt  time.Time          `json:"created_at"`
-	Error      *string            `json:"error,omitempty"`
-	ExpiresAt  time.Time          `json:"expires_at"`
-	FinishedAt *time.Time         `json:"finished_at,omitempty"`
-	Id         openapi_types.UUID `json:"id"`
+	// Batches When an external Node is replaced or updated (1.1): one per dialing Host, published one after another, each in one deployment with one engine restart. A batch that fails goes back to what its Host served and the others go on. The replacement ends failed unless every batch succeeded. Routes then have no plan or operation of their own.
+	Batches    *[]NodeReplacementBatch `json:"batches,omitempty"`
+	Confirmed  *[]string               `json:"confirmed,omitempty"`
+	CreatedAt  time.Time               `json:"created_at"`
+	Error      *string                 `json:"error,omitempty"`
+	ExpiresAt  time.Time               `json:"expires_at"`
+	FinishedAt *time.Time              `json:"finished_at,omitempty"`
+	Id         openapi_types.UUID      `json:"id"`
 
-	// Kind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published.
+	// Kind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published. node_update: an external Node's pending settings go to its routes (1.1); with is node, routes is empty and batches has the work.
 	Kind                  NodeReplacementKind    `json:"kind"`
 	Node                  NodeRef                `json:"node"`
 	RequiredConfirmations []string               `json:"required_confirmations"`
@@ -3820,7 +3862,7 @@ type NodeReplacement struct {
 	With                  NodeRef                `json:"with"`
 }
 
-// NodeReplacementKind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published.
+// NodeReplacementKind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published. node_update: an external Node's pending settings go to its routes (1.1); with is node, routes is empty and batches has the work.
 type NodeReplacementKind string
 
 // NodeReplacementState defines model for NodeReplacement.State.
@@ -3834,6 +3876,26 @@ type NodeReplacementApply struct {
 	// Note Stored with each route's new revision; required when the tenant sets publish_note_required
 	Note *string `json:"note,omitempty"`
 }
+
+// NodeReplacementBatch defines model for NodeReplacementBatch.
+type NodeReplacementBatch struct {
+	Error           *string             `json:"error,omitempty"`
+	HostDisplayName *string             `json:"host_display_name,omitempty"`
+	HostId          openapi_types.UUID  `json:"host_id"`
+	HostName        string              `json:"host_name"`
+	OperationId     *openapi_types.UUID `json:"operation_id,omitempty"`
+	Plan            *DeploymentPlan     `json:"plan,omitempty"`
+
+	// Reason Why a batch is blocked: host_offline, probe_failed or capability_missing; error says it in words
+	Reason *string `json:"reason,omitempty"`
+
+	// Routes The routes that reach the Node from this Host
+	Routes []ReplacedRoute           `json:"routes"`
+	State  NodeReplacementBatchState `json:"state"`
+}
+
+// NodeReplacementBatchState defines model for NodeReplacementBatch.State.
+type NodeReplacementBatchState string
 
 // NodeReplacementCreate defines model for NodeReplacementCreate.
 type NodeReplacementCreate struct {
@@ -3863,6 +3925,27 @@ type NodeReplacementRoute struct {
 
 // NodeReplacementRouteState defines model for NodeReplacementRoute.State.
 type NodeReplacementRouteState string
+
+// NodeSettings One revision of a Node's address and sign-in, without the password
+type NodeSettings struct {
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy *string   `json:"created_by,omitempty"`
+	Endpoint  Endpoint  `json:"endpoint"`
+	HasAuth   bool      `json:"has_auth"`
+
+	// PurgeAfter Previous settings: when they and their password are deleted
+	PurgeAfter *time.Time `json:"purge_after,omitempty"`
+	Revision   int64      `json:"revision"`
+}
+
+// NodeSettingsUpdate What to change; at least one property. Properties left out keep the value of the newest saved settings (settings_revision).
+type NodeSettingsUpdate struct {
+	Auth *NodeAuth `json:"auth,omitempty"`
+
+	// ClearAuth The proxy takes no username and password; not together with auth
+	ClearAuth *bool     `json:"clear_auth,omitempty"`
+	Endpoint  *Endpoint `json:"endpoint,omitempty"`
+}
 
 // NodeUpdate defines model for NodeUpdate.
 type NodeUpdate struct {
@@ -4506,6 +4589,16 @@ type RecentUsage struct {
 	Devices       int   `json:"devices"`
 	DownlinkBytes int64 `json:"downlink_bytes"`
 	UplinkBytes   int64 `json:"uplink_bytes"`
+}
+
+// ReplacedRoute defines model for ReplacedRoute.
+type ReplacedRoute struct {
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Error What the route lacks with the new exit, or why its path check failed
+	Error *string            `json:"error,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
+	Name  string             `json:"name"`
 }
 
 // ResourceRef defines model for ResourceRef.
@@ -5607,6 +5700,11 @@ type OverrideNodeCapabilityParams struct {
 	HostId *openapi_types.UUID `form:"host_id,omitempty" json:"host_id,omitempty"`
 }
 
+// UpdateNodeSettingsParams defines parameters for UpdateNodeSettings.
+type UpdateNodeSettingsParams struct {
+	IfMatch string `json:"If-Match"`
+}
+
 // ProbeNodeParams defines parameters for ProbeNode.
 type ProbeNodeParams struct {
 	// HostId Only from this dialing Host
@@ -5923,6 +6021,9 @@ type UpdateNodeJSONRequestBody = NodeUpdate
 
 // OverrideNodeCapabilityJSONRequestBody defines body for OverrideNodeCapability for application/json ContentType.
 type OverrideNodeCapabilityJSONRequestBody = CapabilityOverride
+
+// UpdateNodeSettingsJSONRequestBody defines body for UpdateNodeSettings for application/json ContentType.
+type UpdateNodeSettingsJSONRequestBody = NodeSettingsUpdate
 
 // PutNotificationSettingsJSONRequestBody defines body for PutNotificationSettings for application/json ContentType.
 type PutNotificationSettingsJSONRequestBody = NotificationSettingsUpdate
@@ -6494,6 +6595,17 @@ type ClientInterface interface {
 
 	// AddNodeDialHost request
 	AddNodeDialHost(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateNodeSettingsWithBody request with any body
+	UpdateNodeSettingsWithBody(ctx context.Context, id ID, params *UpdateNodeSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateNodeSettings(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PlanNodeSettings request
+	PlanNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RestoreNodeSettings request
+	RestoreNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProbeNode request
 	ProbeNode(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8633,6 +8745,54 @@ func (c *Client) RemoveNodeDialHost(ctx context.Context, id ID, hostId HostID, r
 
 func (c *Client) AddNodeDialHost(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAddNodeDialHostRequest(c.Server, id, hostId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateNodeSettingsWithBody(ctx context.Context, id ID, params *UpdateNodeSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateNodeSettingsRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateNodeSettings(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateNodeSettingsRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PlanNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPlanNodeSettingsRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RestoreNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestoreNodeSettingsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -14755,6 +14915,134 @@ func NewAddNodeDialHostRequest(server string, id ID, hostId HostID) (*http.Reque
 	return req, nil
 }
 
+// NewUpdateNodeSettingsRequest calls the generic UpdateNodeSettings builder with application/json body
+func NewUpdateNodeSettingsRequest(server string, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateNodeSettingsRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewUpdateNodeSettingsRequestWithBody generates requests for UpdateNodeSettings with any type of body
+func NewUpdateNodeSettingsRequestWithBody(server string, id ID, params *UpdateNodeSettingsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s/settings", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewPlanNodeSettingsRequest generates requests for PlanNodeSettings
+func NewPlanNodeSettingsRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s/settings:plan", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRestoreNodeSettingsRequest generates requests for RestoreNodeSettings
+func NewRestoreNodeSettingsRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s/settings:restore", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewProbeNodeRequest generates requests for ProbeNode
 func NewProbeNodeRequest(server string, id ID, params *ProbeNodeParams) (*http.Request, error) {
 	var err error
@@ -19308,6 +19596,17 @@ type ClientWithResponsesInterface interface {
 	// AddNodeDialHostWithResponse request
 	AddNodeDialHostWithResponse(ctx context.Context, id ID, hostId HostID, reqEditors ...RequestEditorFn) (*AddNodeDialHostResponse, error)
 
+	// UpdateNodeSettingsWithBodyWithResponse request with any body
+	UpdateNodeSettingsWithBodyWithResponse(ctx context.Context, id ID, params *UpdateNodeSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateNodeSettingsResponse, error)
+
+	UpdateNodeSettingsWithResponse(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeSettingsResponse, error)
+
+	// PlanNodeSettingsWithResponse request
+	PlanNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*PlanNodeSettingsResponse, error)
+
+	// RestoreNodeSettingsWithResponse request
+	RestoreNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RestoreNodeSettingsResponse, error)
+
 	// ProbeNodeWithResponse request
 	ProbeNodeWithResponse(ctx context.Context, id ID, params *ProbeNodeParams, reqEditors ...RequestEditorFn) (*ProbeNodeResponse, error)
 
@@ -22217,6 +22516,75 @@ func (r AddNodeDialHostResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r AddNodeDialHostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateNodeSettingsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Node
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateNodeSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateNodeSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type PlanNodeSettingsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *NodeReplacement
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r PlanNodeSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PlanNodeSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RestoreNodeSettingsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Node
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RestoreNodeSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestoreNodeSettingsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -25635,6 +26003,41 @@ func (c *ClientWithResponses) AddNodeDialHostWithResponse(ctx context.Context, i
 		return nil, err
 	}
 	return ParseAddNodeDialHostResponse(rsp)
+}
+
+// UpdateNodeSettingsWithBodyWithResponse request with arbitrary body returning *UpdateNodeSettingsResponse
+func (c *ClientWithResponses) UpdateNodeSettingsWithBodyWithResponse(ctx context.Context, id ID, params *UpdateNodeSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateNodeSettingsResponse, error) {
+	rsp, err := c.UpdateNodeSettingsWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateNodeSettingsResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateNodeSettingsWithResponse(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeSettingsResponse, error) {
+	rsp, err := c.UpdateNodeSettings(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateNodeSettingsResponse(rsp)
+}
+
+// PlanNodeSettingsWithResponse request returning *PlanNodeSettingsResponse
+func (c *ClientWithResponses) PlanNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*PlanNodeSettingsResponse, error) {
+	rsp, err := c.PlanNodeSettings(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePlanNodeSettingsResponse(rsp)
+}
+
+// RestoreNodeSettingsWithResponse request returning *RestoreNodeSettingsResponse
+func (c *ClientWithResponses) RestoreNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*RestoreNodeSettingsResponse, error) {
+	rsp, err := c.RestoreNodeSettings(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestoreNodeSettingsResponse(rsp)
 }
 
 // ProbeNodeWithResponse request returning *ProbeNodeResponse
@@ -30371,6 +30774,105 @@ func ParseAddNodeDialHostResponse(rsp *http.Response) (*AddNodeDialHostResponse,
 	}
 
 	response := &AddNodeDialHostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Node
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateNodeSettingsResponse parses an HTTP response from a UpdateNodeSettingsWithResponse call
+func ParseUpdateNodeSettingsResponse(rsp *http.Response) (*UpdateNodeSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateNodeSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Node
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePlanNodeSettingsResponse parses an HTTP response from a PlanNodeSettingsWithResponse call
+func ParsePlanNodeSettingsResponse(rsp *http.Response) (*PlanNodeSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PlanNodeSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest NodeReplacement
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRestoreNodeSettingsResponse parses an HTTP response from a RestoreNodeSettingsWithResponse call
+func ParseRestoreNodeSettingsResponse(rsp *http.Response) (*RestoreNodeSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestoreNodeSettingsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
