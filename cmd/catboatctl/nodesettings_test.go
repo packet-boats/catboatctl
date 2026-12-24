@@ -79,6 +79,8 @@ type nodeSettingsServer struct {
 	noRoutes bool
 	blocked  bool // every Host is blocked
 	fail     bool // vps-b's deployment fails
+	saved    bool // the Node has saved settings
+	partly   bool // which some Hosts use already
 }
 
 func (s *nodeSettingsServer) node(pending string) string {
@@ -106,8 +108,11 @@ func (s *nodeSettingsServer) replacement(state, b string) string {
 		first += `,"error":"the path check failed; vps-b is back on the exit it had"`
 	}
 	bad := ""
-	if b == "failed" {
+	switch b {
+	case "failed":
 		bad = `,"error":"no answer through the new exit"`
+	case "succeeded":
+		bad = `,"unchecked":"its entry Host vps-a is offline"`
 	}
 	need := `"fixed_egress_change"`
 	return `{"id":"` + nsRep + `","kind":"node_update","state":"` + state + `","node":{"id":"` + nsNode + `","name":"socks-us","kind":"node"},
@@ -134,7 +139,11 @@ func (s *nodeSettingsServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	node := "/v1/nodes/" + nsNode
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/nodes":
-		reply(200, `{"total":1,"items":[`+s.node("")+`]}`)
+		pending := ""
+		if s.saved {
+			pending = "failed"
+		}
+		reply(200, `{"total":1,"items":[`+s.node(pending)+`]}`)
 	case "PATCH " + node + "/settings", "POST " + node + "/settings:restore":
 		if s.noRoutes {
 			reply(200, s.node(""))
@@ -152,6 +161,12 @@ func (s *nodeSettingsServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(200, s.node("ready"))
+	case "POST " + node + "/settings:discard":
+		if s.partly {
+			reply(409, `{"title":"Some Hosts use the change","status":409,"code":"partly_deployed","detail":"vps-b uses the new settings already"}`)
+			return
+		}
+		reply(200, s.node(""))
 	case "POST " + node + "/settings:plan":
 		reply(201, s.replacement("planned", "planned"))
 	case "POST /v1/node-replacements/" + nsRep + ":apply":
@@ -213,7 +228,8 @@ func TestNodeUpdate(t *testing.T) {
 		}
 		for _, want := range []string{"203.0.113.9:1080 -> 198.51.100.20:1080, with a username and password", "update socks-us on 3 routes",
 			"vps-b  2 routes: hk-us-1, hk-us-2", "not included, it keeps the exit it has now: the Host's Agent is offline",
-			"vps-b: running (operation " + nsOp + ")", "vps-b: succeeded"} {
+			"vps-b: running (operation " + nsOp + ")", "vps-b: succeeded",
+			"hk-us-1: the whole path was not checked: its entry Host vps-a is offline"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("missing %q in\n%s", want, out)
 			}
@@ -259,6 +275,24 @@ func TestNodeUpdate(t *testing.T) {
 		}
 		if m := patch(t, s.calls[0]); m["endpoint"] != nil {
 			t.Errorf("request %v", m)
+		}
+	})
+
+	t.Run("discards", func(t *testing.T) {
+		s := &nodeSettingsServer{}
+		pinnedServer(t, s)
+		_, err := stdout(t, func() error { return cmdNodeDiscard(ctx, []string{"socks-us"}) })
+		if err == nil || !strings.Contains(err.Error(), "no saved settings to discard") || len(s.calls) != 0 {
+			t.Errorf("without saved settings: %v, calls %q", err, s.calls)
+		}
+		s.saved = true
+		out, err := stdout(t, func() error { return cmdNodeDiscard(ctx, []string{"socks-us"}) })
+		if err != nil || len(s.calls) != 1 || s.calls[0] != "POST /v1/nodes/"+nsNode+"/settings:discard" || !strings.Contains(out, "socks-us stays at 203.0.113.9:1080") {
+			t.Errorf("%v, calls %q\n%s", err, s.calls, out)
+		}
+		s.partly = true
+		if _, err = stdout(t, func() error { return cmdNodeDiscard(ctx, []string{"socks-us"}) }); err == nil || !strings.Contains(err.Error(), "vps-b uses the new settings already") {
+			t.Errorf("some Hosts use it: %v", err)
 		}
 	})
 

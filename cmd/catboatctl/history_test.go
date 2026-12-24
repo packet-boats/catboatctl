@@ -229,3 +229,23 @@ func TestListenerChangeSummary(t *testing.T) {
 		t.Errorf("with a setting: %q", got)
 	}
 }
+
+// A change of a proxy's address or password makes a revision of each route
+// through it, though the route file and its Nodes stay the same.
+func TestChangeSummaryProxy(t *testing.T) {
+	item := func(area, path string) client.RouteChange {
+		return client.RouteChange{Area: area, Path: path, Kind: "changed"}
+	}
+	for _, c := range []struct {
+		want  string
+		items []client.RouteChange
+	}{
+		{"proxy settings", []client.RouteChange{item("exit", "/node/endpoint/host"), item("exit", "/node/sign_in")}},
+		{"1 setting proxy settings", []client.RouteChange{item("entry", "/spec/access/listenPort"), item("exit", "/node/sign_in")}},
+		{"no change", nil},
+	} {
+		if got := changeSummary(&client.RouteChanges{Items: c.items}, 2); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+}

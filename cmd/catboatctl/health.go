@@ -369,6 +369,9 @@ func watchReplacement(ctx context.Context, c *client.Client, id uuid.UUID, timeo
 				if e := deref(r.Error); e != "" {
 					fmt.Printf("    %s: %s\n", r.Name, e)
 				}
+				if u := deref(r.Unchecked); u != "" {
+					fmt.Printf("    %s: the whole path was not checked: %s\n", r.Name, u)
+				}
 			}
 		}
 		for _, r := range rep.Routes {

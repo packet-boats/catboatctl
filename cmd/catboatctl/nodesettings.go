@@ -23,6 +23,7 @@ func init() {
 	register("nodes update", "NODE [--endpoint HOST:PORT] [--username U --password-file F | --no-auth] | --proxy-file F [--save-only] [--yes] [--confirm-egress-change] [--confirm-unencrypted] [--note]: change a proxy's address or password in place, for every route through it", cmdNodeUpdate)
 	register("nodes apply", "NODE [--yes] [--confirm-egress-change] [--confirm-unencrypted] [--note]: publish a Node's saved settings to the Hosts that don't serve them yet", cmdNodeApply)
 	register("nodes restore", "NODE [--save-only] [--yes] [--confirm-egress-change] [--confirm-unencrypted] [--note]: go back to a Node's previous address and password, kept for 7 days", cmdNodeRestore)
+	register("nodes discard", "NODE: delete a Node's saved settings that no Host uses yet, with their password", cmdNodeDiscard)
 }
 
 // proxyLine is what a line from a proxy provider says.
@@ -279,6 +280,35 @@ func cmdNodeRestore(ctx context.Context, args []string) error {
 	return publishNodeSettings(ctx, c, n, *saveOnly, pub.opts())
 }
 
+func cmdNodeDiscard(ctx context.Context, args []string) error {
+	pos, err := parse(flags("nodes discard"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New("usage: nodes discard NODE")
+	}
+	c, _, err := api()
+	if err != nil {
+		return err
+	}
+	n, err := resolveNode(ctx, c, pos[0])
+	if err != nil {
+		return err
+	}
+	if n.PendingSettings == nil {
+		return fmt.Errorf("%s has no saved settings to discard", n.Name)
+	}
+	if n, err = decode[client.Node](c.DiscardNodeSettings(ctx, n.Id)); err != nil {
+		return err
+	}
+	if output == "json" {
+		return printJSON(n)
+	}
+	fmt.Printf("discarded; %s stays at %s\n", n.Name, endpointText(n.Endpoint))
+	return nil
+}
+
 // publishNodeSettings waits for each dialing Host's probe of the Node's
 // pending settings, then plans, shows and publishes them.
 func publishNodeSettings(ctx context.Context, c *client.Client, n client.Node, saveOnly bool, o replaceOpts) error {
@@ -301,7 +331,7 @@ func publishNodeSettings(ctx context.Context, c *client.Client, n client.Node, s
 		if output == "json" {
 			return printJSON(n)
 		}
-		fmt.Printf("saved; routes still use %s. Publish it with: catboatctl nodes apply %s\n", endpointText(n.Endpoint), n.Name)
+		fmt.Printf("saved; routes still use %s. Publish it with: catboatctl nodes apply %s, or drop it with: catboatctl nodes discard %s\n", endpointText(n.Endpoint), n.Name, n.Name)
 		return nil
 	}
 	rep, err := decode[client.NodeReplacement](c.PlanNodeSettings(ctx, n.Id))

@@ -85,6 +85,7 @@ catboatctl nodes update socks-c --proxy-file line.txt      # socks5://USER:PASSW
 catboatctl nodes update socks-c --username u --password-file pw                  # only the password
 catboatctl nodes update socks-c --endpoint 198.51.100.20:1080 --username u --password-file pw --save-only
 catboatctl nodes apply socks-c       # publish what was saved, or reach a Host that was offline
+catboatctl nodes discard socks-c     # drop what was saved, while no Host uses it
 catboatctl nodes restore socks-c     # back to the address and password before, for 7 days
 ```
 
@@ -93,10 +94,13 @@ old settings. Then you see each Host's routes and what changes, and confirm.
 Each Host gets one deployment for all of its routes, so its engine restarts
 once, which closes the connections open on it. A Host that is offline or can't use
 the new proxy keeps the settings it has, and `nodes apply` tries it again;
-when one stays behind, the command exits 1. A new exit address needs
-`--confirm-egress-change`. A new `--endpoint` needs the username and password
-again, or `--no-auth`. To use another Node instead, see `routes replace-node`.
-These commands need a 1.1 control plane.
+when one stays behind, the command exits 1. When a route's entry Host is
+offline, its whole path can't be checked: the Host that dials the proxy still
+has to reach the new exit, and the result lists the route as not checked, with
+the reason. A new exit address needs `--confirm-egress-change`. A new
+`--endpoint` needs the username and password again, or `--no-auth`. To use
+another Node instead, see `routes replace-node`. These commands need a 1.1
+control plane.
 
 ### Removing a Host, Node or route
 

@@ -803,7 +803,7 @@ var capOrder = []string{"tcp_connect", "auth", "egress_address", "fixed_egress",
 func printNode(n client.Node) {
 	fmt.Printf("%s  %s  %s:%d  status %s\n", labelled(n.DisplayName, n.Name), n.Type, n.Endpoint.Host, n.Endpoint.Port, n.Status)
 	if p := n.PendingSettings; p != nil {
-		fmt.Printf("saved, not on every Host yet: %s (nodes apply %s)\n", endpointText(p.Endpoint), n.Name)
+		fmt.Printf("saved, not on every Host yet: %s (nodes apply %s, or nodes discard %s)\n", endpointText(p.Endpoint), n.Name, n.Name)
 	}
 	if p := n.PreviousSettings; p != nil {
 		until := ""

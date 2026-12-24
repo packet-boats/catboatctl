@@ -683,13 +683,34 @@ paths:
       description: >-
         They are probed, planned and applied like any other change. Previous
         settings, with their password, are kept for 7 days after the last
-        Host stopped using them, or until the next change; after that 409
-        no_previous_settings.
+        Host stopped using them, or until the next change is in use; after
+        that 409 no_previous_settings.
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
         '200':
           description: Node, with the pending settings probing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/nodes/{id}/settings:discard:
+    post:
+      operationId: discardNodeSettings
+      summary: Delete the Node's pending settings, with their password. Audited as node.settings.discard.
+      description: >-
+        For a change that no Host serves yet, such as one with a mistyped
+        password. The settings in use, and the previous ones, stay.
+        409 nothing_to_deploy without pending settings, 409
+        operation_in_progress while they are being published, and 409
+        partly_deployed when some Hosts serve them already: plan them again
+        for the others, or go back with POST
+        /v1/nodes/{id}/settings:restore.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Node, without the pending settings
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Node' }
@@ -4727,7 +4748,7 @@ components:
         display_name: { type: string, maxLength: 64, description: 'Readable name; empty clears it' }
     NodeSettingsUpdate:
       type: object
-      description: What to change; at least one property. Properties left out keep the value of the newest saved settings (settings_revision).
+      description: What to change; at least one property. Properties left out keep the value of the newest saved settings.
       properties:
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         auth: { $ref: '#/components/schemas/NodeAuth' }
@@ -4784,12 +4805,12 @@ components:
         type: { type: string, description: 'external.socks (SOCKS5) or external.http (HTTP proxy)' }
         endpoint: { $ref: '#/components/schemas/Endpoint' }
         has_auth: { type: boolean }
-        settings_revision: { type: integer, format: int64, description: 'The newest saved settings, and the If-Match of PATCH /v1/nodes/{id}/settings; absent from a control plane that cannot change them' }
+        settings_revision: { type: integer, format: int64, description: 'Goes up with every change saved, restored or discarded; the If-Match of PATCH /v1/nodes/{id}/settings; absent from a control plane that cannot change them' }
         pending_settings:
           description: Saved settings that not every Host with routes serves yet; endpoint and has_auth are the ones in use
           allOf: [{ $ref: '#/components/schemas/NodeSettings' }]
         previous_settings:
-          description: The settings before the ones in use, while POST /v1/nodes/{id}/settings:restore can bring them back
+          description: The settings before the newest a Host serves, while POST /v1/nodes/{id}/settings:restore can bring them back
           allOf: [{ $ref: '#/components/schemas/NodeSettings' }]
         status:
           type: string
@@ -4992,7 +5013,7 @@ components:
         area:
           type: string
           description: 'The part of the route: name, entry, relay, exit, link (the link into the hop the path names), listener (the shared entry listener the route is on), requirements or other'
-        path: { type: string, description: 'JSON pointer into the route file, such as /spec/hops/0/link/protocol, or, for the shared listener, under /listener. A listener deployment that changes what its routes serve makes a revision of each, and secrets show as (secret). Against a revision from before listeners were recorded, the whole listener is one item, added at /listener' }
+        path: { type: string, description: 'JSON pointer into the route file, such as /spec/hops/0/link/protocol, or, for the shared listener, under /listener. A listener deployment that changes what its routes serve makes a revision of each, and secrets show as (secret). Against a revision from before listeners were recorded, the whole listener is one item, added at /listener. A change of the external Node''s address or sign-in shows in area exit under /node (1.1)' }
         kind: { type: string, description: 'added, removed or changed' }
         from: { description: The value before; absent when added }
         to: { description: The value after; absent when removed }
@@ -6683,6 +6704,7 @@ components:
         name: { type: string }
         display_name: { type: string }
         error: { type: string, description: 'What the route lacks with the new exit, or why its path check failed' }
+        unchecked: { type: string, description: 'The batch succeeded, but the whole path of the route could not be checked, and why, such as an entry Host that is offline; the batch''s Host reached the new exit itself' }
     NodeReplacementRoute:
       type: object
       required: [route_instance_id, name, state, entry_changed, draft_id]

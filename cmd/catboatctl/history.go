@@ -123,8 +123,12 @@ func changeSummary(ch *client.RouteChanges, base int64) string {
 	for _, n := range ch.NodesRemoved {
 		parts = append(parts, "-"+n)
 	}
-	other, listener := 0, false
+	other, listener, proxy := 0, false, false
 	for _, it := range ch.Items {
+		if it.Area == "exit" && (it.Path == "/node" || strings.HasPrefix(it.Path, "/node/")) {
+			proxy = true // its address or sign-in, not another Node
+			continue
+		}
 		if it.Area == "listener" {
 			listener = true
 			continue
@@ -135,6 +139,9 @@ func changeSummary(ch *client.RouteChanges, base int64) string {
 	}
 	if other > 0 {
 		parts = append(parts, plural(other, "setting"))
+	}
+	if proxy {
+		parts = append(parts, "proxy settings")
 	}
 	s := strings.Join(parts, " ")
 	switch {
@@ -149,7 +156,7 @@ func changeSummary(ch *client.RouteChanges, base int64) string {
 }
 
 // printChanges lists a route file's changes, and those of the shared
-// listener it is on, one per line.
+// listener it is on and of the proxy it leaves through, one per line.
 func printChanges(ch client.RouteChanges, indent string) {
 	if strings.Join(ch.PathFrom, " ") != strings.Join(ch.PathTo, " ") {
 		fmt.Printf("%spath: %s -> %s\n", indent, orDash(strings.Join(ch.PathFrom, " > ")), orDash(strings.Join(ch.PathTo, " > ")))

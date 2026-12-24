@@ -3757,10 +3757,10 @@ type Node struct {
 	// PendingSettings Saved settings that not every Host with routes serves yet; endpoint and has_auth are the ones in use
 	PendingSettings *NodeSettings `json:"pending_settings,omitempty"`
 
-	// PreviousSettings The settings before the ones in use, while POST /v1/nodes/{id}/settings:restore can bring them back
+	// PreviousSettings The settings before the newest a Host serves, while POST /v1/nodes/{id}/settings:restore can bring them back
 	PreviousSettings *NodeSettings `json:"previous_settings,omitempty"`
 
-	// SettingsRevision The newest saved settings, and the If-Match of PATCH /v1/nodes/{id}/settings; absent from a control plane that cannot change them
+	// SettingsRevision Goes up with every change saved, restored or discarded; the If-Match of PATCH /v1/nodes/{id}/settings; absent from a control plane that cannot change them
 	SettingsRevision *int64 `json:"settings_revision,omitempty"`
 
 	// Status Over all dialing Hosts: ready while at least one Host's probe passed, else probing while one runs, else failed. dial_hosts says which Hosts can carry routes to the Node.
@@ -3938,7 +3938,7 @@ type NodeSettings struct {
 	Revision   int64      `json:"revision"`
 }
 
-// NodeSettingsUpdate What to change; at least one property. Properties left out keep the value of the newest saved settings (settings_revision).
+// NodeSettingsUpdate What to change; at least one property. Properties left out keep the value of the newest saved settings.
 type NodeSettingsUpdate struct {
 	Auth *NodeAuth `json:"auth,omitempty"`
 
@@ -4599,6 +4599,9 @@ type ReplacedRoute struct {
 	Error *string            `json:"error,omitempty"`
 	Id    openapi_types.UUID `json:"id"`
 	Name  string             `json:"name"`
+
+	// Unchecked The batch succeeded, but the whole path of the route could not be checked, and why, such as an entry Host that is offline; the batch's Host reached the new exit itself
+	Unchecked *string `json:"unchecked,omitempty"`
 }
 
 // ResourceRef defines model for ResourceRef.
@@ -4649,7 +4652,7 @@ type RouteChange struct {
 	// Kind added, removed or changed
 	Kind string `json:"kind"`
 
-	// Path JSON pointer into the route file, such as /spec/hops/0/link/protocol, or, for the shared listener, under /listener. A listener deployment that changes what its routes serve makes a revision of each, and secrets show as (secret). Against a revision from before listeners were recorded, the whole listener is one item, added at /listener
+	// Path JSON pointer into the route file, such as /spec/hops/0/link/protocol, or, for the shared listener, under /listener. A listener deployment that changes what its routes serve makes a revision of each, and secrets show as (secret). Against a revision from before listeners were recorded, the whole listener is one item, added at /listener. A change of the external Node's address or sign-in shows in area exit under /node (1.1)
 	Path string `json:"path"`
 
 	// To The value after; absent when removed
@@ -6600,6 +6603,9 @@ type ClientInterface interface {
 	UpdateNodeSettingsWithBody(ctx context.Context, id ID, params *UpdateNodeSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateNodeSettings(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiscardNodeSettings request
+	DiscardNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PlanNodeSettings request
 	PlanNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8769,6 +8775,18 @@ func (c *Client) UpdateNodeSettingsWithBody(ctx context.Context, id ID, params *
 
 func (c *Client) UpdateNodeSettings(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateNodeSettingsRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DiscardNodeSettings(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiscardNodeSettingsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -14975,6 +14993,40 @@ func NewUpdateNodeSettingsRequestWithBody(server string, id ID, params *UpdateNo
 	return req, nil
 }
 
+// NewDiscardNodeSettingsRequest generates requests for DiscardNodeSettings
+func NewDiscardNodeSettingsRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/nodes/%s/settings:discard", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPlanNodeSettingsRequest generates requests for PlanNodeSettings
 func NewPlanNodeSettingsRequest(server string, id ID) (*http.Request, error) {
 	var err error
@@ -19601,6 +19653,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateNodeSettingsWithResponse(ctx context.Context, id ID, params *UpdateNodeSettingsParams, body UpdateNodeSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeSettingsResponse, error)
 
+	// DiscardNodeSettingsWithResponse request
+	DiscardNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DiscardNodeSettingsResponse, error)
+
 	// PlanNodeSettingsWithResponse request
 	PlanNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*PlanNodeSettingsResponse, error)
 
@@ -22539,6 +22594,29 @@ func (r UpdateNodeSettingsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r UpdateNodeSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DiscardNodeSettingsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Node
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DiscardNodeSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiscardNodeSettingsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -26020,6 +26098,15 @@ func (c *ClientWithResponses) UpdateNodeSettingsWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseUpdateNodeSettingsResponse(rsp)
+}
+
+// DiscardNodeSettingsWithResponse request returning *DiscardNodeSettingsResponse
+func (c *ClientWithResponses) DiscardNodeSettingsWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DiscardNodeSettingsResponse, error) {
+	rsp, err := c.DiscardNodeSettings(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiscardNodeSettingsResponse(rsp)
 }
 
 // PlanNodeSettingsWithResponse request returning *PlanNodeSettingsResponse
@@ -30807,6 +30894,39 @@ func ParseUpdateNodeSettingsResponse(rsp *http.Response) (*UpdateNodeSettingsRes
 	}
 
 	response := &UpdateNodeSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Node
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDiscardNodeSettingsResponse parses an HTTP response from a DiscardNodeSettingsWithResponse call
+func ParseDiscardNodeSettingsResponse(rsp *http.Response) (*DiscardNodeSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiscardNodeSettingsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
