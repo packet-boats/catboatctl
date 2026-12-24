@@ -4390,7 +4390,7 @@ type QuotaWrite struct {
 	// CredentialId Set for a device-scope policy
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
 
-	// ExpiresAt Service ends; the subscriber becomes expired
+	// ExpiresAt When the service ends, or with credential_id when the device stops working; it then becomes expired, and Agents enforce the end offline too. A later end, or null, makes an expired subscriber or device active again; a revoked device, or one past its own expires_at, stays as it is
 	ExpiresAt *time.Time `json:"expires_at"`
 
 	// HardLimitBytes Quota bytes per period; enforced by the ingress Agents with local budget slices

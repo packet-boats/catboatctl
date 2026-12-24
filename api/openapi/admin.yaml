@@ -2144,6 +2144,7 @@ paths:
   /v1/subscribers/{id}:resume:
     post:
       operationId: resumeSubscriber
+      summary: Resume a suspended service; an expired one answers 409 subscriber_expired until its quota policy ends later or not at all
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -5436,7 +5437,16 @@ components:
         soft_limit_bytes: { type: integer, format: int64, minimum: 0, nullable: true }
         max_devices: { type: integer, minimum: 0, nullable: true, description: Subscriber scope only }
         max_ips_per_device: { type: integer, minimum: 0, default: 2, description: "Distinct sources per device per Host (IPv6 by the tenant's ipv6_source_prefix, /64 by default); 0 means no limit" }
-        expires_at: { type: string, format: date-time, nullable: true, description: Service ends; the subscriber becomes expired }
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the service ends, or with credential_id when the device stops
+            working; it then becomes expired, and Agents enforce the end offline
+            too. A later end, or null, makes an expired subscriber or device
+            active again; a revoked device, or one past its own expires_at,
+            stays as it is
     Quota:
       type: object
       required: [id, scope, subscriber_id, period, max_ips_per_device, revision]
