@@ -5446,7 +5446,9 @@ components:
             working; it then becomes expired, and Agents enforce the end offline
             too. A later end, or null, makes an expired subscriber or device
             active again; a revoked device, or one past its own expires_at,
-            stays as it is
+            stays as it is. When the service's end moves, so does the end of
+            the subscriber's URLs that last until it (SubURLExpiry mode
+            service)
     Quota:
       type: object
       required: [id, scope, subscriber_id, period, max_ips_per_device, revision]
@@ -6928,7 +6930,9 @@ components:
       description: >-
         How long a device group's subscription URLs last, from when the
         group is made, rotated or renewed: never, a number of days, or until
-        the subscriber's service ends.
+        the subscriber's service ends. URLs counted until the service ends
+        move with its end each time the subscriber's quota policy is saved;
+        the URLs stay the same.
       required: [mode]
       properties:
         mode: { type: string, enum: [never, days, service] }

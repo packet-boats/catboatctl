@@ -2301,7 +2301,7 @@ type DeviceGroup struct {
 	// ExpiresAt When the URLs end (410); absent when they do not
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 
-	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	Expiry SubURLExpiry `json:"expiry"`
 
 	// ExpirySource Where the expiry setting comes from
@@ -2314,7 +2314,7 @@ type DeviceGroup struct {
 	Generation int                `json:"generation"`
 	Id         openapi_types.UUID `json:"id"`
 
-	// MadeWith How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// MadeWith How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	MadeWith *SubURLExpiry `json:"made_with,omitempty"`
 
 	// PublicId The group's ID in its URLs; it holds no secret
@@ -2331,7 +2331,7 @@ type DeviceGroupStatus string
 
 // DeviceGroupChange defines model for DeviceGroupChange.
 type DeviceGroupChange struct {
-	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	Expiry *SubURLExpiry `json:"expiry,omitempty"`
 }
 
@@ -2360,13 +2360,13 @@ type DeviceGroupExpiryChange struct {
 	// ExpiresAtBefore Absent when the URLs did not end
 	ExpiresAtBefore *time.Time `json:"expires_at_before,omitempty"`
 
-	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	Expiry SubURLExpiry `json:"expiry"`
 
 	// ExpirySource subscriber or tenant: where the setting comes from
 	ExpirySource string `json:"expiry_source"`
 
-	// MadeWith How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// MadeWith How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	MadeWith       *SubURLExpiry      `json:"made_with,omitempty"`
 	SubscriberId   openapi_types.UUID `json:"subscriber_id"`
 	SubscriberName string             `json:"subscriber_name"`
@@ -2384,7 +2384,7 @@ type DeviceGroupExpiryResult struct {
 	Digest string `json:"digest"`
 	DryRun bool   `json:"dry_run"`
 
-	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// Expiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	Expiry *SubURLExpiry `json:"expiry,omitempty"`
 
 	// Groups Active device groups in scope
@@ -4390,7 +4390,7 @@ type QuotaWrite struct {
 	// CredentialId Set for a device-scope policy
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
 
-	// ExpiresAt When the service ends, or with credential_id when the device stops working; it then becomes expired, and Agents enforce the end offline too. A later end, or null, makes an expired subscriber or device active again; a revoked device, or one past its own expires_at, stays as it is
+	// ExpiresAt When the service ends, or with credential_id when the device stops working; it then becomes expired, and Agents enforce the end offline too. A later end, or null, makes an expired subscriber or device active again; a revoked device, or one past its own expires_at, stays as it is. When the service's end moves, so does the end of the subscriber's URLs that last until it (SubURLExpiry mode service)
 	ExpiresAt *time.Time `json:"expires_at"`
 
 	// HardLimitBytes Quota bytes per period; enforced by the ingress Agents with local budget slices
@@ -4913,7 +4913,7 @@ type SigningKey struct {
 // SigningKeyStatus defines model for SigningKey.Status.
 type SigningKeyStatus string
 
-// SubURLExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+// SubURLExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 type SubURLExpiry struct {
 	// Days mode days only
 	Days *int             `json:"days,omitempty"`
@@ -5140,7 +5140,7 @@ type Tenant struct {
 	// PublishNoteRequired Every publish needs a note
 	PublishNoteRequired *bool `json:"publish_note_required,omitempty"`
 
-	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	SubUrlExpiry SubURLExpiry `json:"sub_url_expiry"`
 }
 
@@ -5188,7 +5188,7 @@ type TenantUpdate struct {
 	// PublishNoteRequired Require a note on every publish of the tenant's routes
 	PublishNoteRequired *bool `json:"publish_note_required,omitempty"`
 
-	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends.
+	// SubUrlExpiry How long a device group's subscription URLs last, from when the group is made, rotated or renewed: never, a number of days, or until the subscriber's service ends. URLs counted until the service ends move with its end each time the subscriber's quota policy is saved; the URLs stay the same.
 	SubUrlExpiry *SubURLExpiry `json:"sub_url_expiry,omitempty"`
 }
 

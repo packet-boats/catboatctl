@@ -121,7 +121,7 @@ func printURL(u client.SubscriptionURL, format string) {
 	}
 	fmt.Println(url)
 	if u.ExpiresAt != nil {
-		fmt.Fprintf(os.Stderr, "works until %s; renew the device group to extend it\n", u.ExpiresAt.Local().Format(time.RFC3339))
+		fmt.Fprintf(os.Stderr, "works until %s; renew the device group to extend it, or the service if its URLs last until it ends\n", u.ExpiresAt.Local().Format(time.RFC3339))
 	}
 	if u.PortalListening != nil && !*u.PortalListening {
 		fmt.Fprintln(os.Stderr, "the portal listener is not running, so the URL doesn't answer yet (catboatctl portal show)")

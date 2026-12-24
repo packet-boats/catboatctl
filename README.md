@@ -281,7 +281,9 @@ stays, so the device gets the new key at its next update, and the old key
 keeps working until 10 minutes after that update, 24 hours at most.
 `tenant set --url-expiry` and `subscribers set-url-expiry` set how long URLs
 last (`never`, `service` or a number of days); `device-group renew` sets the
-end again from now. A changed setting reaches a group at its next renewal or
+end again from now. URLs that last until the service ends (`service`) move
+with it when `quotas set --expires-at` changes it, from `catboat-server` 1.1.
+A changed setting reaches a group at its next renewal or
 rotation; `device-group apply-expiry` applies it to every group made under
 another setting at once, as a renewal would, after showing how many end sooner
 or later (`--all` takes subscribers with a setting of their own too,
