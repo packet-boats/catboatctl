@@ -3859,7 +3859,10 @@ type NodeReplacement struct {
 	Routes                []NodeReplacementRoute `json:"routes"`
 	StartedAt             *time.Time             `json:"started_at,omitempty"`
 	State                 NodeReplacementState   `json:"state"`
-	With                  NodeRef                `json:"with"`
+
+	// StillDown Set once a replacement without batches has ended (1.1): routes that are not part of it, enter at a Host it deployed to, were down already before, and still are. error says why their path check fails
+	StillDown *[]ReplacedRoute `json:"still_down,omitempty"`
+	With      NodeRef          `json:"with"`
 }
 
 // NodeReplacementKind replace: node is replaced by with on the routes. ipv6_off: turning node's IPv6 off; the routes' entries and links on it go back to IPv4, with is node, and the switch turns off once they all published. node_update: an external Node's pending settings go to its routes (1.1); with is node, routes is empty and batches has the work.
@@ -3983,6 +3986,9 @@ type Operation struct {
 	RouteInstanceId *openapi_types.UUID     `json:"route_instance_id,omitempty"`
 	StartedAt       time.Time               `json:"started_at"`
 	State           OperationState          `json:"state"`
+
+	// StillDown Set once the operation has succeeded (1.1): other routes that enter at its Hosts, were down already before it, and still are. It was not undone for them; error says why their path check fails
+	StillDown *[]ReplacedRoute `json:"still_down,omitempty"`
 }
 
 // OperationState defines model for Operation.State.

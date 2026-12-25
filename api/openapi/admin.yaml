@@ -426,8 +426,9 @@ paths:
         connection. The new Agent runs on probation (probation_seconds, 300
         by default) and is kept once the control plane sees it report the
         new version, the engine running and the path checks of the Host's
-        routes passing. Otherwise it switches back to the release before
-        and the request ends rolled_back, with the alert
+        routes passing. Routes that were down before the upgrade don't count,
+        here and for the engine. Otherwise it switches back to the release
+        before and the request ends rolled_back, with the alert
         agent.upgrade.rolled_back. The engine, when upgraded too, follows a
         confirmed Agent: the version is installed, then the Host's running
         configuration goes out again with it under a new revision (prepare,
@@ -1389,9 +1390,9 @@ paths:
         Returns a deployment plan of kind retire, applied like any other with
         POST /v1/deployment-plans/{id}:apply and route_removal in confirm.
         The entry stops first, then each relay, then the exit Host; each Host
-        keeps its other routes, and their path checks run before the change
-        commits. A Host whose Agent is offline when the plan is made is a
-        skipped step: nothing is sent to it, it loses the route's devices
+        keeps its other routes, and those that worked before have to pass
+        their path checks before the change commits. A Host whose Agent is
+        offline when the plan is made is a skipped step: nothing is sent to it, it loses the route's devices
         when it reconnects, and its next deployment drops the route. Once
         the operation succeeds the route is retired: its devices lose it,
         its name is free for a new route, and its usage history is kept. 409
@@ -5246,6 +5247,12 @@ components:
         error:
           type: object
           additionalProperties: true
+        still_down:
+          type: array
+          description: >-
+            Set once the operation has succeeded (1.1): other routes that enter at its Hosts, were down already
+            before it, and still are. It was not undone for them; error says why their path check fails
+          items: { $ref: '#/components/schemas/ReplacedRoute' }
     OperationEvent:
       type: object
       required: [seq, at, kind, message]
@@ -6690,6 +6697,12 @@ components:
             and the others go on. The replacement ends failed unless every batch succeeded. Routes then have no
             plan or operation of their own.
           items: { $ref: '#/components/schemas/NodeReplacementBatch' }
+        still_down:
+          type: array
+          description: >-
+            Set once a replacement without batches has ended (1.1): routes that are not part of it, enter at a Host
+            it deployed to, were down already before, and still are. error says why their path check fails
+          items: { $ref: '#/components/schemas/ReplacedRoute' }
     NodeReplacementBatch:
       type: object
       required: [host_id, host_name, state, routes]
