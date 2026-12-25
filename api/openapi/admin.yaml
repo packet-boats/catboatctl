@@ -5973,6 +5973,13 @@ components:
       required: [online]
       properties:
         online: { type: boolean, description: Whether this server renews online; when off, renewed Licenses are imported }
+        by_file:
+          type: boolean
+          description: >-
+            The License in force is one that is renewed with a new file, so
+            the server doesn't ask the License Service for it on its own,
+            whether online is on or not; import the renewed file. A check
+            for updates still asks. Absent from servers before 1.1.
         next_at: { type: string, format: date-time, description: 'The next scheduled attempt, after a backoff or the retry_after of an answer' }
         last_answered_at: { type: string, format: date-time }
         last_status:

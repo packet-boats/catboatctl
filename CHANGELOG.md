@@ -23,6 +23,7 @@ The first test version of 1.1, published as a pre-release, for `catboat-server` 
 - The Admin API contract describes the error `local_ports_used`, for a Host that has no room for another route, a VLESS + REALITY link or listener, or the routes of a replacement, and `LocalPorts`, the figures it comes with in `local_ports`. `GET /v1/hosts/{id}` has them too. `catboat-server` sends both from its next release.
 - `migrate apply` stops before it makes anything when the file puts more on a Host than it has room for: each route takes one of the Host's 40 places, and each VLESS + REALITY listener one more. It needs a control plane that says how many places a Host has.
 - UDP through SOCKS5 Nodes: `nodes show` prints whether a proxy carries UDP (`udp_relay`) and the address UDP leaves it from, once a Host with a new enough Agent has probed it, and `migrate apply` keeps UDP on the routes through it when the Host runs Chantey 1.14.10-chantey.3 or later, and otherwise says to upgrade the Host first. The Admin API contract describes the property's value and the route problem `udp_egress_differs`. Needs the next `catboat-server` and Agent.
+- `license show` says when the License in force is renewed with a new file rather than online, and the Admin API contract adds `LicenseRenewal.by_file` for it: such a License is never renewed online on its own, though a check for updates (`license refresh`) still asks.
 
 ### Changed
 

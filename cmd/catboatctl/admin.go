@@ -119,6 +119,9 @@ func kept(n *int64, unit string) string {
 
 // renewalLine says how online renewal stands.
 func renewalLine(r *client.LicenseRenewal) string {
+	if r.ByFile != nil && *r.ByFile {
+		return "with a new file: import the renewed License when you get it"
+	}
 	if !r.Online {
 		return "online renewal is off; import renewed Licenses"
 	}

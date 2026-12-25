@@ -3668,6 +3668,9 @@ type LicenseNoticeState string
 
 // LicenseRenewal defines model for LicenseRenewal.
 type LicenseRenewal struct {
+	// ByFile The License in force is one that is renewed with a new file, so the server doesn't ask the License Service for it on its own, whether online is on or not; import the renewed file. A check for updates still asks. Absent from servers before 1.1.
+	ByFile *bool `json:"by_file,omitempty"`
+
 	// Failures Failures in a row
 	Failures       *int       `json:"failures,omitempty"`
 	LastAnsweredAt *time.Time `json:"last_answered_at,omitempty"`
