@@ -2894,8 +2894,11 @@ type EntryListenerWriteTransports string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code string `json:"code"`
+
+	// LocalPorts The loopback ports a Host has for its routes. Each route that enters at the Host takes one, for the check of its path. A route's own VLESS + REALITY entry, a VLESS + REALITY link to the Host and a shared VLESS + REALITY listener there take one more each. With the limit of 40, a Host holds up to 40 routes, or 20 that each have a VLESS + REALITY entry of their own; routes that share a listener take one each. In a single Host, and in the error local_ports_used.
+	LocalPorts *LocalPorts `json:"local_ports,omitempty"`
+	Message    string      `json:"message"`
 
 	// Path JSON Pointer
 	Path string `json:"path"`
@@ -2961,6 +2964,9 @@ type Host struct {
 	// Ipv6 The Host's IPv6 for entries and links
 	Ipv6       *HostIPv6  `json:"ipv6,omitempty"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+
+	// LocalPorts The loopback ports a Host has for its routes. Each route that enters at the Host takes one, for the check of its path. A route's own VLESS + REALITY entry, a VLESS + REALITY link to the Host and a shared VLESS + REALITY listener there take one more each. With the limit of 40, a Host holds up to 40 routes, or 20 that each have a VLESS + REALITY entry of their own; routes that share a listener take one each. In a single Host, and in the error local_ports_used.
+	LocalPorts *LocalPorts `json:"local_ports,omitempty"`
 
 	// Name Stable name: lowercase letters, digits and hyphens; routes refer to it
 	Name             string `json:"name"`
@@ -3689,6 +3695,21 @@ type LicenseUsage struct {
 	State   string             `json:"state"`
 }
 
+// LocalPorts The loopback ports a Host has for its routes. Each route that enters at the Host takes one, for the check of its path. A route's own VLESS + REALITY entry, a VLESS + REALITY link to the Host and a shared VLESS + REALITY listener there take one more each. With the limit of 40, a Host holds up to 40 routes, or 20 that each have a VLESS + REALITY entry of their own; routes that share a listener take one each. In a single Host, and in the error local_ports_used.
+type LocalPorts struct {
+	// HostName local_ports_used: the Host that has no room
+	HostName *string `json:"host_name,omitempty"`
+
+	// Limit How many the Host has
+	Limit int `json:"limit"`
+
+	// Needed local_ports_used: how many more it takes
+	Needed *int `json:"needed,omitempty"`
+
+	// Used How many are taken; in an error, by everything but the route, link, listener or routes it is about
+	Used int `json:"used"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Label    *string `json:"label,omitempty"`
@@ -4264,6 +4285,9 @@ type Problem struct {
 	// HostName operation_in_progress: its name
 	HostName *string `json:"host_name,omitempty"`
 	Limit    *int64  `json:"limit,omitempty"`
+
+	// LocalPorts The loopback ports a Host has for its routes. Each route that enters at the Host takes one, for the check of its path. A route's own VLESS + REALITY entry, a VLESS + REALITY link to the Host and a shared VLESS + REALITY listener there take one more each. With the limit of 40, a Host holds up to 40 routes, or 20 that each have a VLESS + REALITY entry of their own; routes that share a listener take one each. In a single Host, and in the error local_ports_used.
+	LocalPorts *LocalPorts `json:"local_ports,omitempty"`
 
 	// OperationId operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync or a link-sources rollout
 	OperationId *openapi_types.UUID `json:"operation_id,omitempty"`
@@ -5467,7 +5491,7 @@ type ValidationIssue struct {
 	// CapabilityPath Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp_relay?host_id={dial_host_id}
 	CapabilityPath *string `json:"capability_path,omitempty"`
 
-	// Code Such as capability_missing, when a route needs what the Node's or Host's probe did not confirm, or udp_egress_differs, when a route carries UDP through a Node that sends UDP from another address than TCP: an error when the route has fixedEgress, unless the operator declared udp_relay, and otherwise a warning.
+	// Code Such as capability_missing, when a route needs what the Node's or Host's probe did not confirm, or udp_egress_differs, when a route carries UDP through a Node that sends UDP from another address than TCP: an error when the route has fixedEgress, unless the operator declared udp_relay, and otherwise a warning; or local_ports_used, when a Host has no room for the route.
 	Code string `json:"code"`
 
 	// DialHost An external Node's issue: the Host that dials it on this route, whose record of the Node was checked
@@ -5475,7 +5499,10 @@ type ValidationIssue struct {
 
 	// DialHostId The ID of dial_host
 	DialHostId *openapi_types.UUID `json:"dial_host_id,omitempty"`
-	Message    string              `json:"message"`
+
+	// LocalPorts The loopback ports a Host has for its routes. Each route that enters at the Host takes one, for the check of its path. A route's own VLESS + REALITY entry, a VLESS + REALITY link to the Host and a shared VLESS + REALITY listener there take one more each. With the limit of 40, a Host holds up to 40 routes, or 20 that each have a VLESS + REALITY entry of their own; routes that share a listener take one each. In a single Host, and in the error local_ports_used.
+	LocalPorts *LocalPorts `json:"local_ports,omitempty"`
+	Message    string      `json:"message"`
 
 	// NodeId The Node or Host the issue is about
 	NodeId  *openapi_types.UUID `json:"node_id,omitempty"`

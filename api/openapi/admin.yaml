@@ -934,7 +934,9 @@ paths:
         port number); a process on the Host holding the port is not an
         error here, the listener's plan names it. 422 invalid_fields with
         code invalid_material when an imported value doesn't fit the kind.
-        409 agent_upgrade_required when the Host's Agent lacks
+        409 local_ports_used when the Host has no loopback port left for a
+        VLESS + REALITY listener; local_ports says how many it has. 409
+        agent_upgrade_required when the Host's Agent lacks
         listener_routing (or ss2022_single_key for a single-key listener).
         The audit event records fingerprints of imported values, never the
         values. Not open to AI agent tokens.
@@ -1188,6 +1190,10 @@ paths:
     post:
       operationId: validateRouteDraft
       summary: Static checks; returns a ValidationReport
+      description: >-
+        An error local_ports_used, with local_ports, says that a Host has no
+        room for the route's entry or for a VLESS + REALITY link to it (see
+        LocalPorts). A route that is on the Host already keeps its place.
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -1206,7 +1212,8 @@ paths:
         other work: a rollout, its Agent switching releases, its engine being
         upgraded or a restore resync. host_id, host_name, busy_kind and
         operation_id say which; nothing is queued, so make the preview again
-        once it has finished.
+        once it has finished. 422 with the validation's errors, among them
+        local_ports_used when a Host has no room for the route.
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -2850,6 +2857,8 @@ paths:
         does, 409 operation_in_progress when a Host of one of the plans runs
         other work (see planRouteDraft). A route that does not validate with
         the replacement fails the whole request with its validation errors.
+        422 local_ports_used, with path /with_id, when the new Host has no
+        room for all of the routes together.
       requestBody:
         required: true
         content:
@@ -4076,6 +4085,23 @@ components:
             restore_resync: the Host moving to a restored database's
             configuration.
         operation_id: { type: string, format: uuid, description: 'operation_in_progress: the operation, or the Agent upgrade; absent for a restore resync or a link-sources rollout' }
+        local_ports: { $ref: '#/components/schemas/LocalPorts' }
+    LocalPorts:
+      type: object
+      required: [limit, used]
+      description: >-
+        The loopback ports a Host has for its routes. Each route that enters
+        at the Host takes one, for the check of its path. A route's own VLESS
+        + REALITY entry, a VLESS + REALITY link to the Host and a shared
+        VLESS + REALITY listener there take one more each. With the limit of
+        40, a Host holds up to 40 routes, or 20 that each have a VLESS +
+        REALITY entry of their own; routes that share a listener take one
+        each. In a single Host, and in the error local_ports_used.
+      properties:
+        host_name: { type: string, description: 'local_ports_used: the Host that has no room' }
+        limit: { type: integer, description: How many the Host has }
+        used: { type: integer, description: 'How many are taken; in an error, by everything but the route, link, listener or routes it is about' }
+        needed: { type: integer, description: 'local_ports_used: how many more it takes' }
     EntryListener:
       type: object
       required: [id, host_id, name, kind, port, transports, ip_family, enabled, settings, material_source, revision, routes, devices, created_at]
@@ -4257,6 +4283,7 @@ components:
         path: { type: string, description: JSON Pointer }
         code: { type: string }
         message: { type: string }
+        local_ports: { $ref: '#/components/schemas/LocalPorts' }
     LoginRequest:
       type: object
       required: [login, password, totp_code]
@@ -4448,6 +4475,7 @@ components:
             as unsupported.
           additionalProperties: { $ref: '#/components/schemas/Capability' }
         ipv6: { $ref: '#/components/schemas/HostIPv6' }
+        local_ports: { $ref: '#/components/schemas/LocalPorts' }
         facts:
           type: object
           additionalProperties: true
@@ -4930,7 +4958,8 @@ components:
             Host's probe did not confirm, or udp_egress_differs, when a route
             carries UDP through a Node that sends UDP from another address
             than TCP: an error when the route has fixedEgress, unless the
-            operator declared udp_relay, and otherwise a warning.
+            operator declared udp_relay, and otherwise a warning; or
+            local_ports_used, when a Host has no room for the route.
         path: { type: string, description: JSON Pointer into graph_ir }
         node_ref: { type: string }
         node_id: { type: string, format: uuid, description: The Node or Host the issue is about }
@@ -4939,6 +4968,7 @@ components:
         dial_host_id: { type: string, format: uuid, description: The ID of dial_host }
         capability_path: { type: string, description: 'Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp_relay?host_id={dial_host_id}' }
         message: { type: string }
+        local_ports: { $ref: '#/components/schemas/LocalPorts' }
     PlanStep:
       type: object
       required: [order, host_id, host_name, role, revision, config_digest]
