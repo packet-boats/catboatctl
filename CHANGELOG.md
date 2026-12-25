@@ -1,8 +1,10 @@
 # Changelog
 
-What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) are for Packet Boats' own testing and are not published.
+What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) were for Packet Boats' own testing and were not published. From 1.1 on, test versions such as 1.1.0-alpha.1 are published as pre-releases.
 
-## Unreleased
+## 1.1.0-alpha.1
+
+The first test version of 1.1, published as a pre-release, for `catboat-server` 1.1.0-alpha.1, which ships it.
 
 ### Added
 
@@ -26,7 +28,6 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 - `-o`/`--output` takes `text` or `json` only. Any other value was ignored and the text form printed; it is now an error, which names `--out` for commands that write a file.
 - `catboatctl members add` and `catboatctl tenants create` print the new account's one-time setup link and when it runs out (24 hours), instead of a generated password and TOTP secret: the member opens the link, chooses a password and adds an authenticator app on the console's setup page, and is signed in. When the link opens the console on the control plane's loopback address, catboatctl says that an SSH tunnel is needed. From a server older than setup links, they still print the password and TOTP secret. In the contract, `Member.setup_link` is new, and `password`, `totp_secret` and `totp_uri` are no longer set for a new member.
-
 - `catboatctl login` takes the one-time code as you type or paste it, from `--totp`, `$CATBOAT_TOTP` or the prompt: spaces of any kind, hyphens and full-width digits are fine, such as `123 456`. Anything that isn't six digits then is refused before the password is sent, with "This is your authenticator's setup key, not a code. Add it to your authenticator app, then type the 6-digit code the app shows." for a pasted setup key or `otpauth://` URI, and "Type the 6-digit code from your authenticator app." otherwise; at a terminal the prompt asks again, up to three times. In the Admin API contract, `LoginRequest.totp_code` loses its six-digit pattern and says how the control plane reads it: from its next release, a code that isn't six digits gets 422 with the field error `code_format` or `code_is_setup_key`, before the password is checked.
 - The Admin API contract (`api/openapi/admin.yaml`) names Ubuntu 26.04 among the systems tested for every release, in `HostSupport.level`, as `catboat-server` does from its next release. Only the description changed; the client code is regenerated from it.
 - The Admin API contract describes the alert `reality.target_shared`, which `catboat-server` raises from its next release when the addresses of a published entry's site also serve other sites, and says that `GET /v1/hosts/{id}/reality-targets` leaves out a site that passed with an older list of names until it is checked again. Only descriptions changed.
