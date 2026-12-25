@@ -857,6 +857,9 @@ paths:
     get:
       operationId: listRealityChecks
       summary: The latest check of each site from this entry Host, fit sites first, fastest first
+      description: >-
+        A site that passed with an older list of unrelated names than the
+        control plane tries now is left out until it is checked again.
       parameters:
         - $ref: '#/components/parameters/ID'
       responses:
@@ -6453,7 +6456,9 @@ components:
           type: string
           description: >-
             What the alert is about, such as host, node, route or
-            entry_listener. A REALITY site that stopped being fit raises one
+            entry_listener. A REALITY site that stopped being fit
+            (reality.target_failed), or whose addresses turn out to serve
+            other sites too (reality.target_shared, sent once), raises one
             alert for the shared listener that uses it, not one per route:
             its details list the listener's routes and offer another site as
             listener_change (the body of a PATCH of the listener).

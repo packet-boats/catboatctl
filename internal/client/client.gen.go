@@ -1198,7 +1198,7 @@ type Alert struct {
 	State      AlertState         `json:"state"`
 	SubjectId  openapi_types.UUID `json:"subject_id"`
 
-	// SubjectType What the alert is about, such as host, node, route or entry_listener. A REALITY site that stopped being fit raises one alert for the shared listener that uses it, not one per route: its details list the listener's routes and offer another site as listener_change (the body of a PATCH of the listener).
+	// SubjectType What the alert is about, such as host, node, route or entry_listener. A REALITY site that stopped being fit (reality.target_failed), or whose addresses turn out to serve other sites too (reality.target_shared, sent once), raises one alert for the shared listener that uses it, not one per route: its details list the listener's routes and offer another site as listener_change (the body of a PATCH of the listener).
 	SubjectType string `json:"subject_type"`
 	Type        string `json:"type"`
 }
