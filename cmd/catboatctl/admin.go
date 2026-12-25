@@ -20,7 +20,7 @@ import (
 func init() {
 	register("license show", "the License in force, its state and entitlements", cmdLicenseShow)
 	register("license import", "FILE: import a signed License file or revocation notice (platform_admin)", cmdLicenseImport)
-	register("license activate", "CODE: activate online with a one-time code from the account page (platform_admin)", cmdLicenseActivate)
+	register("license activate", "CODE: activate online with a one-time code from Packet Boats (platform_admin)", cmdLicenseActivate)
 	register("license refresh", "check the License Service for a newer License now (platform_admin)", cmdLicenseRefresh)
 	register("license usage", "use of each scale entitlement against its limit", cmdLicenseUsage)
 

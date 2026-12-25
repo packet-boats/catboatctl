@@ -27,6 +27,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 - The Admin API contract (`api/openapi/admin.yaml`) names Ubuntu 26.04 among the systems tested for every release, in `HostSupport.level`, as `catboat-server` does from its next release. Only the description changed; the client code is regenerated from it.
 - `quotas set --expires-at` says what it does on a device and after an expiry: with `--device` it ends that device, and a later end, or `none`, makes an expired subscriber or device active again. The Admin API contract says the same in `QuotaWrite.expires_at`, and what `:resume` answers for an expired subscriber. Earlier versions of `catboat-server` didn't enforce an end on a device's quota, and left an expired subscriber expired.
 - URLs that last until the service ends move with it: from its next release, `catboat-server` gives them the service's new end when `quotas set --expires-at` changes it, so they need no `device-group renew` of their own. The Admin API contract says so in `QuotaWrite.expires_at` and `SubURLExpiry`, and `devices url` says to renew the service for such URLs.
+- `license activate` says its one-time code comes from Packet Boats, and so does the Admin API contract. The contract also says that a server built without License keys answers `POST /v1/license:activate` and `:refresh` with `409` and `no_license_keys`, and sends nothing to the License Service.
 
 ## 1.0.1
 

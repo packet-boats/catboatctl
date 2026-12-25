@@ -2585,9 +2585,10 @@ paths:
     post:
       operationId: activateLicense
       summary: >-
-        Exchange a one-time activation code from the account page for this
+        Exchange a one-time activation code from Packet Boats for this
         installation's License, which is installed like an import. Sends only
-        the code, the installation ID and the product version.
+        the code, the installation ID and the product version. A server built
+        without License keys sends nothing and answers 409 no_license_keys.
       requestBody:
         required: true
         content:
@@ -2610,7 +2611,8 @@ paths:
         Check for a newer License now, as the daily renewal does from 7 days
         before valid_until. Sends only license_id, installation_id, the
         product version and the current License's issued_at. A failure never
-        changes the License state; it shows in renewal.
+        changes the License state; it shows in renewal. A server built without
+        License keys sends nothing and answers 409 no_license_keys.
       responses:
         '200':
           description: The License after the check, with the outcome in renewal
