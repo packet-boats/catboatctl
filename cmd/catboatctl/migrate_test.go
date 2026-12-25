@@ -301,9 +301,10 @@ type migrationServer struct {
 	imports   []string // "subscriber/device route value"
 	applies   int
 	ipv6      map[string]any
-	udp       string // state of the Host's udp_outbound and the Nodes' udp_relay
-	failures  []any  // of the REALITY site
-	engine    string // the Host's engine version, if any
+	udp       string         // state of the Host's udp_outbound and the Nodes' udp_relay
+	failures  []any          // of the REALITY site
+	engine    string         // the Host's engine version, if any
+	ports     map[string]any // the Host's places for routes, on a single Host
 	probes    []string
 	updates   []string // of listeners, as sent
 }
@@ -338,7 +339,13 @@ func newMigrationServer(t *testing.T) *migrationServer {
 		}
 		return h
 	}
-	mux.HandleFunc("GET /v1/hosts/{id}", lock(func(w http.ResponseWriter, r *http.Request) { send(w, 200, hostJSON()) }))
+	mux.HandleFunc("GET /v1/hosts/{id}", lock(func(w http.ResponseWriter, r *http.Request) {
+		h := hostJSON()
+		if s.ports != nil {
+			h["local_ports"] = s.ports
+		}
+		send(w, 200, h)
+	}))
 	mux.HandleFunc("POST /v1/hosts/{id}/reality-targets:probe", lock(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(body(r)["sites"])
 		s.probes = append(s.probes, string(b))
@@ -690,6 +697,38 @@ func TestMigrateApplyIPv6Off(t *testing.T) {
 		t.Errorf("IPv6 off: %v", err)
 	}
 	s.madeNothing(t)
+}
+
+// The file's three routes and its VLESS + REALITY listener take four of a
+// Host's places. One place short, nothing is made; what exists already has
+// its places.
+func TestMigrateApplyRoom(t *testing.T) {
+	s := newMigrationServer(t)
+	file := migrationFile(t)
+	run := func(used int) (string, error) {
+		s.ports = map[string]any{"limit": 40, "used": used}
+		return stdout(t, func() error {
+			return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+		})
+	}
+	_, err := run(37)
+	if err == nil || err.Error() != "nothing was changed:\nvps-a has no room for what the file puts there: it takes 4 of the Host's 40 places, one each for 3 routes and 1 VLESS + REALITY listener, and 37 are taken. Put some of the listeners and their routes on another Host in the file, or remove routes from vps-a" {
+		t.Errorf("one place short: %v", err)
+	}
+	s.madeNothing(t)
+	if len(s.probes) != 0 {
+		t.Errorf("it had sites checked first: %v", s.probes)
+	}
+	if out, err := run(36); err != nil {
+		t.Fatalf("just enough: %v\n%s", err, out)
+	}
+	if out, err := run(40); err != nil {
+		t.Errorf("again, with nothing left to make: %v\n%s", err, out)
+	}
+	delete(s.routes, "vps-a-hy2-443-us-socks")
+	if _, err := run(40); err == nil || !strings.Contains(err.Error(), "it takes 1 of the Host's 40 places, one each for 1 route, and 40 are taken") {
+		t.Errorf("again, with one route missing: %v", err)
+	}
 }
 
 // madeNothing checks that a run stopped before it made anything.

@@ -94,6 +94,69 @@ func checkMigratedSites(ctx context.Context, c *client.Client, m Migration, host
 	return shared, nil
 }
 
+// checkMigratedRoom refuses a file that puts more on a Host than it has
+// room for, before anything is made. Each route takes one of the Host's
+// places and each VLESS + REALITY listener one more; those that exist have
+// theirs. A control plane that doesn't say how many a Host has is not asked:
+// it refuses the route that finds none left.
+func checkMigratedRoom(ctx context.Context, c *client.Client, m Migration, host func(string) (client.Host, error)) error {
+	type need struct{ routes, reality int }
+	needs := map[string]*need{}
+	var order []string
+	at := map[string]string{} // listener -> Host
+	of := func(host string) *need {
+		if needs[host] == nil {
+			needs[host] = &need{}
+			order = append(order, host)
+		}
+		return needs[host]
+	}
+	for _, ml := range m.Listeners {
+		at[ml.Listener.Name] = ml.Host
+		if ml.Listener.Kind != client.VlessReality {
+			continue
+		}
+		if _, err := resolveListener(ctx, c, ml.Listener.Name); err != nil {
+			of(ml.Host).reality++
+		}
+	}
+	for _, mr := range m.Routes {
+		if h, ok := at[mr.Listener]; ok {
+			if _, err := resolveRoute(ctx, c, mr.Name); err != nil {
+				of(h).routes++
+			}
+		}
+	}
+	var problems []string
+	for _, name := range order {
+		h, err := host(name)
+		if err != nil {
+			return err
+		}
+		// Only a single Host says how many places it has.
+		if h, err = decode[client.Host](c.GetHost(ctx, h.Id)); err != nil {
+			return err
+		}
+		p, n := h.LocalPorts, needs[name]
+		if p == nil || p.Used+n.routes+n.reality <= p.Limit {
+			continue
+		}
+		var parts []string
+		if n.routes > 0 {
+			parts = append(parts, plural(n.routes, "route"))
+		}
+		if n.reality > 0 {
+			parts = append(parts, plural(n.reality, "VLESS + REALITY listener"))
+		}
+		problems = append(problems, fmt.Sprintf("%s has no room for what the file puts there: it takes %d of the Host's %d places, one each for %s, and %d are taken. Put some of the listeners and their routes on another Host in the file, or remove routes from %s",
+			h.Name, n.routes+n.reality, p.Limit, strings.Join(parts, " and "), p.Used, h.Name))
+	}
+	if len(problems) > 0 {
+		return errors.New("nothing was changed:\n" + strings.Join(problems, "\n"))
+	}
+	return nil
+}
+
 // unpublished reports whether a route the file puts on the listener does
 // not exist yet.
 func unpublished(ctx context.Context, c *client.Client, m Migration, listener string) bool {

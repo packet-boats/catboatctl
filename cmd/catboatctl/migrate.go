@@ -693,6 +693,9 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			}
 		}
 	}
+	if err := checkMigratedRoom(ctx, c, m, host); err != nil {
+		return err
+	}
 	sharedSites, err := checkMigratedSites(ctx, c, m, host, *o.shared)
 	if err != nil {
 		return err

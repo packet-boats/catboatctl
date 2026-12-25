@@ -386,6 +386,9 @@ and lists what clients will notice at the end:
   serve other sites, as on most CDNs, `--confirm-shared-address` keeps the
   site, and clients don't change. Anyone who finds the entry can then reach
   those sites through the Host.
+- A Host has 40 places: each route takes one there, and each VLESS + REALITY
+  listener one more. When the file needs more than a Host has left,
+  `migrate apply` stops before making anything.
 
 `listeners apply` plans every pending listener change on the Host. When
 another process holds a port, the plan names it and its systemd unit.
@@ -660,7 +663,10 @@ catboatctl routes replace-node --node socks-c --with socks-e --route west-us
 
 Each route gets a new revision with only that hop replaced; the first route
 that fails stops the rest. Replacing a route's entry changes its address and
-keys, so its devices must import their configuration again.
+keys, so its devices must import their configuration again. A Host holds up to
+40 routes that enter there, or 20 that each have a VLESS + REALITY entry of
+their own, so nothing is planned when the new Host has no room for all of
+them: move some with `--route`.
 
 ### Route history
 
