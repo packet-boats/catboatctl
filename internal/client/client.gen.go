@@ -2852,7 +2852,7 @@ type EntryListenerUpdate struct {
 	// Secrets Imported material, never returned. Left out, it is generated (on create) or kept (on update); rotate in an update makes a new one.
 	Secrets *EntryListenerSecrets `json:"secrets,omitempty"`
 
-	// Settings The listener's settings without secrets; which apply depends on the kind
+	// Settings Fields left out keep their values, those of reality too: its short_ids, for one, stay as they are. A list given replaces the whole list
 	Settings   *EntryListenerSettings           `json:"settings,omitempty"`
 	Transports *[]EntryListenerUpdateTransports `json:"transports,omitempty"`
 }

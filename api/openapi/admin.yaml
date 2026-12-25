@@ -4195,7 +4195,12 @@ components:
           type: array
           items: { type: string, enum: [tcp, udp] }
         enabled: { type: boolean }
-        settings: { $ref: '#/components/schemas/EntryListenerSettings' }
+        settings:
+          description: >-
+            Fields left out keep their values, those of reality too: its
+            short_ids, for one, stay as they are. A list given replaces the
+            whole list
+          allOf: [{ $ref: '#/components/schemas/EntryListenerSettings' }]
         secrets: { $ref: '#/components/schemas/EntryListenerSecrets' }
         rotate:
           type: array
