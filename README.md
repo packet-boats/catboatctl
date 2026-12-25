@@ -372,8 +372,13 @@ and lists what clients will notice at the end:
 - The way to a SOCKS5 or HTTP proxy is plain text, as it was from the old
   server. `--confirm-unencrypted` accepts that; without such routes it isn't
   needed.
-- The Host checks the site of a VLESS + REALITY listener, which its routes
-  need before they are published. The check can take a minute.
+- The Host checks the site of each VLESS + REALITY listener before anything
+  is made, which can take a minute per site. A site that isn't fit stops
+  `migrate apply`: name another one in the file, which every client of that
+  listener then needs. When the only fault is that the site's addresses also
+  serve other sites, as on most CDNs, `--confirm-shared-address` keeps the
+  site, and clients don't change. Anyone who finds the entry can then reach
+  those sites through the Host.
 
 `listeners apply` plans every pending listener change on the Host. When
 another process holds a port, the plan names it and its systemd unit.

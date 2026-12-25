@@ -26,7 +26,7 @@ import (
 
 func init() {
 	register("migrate plan", "--from-singbox [HOST=]FILE ... [--host HOST] [--out FILE]: read sing-box server configurations on this machine and write a migration file (JSON, mode 0600: it holds keys) of listeners, Nodes, routes, subscribers and devices with their current credentials", cmdMigratePlan)
-	register("migrate apply", "FILE [--yes] [--confirm-unencrypted] [--note]: create what a migration file lists through the Admin API, with the listeners disabled, publish the routes and import the credentials; then enable each listener and apply it", cmdMigrateApply)
+	register("migrate apply", "FILE [--yes] [--confirm-unencrypted] [--confirm-shared-address] [--note]: have the Hosts check the VLESS + REALITY sites, create what a migration file lists through the Admin API, with the listeners disabled, publish the routes and import the credentials; then enable each listener and apply it", cmdMigrateApply)
 }
 
 // Migration is the file migrate plan writes and migrate apply reads. It
@@ -693,6 +693,10 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			}
 		}
 	}
+	sharedSites, err := checkMigratedSites(ctx, c, m, host, *o.shared)
+	if err != nil {
+		return err
+	}
 	// Nodes, by name.
 	for _, n := range m.Nodes {
 		if _, err := resolveNode(ctx, c, n.Name); err == nil {
@@ -736,8 +740,16 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 	}
 	// Listeners, disabled, by name.
 	for _, ml := range m.Listeners {
-		if _, err := resolveListener(ctx, c, ml.Listener.Name); err == nil {
-			fmt.Printf("listener %s exists\n", ml.Listener.Name)
+		if l, err := resolveListener(ctx, c, ml.Listener.Name); err == nil {
+			fmt.Printf("listener %s exists\n", l.Name)
+			if sharedSites[l.Name] && !deref(deref(l.Settings.Reality).AllowSharedAddress) {
+				// Without the other settings, which stay as they are.
+				u := client.EntryListenerUpdate{Settings: acceptShared(nil)}
+				if _, err := updateListener(ctx, c, l.Id, u); err != nil {
+					return fmt.Errorf("listener %s: %w", l.Name, err)
+				}
+				fmt.Printf("listener %s accepts that its site's addresses also serve other sites\n", l.Name)
+			}
 			continue
 		}
 		h, err := host(ml.Host)
@@ -747,6 +759,9 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		w := ml.Listener
 		off := false
 		w.Enabled = &off
+		if sharedSites[w.Name] {
+			w.Settings = acceptShared(w.Settings)
+		}
 		if why := ipv4Only[w.Name]; why != "" {
 			v4 := client.EntryListenerWriteIpFamilyIpv4
 			w.IpFamily = &v4
@@ -764,7 +779,6 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 	for _, ml := range m.Listeners {
 		listeners[ml.Listener.Name] = ml
 	}
-	probed := map[string]bool{} // listeners
 	for _, mr := range m.Routes {
 		if r, err := resolveRoute(ctx, c, mr.Name); err == nil {
 			fmt.Printf("route %s exists\n", mr.Name)
@@ -778,13 +792,6 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		h, err := host(ml.Host)
 		if err != nil {
 			return err
-		}
-		// A VLESS + REALITY route publishes once its Host checked the site.
-		if ml.Listener.Kind == client.VlessReality && !probed[mr.Listener] {
-			probed[mr.Listener] = true
-			if err := probeMigratedSite(ctx, c, h, ml.Listener); err != nil {
-				return fmt.Errorf("listener %s: %w", mr.Listener, err)
-			}
 		}
 		spec := map[string]any{"access": map[string]any{"listenerRef": mr.Listener}, "hops": []any{}}
 		if mr.Node != "" {
@@ -912,46 +919,6 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		fmt.Printf("    catboatctl listeners apply %s --take-over-unit UNIT\n", ls[0])
 	}
 	fmt.Println("one plan deploys all of a Host's enabled listeners and names the service holding their ports (UNIT); then delete the migration file")
-	return nil
-}
-
-// probeMigratedSite has the entry Host check the site a VLESS + REALITY
-// listener poses as, which a route needs before it is published. An unfit
-// site is told here and refused when the route is validated.
-func probeMigratedSite(ctx context.Context, c *client.Client, h client.Host, l client.EntryListenerWrite) error {
-	r := deref(deref(l.Settings).Reality)
-	name := deref(r.ServerName)
-	site := map[string]any{"server_name": name}
-	if t := deref(r.Target); t != "" {
-		addr, port, err := net.SplitHostPort(t)
-		if err != nil {
-			return fmt.Errorf("settings.reality.target: %w", err)
-		}
-		n, err := strconv.Atoi(port)
-		if err != nil {
-			return fmt.Errorf("settings.reality.target %s: the port is not a number", t)
-		}
-		site["server_port"] = n
-		if addr != name {
-			site["address"] = addr
-		}
-	}
-	var body client.RealityProbeRequest
-	raw, _ := json.Marshal([]map[string]any{site})
-	if err := json.Unmarshal(raw, &body.Sites); err != nil {
-		return err
-	}
-	fmt.Printf("checking %s from %s, which can take a minute\n", name, h.Name)
-	cs, err := decode[client.RealityCheckList](c.ProbeRealityTargets(ctx, h.Id, body))
-	if err != nil {
-		return err
-	}
-	for _, rc := range cs.Items {
-		if !rc.Fit {
-			printRealityChecks(cs.Items)
-			fmt.Printf("  %s is not fit for this Host: another site needs a change in every client of this listener\n", rc.ServerName)
-		}
-	}
 	return nil
 }
 

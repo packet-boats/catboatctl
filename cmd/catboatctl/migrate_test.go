@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -301,8 +302,9 @@ type migrationServer struct {
 	applies   int
 	ipv6      map[string]any
 	udp       string // state of the Host's udp_outbound and the Nodes' udp_relay
-	unfit     bool   // the REALITY site
+	failures  []any  // of the REALITY site
 	probes    []string
+	updates   []string // of listeners, as sent
 }
 
 func newMigrationServer(t *testing.T) *migrationServer {
@@ -338,8 +340,11 @@ func newMigrationServer(t *testing.T) *migrationServer {
 		s.probes = append(s.probes, string(b))
 		c := map[string]any{"addresses": []any{"192.0.2.1"}, "checked_at": "2026-12-23T12:00:00Z", "failures": []any{}, "fit": true, "results": map[string]any{},
 			"server_name": "www.example.com", "shared_names": []any{}, "target": "www.example.com:443"}
-		if s.unfit {
-			c["fit"], c["failures"] = false, []any{"tls13"}
+		if len(s.failures) > 0 {
+			c["fit"], c["failures"] = false, s.failures
+		}
+		if slices.Contains(s.failures, any("shared_address")) {
+			c["shared_names"] = []any{"a.example.net", "b.example.org"}
 		}
 		send(w, 200, map[string]any{"items": []any{c}})
 	}))
@@ -381,6 +386,26 @@ func newMigrationServer(t *testing.T) *migrationServer {
 		b["id"], b["host_id"], b["version"] = uuid.New(), s.host, 1
 		s.listeners[b["name"].(string)] = b
 		send(w, 201, b)
+	}))
+	byID := func(id string) map[string]any {
+		for _, l := range s.listeners {
+			if fmt.Sprint(l["id"]) == id {
+				return l
+			}
+		}
+		return nil
+	}
+	mux.HandleFunc("GET /v1/listeners/{id}", lock(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"3"`)
+		send(w, 200, byID(r.PathValue("id")))
+	}))
+	mux.HandleFunc("PATCH /v1/listeners/{id}", lock(func(w http.ResponseWriter, r *http.Request) {
+		b := body(r)
+		l := byID(r.PathValue("id"))
+		raw, _ := json.Marshal(b)
+		s.updates = append(s.updates, r.Header.Get("If-Match")+" "+string(raw))
+		maps.Copy(l["settings"].(map[string]any)["reality"].(map[string]any), b["settings"].(map[string]any)["reality"].(map[string]any))
+		send(w, 200, l)
 	}))
 	mux.HandleFunc("GET /v1/route-instances", lock(func(w http.ResponseWriter, r *http.Request) {
 		items := []any{}
@@ -504,9 +529,7 @@ func TestMigrateApply(t *testing.T) {
 	if _, err := stdout(t, func() error { return cmdMigrateApply(context.Background(), []string{file, "--yes"}) }); err == nil || !strings.Contains(err.Error(), "--confirm-unencrypted") {
 		t.Errorf("without --confirm-unencrypted: %v", err)
 	}
-	if len(s.nodes)+len(s.listeners) != 0 {
-		t.Errorf("made %v %v before asking", s.nodes, s.listeners)
-	}
+	s.madeNothing(t)
 	out, err := stdout(t, func() error {
 		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
 	})
@@ -631,8 +654,14 @@ func TestMigrateApplyIPv6Off(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "catboatctl hosts ipv6 vps-a on") {
 		t.Errorf("IPv6 off: %v", err)
 	}
-	if len(s.nodes)+len(s.listeners) != 0 {
-		t.Errorf("made %v %v before asking", s.nodes, s.listeners)
+	s.madeNothing(t)
+}
+
+// madeNothing checks that a run stopped before it made anything.
+func (s *migrationServer) madeNothing(t *testing.T) {
+	t.Helper()
+	if len(s.nodes)+len(s.listeners)+len(s.drafts)+len(s.routes)+len(s.subs) != 0 {
+		t.Errorf("made nodes %v, listeners %v, routes %v, subscribers %v", s.nodes, s.listeners, s.routes, s.subs)
 	}
 }
 
@@ -659,20 +688,102 @@ func TestNoIPv6(t *testing.T) {
 	}
 }
 
+// A site that fails anything but sharing its addresses stops the run before
+// anything is made, whatever the flags.
 func TestMigrateApplyUnfitSite(t *testing.T) {
-	s := newMigrationServer(t)
-	s.unfit = true
-	file := migrationFile(t)
-	out, err := stdout(t, func() error {
-		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	for _, fs := range [][]any{{"tls13"}, {"shared_address", "tls13"}} {
+		s := newMigrationServer(t)
+		s.failures = fs
+		out, err := migrateApply(t, migrationFile(t), "--confirm-shared-address")
+		if err == nil || !strings.Contains(err.Error(), "listener vps-a-vless-443: www.example.com is not fit for vps-a (") || !strings.Contains(err.Error(), "tls13") {
+			t.Errorf("%v: %v", fs, err)
+		} else if strings.Contains(err.Error(), "--confirm-shared-address") {
+			t.Errorf("%v: offers the flag, which doesn't help: %v", fs, err)
+		}
+		if !strings.Contains(out, "WHY NOT") {
+			t.Errorf("%v: no table of the check in\n%s", fs, out)
+		}
+		s.madeNothing(t)
+	}
+}
+
+func migrateApply(t *testing.T, file string, more ...string) (string, error) {
+	return stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), append([]string{file, "--yes", "--confirm-unencrypted"}, more...))
 	})
-	if err != nil {
+}
+
+// A site that only shares its addresses is the operator's to accept: asked
+// before anything is made, and stored on the listener when it is.
+func TestMigrateApplySharedSite(t *testing.T) {
+	s := newMigrationServer(t)
+	s.failures = []any{"shared_address"}
+	file := migrationFile(t)
+	_, err := migrateApply(t, file)
+	if err == nil {
+		t.Fatal("a shared site was taken without asking")
+	}
+	for _, w := range []string{"listener vps-a-vless-443: the addresses of www.example.com also serve a.example.net, b.example.org", "clients don't change: pass --confirm-shared-address",
+		"or name another site in the file", "every client of the listener then needs the new name", "nothing was changed"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("missing %q in\n%v", w, err)
+		}
+	}
+	s.madeNothing(t)
+
+	reality := func() map[string]any {
+		return s.listeners["vps-a-vless-443"]["settings"].(map[string]any)["reality"].(map[string]any)
+	}
+	if out, err := migrateApply(t, file, "--confirm-shared-address"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, w := range []string{"www.example.com is not fit for this Host", "tls13"} {
-		if !strings.Contains(out, w) {
-			t.Errorf("missing %q in\n%s", w, out)
-		}
+	if r := reality(); r["allow_shared_address"] != true || r["server_name"] != "www.example.com" || r["short_ids"] == nil {
+		t.Errorf("the listener's settings %v", r)
+	}
+	if len(s.routes) != 3 || len(s.updates) != 0 {
+		t.Errorf("routes %v, updates %v", s.routes, s.updates)
+	}
+	// Again, without the flag: everything is there, so nothing is asked.
+	probes := len(s.probes)
+	if out, err := migrateApply(t, file); err != nil || len(s.probes) != probes {
+		t.Errorf("second run: %v, %d checks\n%s", err, len(s.probes)-probes, out)
+	}
+
+	// A run that stopped after the listener was made, before its site was
+	// found to share its addresses, goes on with the flag.
+	delete(s.routes, "vps-a-vless-443-direct")
+	delete(reality(), "allow_shared_address")
+	if _, err := migrateApply(t, file); err == nil || !strings.Contains(err.Error(), "catboatctl listeners update vps-a-vless-443 -f FILE") {
+		t.Errorf("half done, without the flag: %v", err)
+	}
+	if out, err := migrateApply(t, file, "--confirm-shared-address"); err != nil || len(s.routes) != 3 {
+		t.Errorf("half done: %v, routes %v\n%s", err, s.routes, out)
+	}
+	if want := []string{`"3" {"settings":{"reality":{"allow_shared_address":true}}}`}; !slices.Equal(s.updates, want) {
+		t.Errorf("updates %v, want %v", s.updates, want)
+	}
+
+	// A deployed listener serves its old revision until it is applied.
+	delete(s.routes, "vps-a-vless-443-direct")
+	delete(reality(), "allow_shared_address")
+	s.listeners["vps-a-vless-443"]["revision"] = 2
+	if _, err := migrateApply(t, file, "--confirm-shared-address"); err == nil || !strings.Contains(err.Error(), "catboatctl listeners apply vps-a-vless-443") {
+		t.Errorf("deployed: %v", err)
+	}
+	if len(s.updates) != 1 || len(s.routes) != 2 {
+		t.Errorf("deployed: updates %v, routes %v", s.updates, s.routes)
+	}
+}
+
+// With the flag, a fit site is not accepted as a shared one, so that a
+// later check that finds it shared is still told.
+func TestMigrateApplySharedFlagUnused(t *testing.T) {
+	s := newMigrationServer(t)
+	if out, err := migrateApply(t, migrationFile(t), "--confirm-shared-address"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if r := s.listeners["vps-a-vless-443"]["settings"].(map[string]any)["reality"].(map[string]any); r["allow_shared_address"] != nil {
+		t.Errorf("a fit site was accepted as a shared one: %v", r)
 	}
 }
 

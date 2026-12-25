@@ -258,14 +258,7 @@ func cmdListenerUpdate(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := c.GetEntryListener(ctx, l.Id)
-	if err != nil {
-		return err
-	}
-	etag := resp.Header.Get("ETag")
-	resp.Body.Close()
-	l, err = decode[client.EntryListener](c.UpdateEntryListener(ctx, l.Id, &client.UpdateEntryListenerParams{IfMatch: etag}, u))
-	if err != nil {
+	if l, err = updateListener(ctx, c, l.Id, u); err != nil {
 		return err
 	}
 	if output == "json" {
@@ -276,6 +269,17 @@ func cmdListenerUpdate(ctx context.Context, args []string) error {
 		fmt.Println("deploy it with: catboatctl listeners apply " + l.Name)
 	}
 	return nil
+}
+
+// updateListener changes what u names of a listener's newest revision.
+func updateListener(ctx context.Context, c *client.Client, id uuid.UUID, u client.EntryListenerUpdate) (client.EntryListener, error) {
+	resp, err := c.GetEntryListener(ctx, id)
+	if err != nil {
+		return client.EntryListener{}, err
+	}
+	etag := resp.Header.Get("ETag")
+	resp.Body.Close()
+	return decode[client.EntryListener](c.UpdateEntryListener(ctx, id, &client.UpdateEntryListenerParams{IfMatch: etag}, u))
 }
 
 func cmdListenerApply(ctx context.Context, args []string) error {
