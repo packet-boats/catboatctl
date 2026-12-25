@@ -32,6 +32,10 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 - URLs that last until the service ends move with it: from its next release, `catboat-server` gives them the service's new end when `quotas set --expires-at` changes it, so they need no `device-group renew` of their own. The Admin API contract says so in `QuotaWrite.expires_at` and `SubURLExpiry`, and `devices url` says to renew the service for such URLs.
 - `license activate` says its one-time code comes from Packet Boats, and so does the Admin API contract. The contract also says that a server built without License keys answers `POST /v1/license:activate` and `:refresh` with `409` and `no_license_keys`, and sends nothing to the License Service.
 
+## 1.0.2
+
+It has the same code as 1.0.1: nothing has changed since. Catboat 1.0.2's server package includes it.
+
 ## 1.0.1
 
 It has the same code as 1.0.0: nothing has changed since. Catboat 1.0.1's server package includes it.
