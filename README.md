@@ -41,6 +41,11 @@ catboatctl config export --subscriber alice --device laptop --format singbox
 catboatctl devices url --subscriber alice --device laptop   # the device's subscription URL
 ```
 
+A route that was already down doesn't hold back another change on its entry
+Host. When it's still down at the end, commands that publish or remove
+something say so, `side was down before the change and still is: ...`, with the
+reason; the change itself succeeded. This needs a 1.1 control plane.
+
 ### HTTP proxy Nodes
 
 `--type http` imports an HTTP proxy that takes `CONNECT`, without TLS;
@@ -151,12 +156,13 @@ An upgrade brings the Host to the Agent and engine versions this control
 plane ships. The Agent checks the release's signature, revocation and
 SHA-256, restarts on it and runs it on trial, five minutes unless
 `--probation` says otherwise. The engine keeps serving while it restarts.
-The control plane keeps the new Agent once it reports and the Host passes
-its path checks; otherwise the Agent switches back to the release before it
-on its own. The engine follows when there is a newer one: its new version
-runs the Host's current configuration under a new revision, which restarts
-it and closes the Host's open connections, and a failed path check takes it
-back. The preview names the routes and connections that restart.
+The control plane keeps the new Agent once it reports and the Host's routes
+pass their path checks; otherwise the Agent switches back to the release
+before it on its own. The engine follows when there is a newer one: its new
+version runs the Host's current configuration under a new revision, which
+restarts it and closes the Host's open connections, and a failed path check
+takes it back. Routes that were down before the upgrade don't count. The
+preview names the routes and connections that restart.
 
 The Host keeps the release before the current one, and `rollback-agent`
 switches back to it; the engine stays as it is. One upgrade or rollback runs

@@ -17,6 +17,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 - `routes history` and `routes compare` show a shared listener's changes: a listener deployment that changes what its routes serve makes a revision of each.
 - `--take-over-unit` on `routes apply` and `listeners apply` names the systemd service that holds the plan's ports. The Agent stops it, and starts it again if the Host fails verification within 60 seconds. Plans list port conflicts with the process and its unit.
 - The Admin API contract adds `EntryListener`, `ImportedCredential`, `PortConflict` and `TakeOver`, `DeploymentPlan` kind `listener`, `ImpactSummary.port_conflicts`, `ApplyRequest.take_over` and `Credential.imported_routes`. These need a `catboat-server` and Agent that support them. `RouteChange.area` can be `listener`, `Alert.subject_type` can be `entry_listener`, and assignments answer 422 `single_key_limit`.
+- Commands that publish or remove something, such as `routes apply`, `routes revert`, `routes remove`, `listeners apply`, `routes replace-node` and `operations watch`, name the other routes on the same entry Hosts that were already down and still are, with the reason. From its next release, `catboat-server` no longer undoes a change because of them. The contract adds `still_down` to `Operation` and `NodeReplacement`.
 
 ### Changed
 

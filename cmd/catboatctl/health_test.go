@@ -80,7 +80,8 @@ func healthServer(t *testing.T) *[]string {
 			reply(w, replacement("running", "running", `,"operation_id":"`+hPlan+`"`))
 			return
 		}
-		reply(w, replacement("succeeded", "succeeded", ""))
+		reply(w, strings.Replace(replacement("succeeded", "succeeded", ""), `{`,
+			`{"still_down":[{"id":"`+hPlan+`","name":"office","error":"no answer in time"}],`, 1))
 	})
 	mux.HandleFunc("GET /v1/alert-channels", func(w http.ResponseWriter, r *http.Request) { reply(w, `{"items":[`+channel+`]}`) })
 	mux.HandleFunc("GET /v1/alert-channels/{id}/deliveries", func(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +163,8 @@ func TestRouteReplaceNode(t *testing.T) {
 	for _, want := range []string{
 		"replace vps-a with vps-d on 1 route", "route west", "the entry changes",
 		"exit: 203.0.113.10 -> 203.0.113.40", "replacement " + hRep + " started",
-		"west: running (operation " + hPlan + ")", "west: succeeded", "replacement " + hRep + ": succeeded",
+		"west: running (operation " + hPlan + ")", "west: succeeded",
+		"  office was down before the change and still is: no answer in time\nreplacement " + hRep + ": succeeded",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)

@@ -37,10 +37,13 @@ func removalServer(t *testing.T) *[]string {
 		reply(w, `{"id":"`+route+`","name":"home","lifecycle_state":"active","health_state":"healthy","revision":3}`)
 	})
 	mux.HandleFunc("GET /v1/operations/{id}/events", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, `{"items":[{"seq":1,"at":"2026-10-25T12:00:00Z","kind":"state","message":"route home removed; 2 device assignment(s) deleted"}]}`)
+		reply(w, `{"items":[{"seq":1,"at":"2026-10-25T12:00:00Z","kind":"state","message":"route home removed; 2 device assignment(s) deleted"},
+			{"seq":2,"at":"2026-10-25T12:00:01Z","kind":"still_down","message":"route office was down before and still is: no answer in time",
+				"detail":{"route_instance_id":"`+node+`","reason":"no answer in time"}}]}`)
 	})
 	mux.HandleFunc("GET /v1/operations/{id}", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, `{"id":"`+op+`","plan_id":"`+plan+`","state":"succeeded","started_at":"2026-10-25T12:00:00Z"}`)
+		reply(w, `{"id":"`+op+`","plan_id":"`+plan+`","state":"succeeded","started_at":"2026-10-25T12:00:00Z",
+			"still_down":[{"id":"`+node+`","name":"office","error":"no answer in time"}]}`)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -119,11 +122,14 @@ func TestRouteRemove(t *testing.T) {
 		"loses the route: 2 devices of 1 subscriber; 1 of them have no other route",
 		"vps-b is offline and is sent nothing",
 		"route home removed; 2 device assignment(s) deleted",
-		"succeeded",
+		"  office was down before the change and still is: no answer in time\noperation 00000000-0000-4000-8000-000000000005: succeeded",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}
+	}
+	if n := strings.Count(out, "office"); n != 1 {
+		t.Errorf("office is named %d times in\n%s", n, out)
 	}
 	if len(*calls) != 2 || !strings.HasSuffix((*calls)[0], ":retire") {
 		t.Fatalf("calls: %v", *calls)

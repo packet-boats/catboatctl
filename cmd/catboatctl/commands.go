@@ -1411,7 +1411,7 @@ func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Dur
 				continue
 			}
 			seen = e.Seq
-			if output != "json" {
+			if output != "json" && e.Kind != "still_down" { // in the operation, below
 				fmt.Printf("  %s  %s\n", e.At.Local().Format("15:04:05"), e.Message)
 				if e.Detail != nil && deref(e.Result) == "failed" {
 					d := *e.Detail
@@ -1429,6 +1429,7 @@ func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Dur
 			if output == "json" {
 				printJSON(op)
 			} else {
+				printStillDown(op.StillDown, "")
 				fmt.Printf("operation %s: %s\n", op.Id, op.State)
 			}
 			if op.State != client.Succeeded {
@@ -1442,6 +1443,14 @@ func watch(ctx context.Context, c *client.Client, id uuid.UUID, timeout time.Dur
 		if err := sleep(ctx, time.Second); err != nil {
 			return err
 		}
+	}
+}
+
+// printStillDown lists the routes that were down before a change to other
+// routes and still are, which didn't undo it.
+func printStillDown(routes *[]client.ReplacedRoute, where string) {
+	for _, r := range deref(routes) {
+		fmt.Printf("  %s%s was down before the change and still is: %s\n", r.Name, where, deref(r.Error))
 	}
 }
 
