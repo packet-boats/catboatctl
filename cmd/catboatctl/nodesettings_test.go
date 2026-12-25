@@ -107,18 +107,19 @@ func (s *nodeSettingsServer) replacement(state, b string) string {
 	case b == "failed":
 		first += `,"error":"the path check failed; vps-b is back on the exit it had"`
 	}
-	bad := ""
+	bad, down := "", ""
 	switch b {
 	case "failed":
 		bad = `,"error":"no answer through the new exit"`
 	case "succeeded":
 		bad = `,"unchecked":"its entry Host vps-a is offline"`
+		down = `,"still_down":[{"id":"` + nsRoute + `","name":"uk-us-1","error":"no answer through the route"}]`
 	}
 	need := `"fixed_egress_change"`
 	return `{"id":"` + nsRep + `","kind":"node_update","state":"` + state + `","node":{"id":"` + nsNode + `","name":"socks-us","kind":"node"},
 		"with":{"id":"` + nsNode + `","name":"socks-us","kind":"node"},"required_confirmations":[` + need + `],"routes":[],
 		"created_at":"2026-12-24T10:00:00Z","expires_at":"2026-12-24T11:00:00Z","batches":[
-		{"host_id":"` + nsHostB + `","host_name":"vps-b",` + first + `,"routes":[{"id":"` + nsRoute + `","name":"hk-us-1"` + bad + `},{"id":"` + nsRoute + `","name":"hk-us-2"}]},
+		{"host_id":"` + nsHostB + `","host_name":"vps-b",` + first + `,"routes":[{"id":"` + nsRoute + `","name":"hk-us-1"` + bad + `},{"id":"` + nsRoute + `","name":"hk-us-2"}]` + down + `},
 		{"host_id":"` + nsHostC + `","host_name":"vps-c","state":"blocked","reason":"host_offline","routes":[{"id":"` + nsRoute + `","name":"jp-us-1"}]}]}`
 }
 
@@ -229,7 +230,8 @@ func TestNodeUpdate(t *testing.T) {
 		for _, want := range []string{"203.0.113.9:1080 -> 198.51.100.20:1080, with a username and password", "update socks-us on 3 routes",
 			"vps-b  2 routes: hk-us-1, hk-us-2", "not included, it keeps the exit it has now: the Host's Agent is offline",
 			"vps-b: running (operation " + nsOp + ")", "vps-b: succeeded",
-			"hk-us-1: the whole path was not checked: its entry Host vps-a is offline"} {
+			"hk-us-1: the whole path was not checked: its entry Host vps-a is offline",
+			"uk-us-1, which enters at vps-b, was down before the change and still is: no answer through the route"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("missing %q in\n%s", want, out)
 			}

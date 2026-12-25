@@ -97,7 +97,9 @@ the new proxy keeps the settings it has, and `nodes apply` tries it again;
 when one stays behind, the command exits 1. When a route's entry Host is
 offline, its whole path can't be checked: the Host that dials the proxy still
 has to reach the new exit, and the result lists the route as not checked, with
-the reason. A new exit address needs `--confirm-egress-change`. A new
+the reason. Another route that enters at one of these Hosts and was down before
+doesn't undo the change; when it is still down at the end, the result lists it
+with the reason. A new exit address needs `--confirm-egress-change`. A new
 `--endpoint` needs the username and password again, or `--no-auth`. To use
 another Node instead, see `routes replace-node`. These commands need a 1.1
 control plane.

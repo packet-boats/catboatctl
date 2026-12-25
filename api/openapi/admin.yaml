@@ -6693,6 +6693,13 @@ components:
           type: array
           description: The routes that reach the Node from this Host
           items: { $ref: '#/components/schemas/ReplacedRoute' }
+        still_down:
+          type: array
+          description: >-
+            Set once the replacement has ended: other routes that enter at this Host, were down already before
+            the batch was deployed, and still are. The deployment was not undone for them; error says why their
+            path check fails
+          items: { $ref: '#/components/schemas/ReplacedRoute' }
         plan: { $ref: '#/components/schemas/DeploymentPlan' }
         operation_id: { type: string, format: uuid }
         error: { type: string }

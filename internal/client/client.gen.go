@@ -3892,6 +3892,9 @@ type NodeReplacementBatch struct {
 	// Routes The routes that reach the Node from this Host
 	Routes []ReplacedRoute           `json:"routes"`
 	State  NodeReplacementBatchState `json:"state"`
+
+	// StillDown Set once the replacement has ended: other routes that enter at this Host, were down already before the batch was deployed, and still are. The deployment was not undone for them; error says why their path check fails
+	StillDown *[]ReplacedRoute `json:"still_down,omitempty"`
 }
 
 // NodeReplacementBatchState defines model for NodeReplacementBatch.State.

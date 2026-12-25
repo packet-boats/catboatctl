@@ -395,6 +395,11 @@ func watchReplacement(ctx context.Context, c *client.Client, id uuid.UUID, timeo
 			if output == "json" {
 				printJSON(rep)
 			} else {
+				for _, b := range deref(rep.Batches) {
+					for _, r := range deref(b.StillDown) {
+						fmt.Printf("  %s, which enters at %s, was down before the change and still is: %s\n", r.Name, b.HostName, deref(r.Error))
+					}
+				}
 				fmt.Printf("replacement %s: %s", rep.Id, rep.State)
 				if e := deref(rep.Error); e != "" {
 					fmt.Printf(": %s", e)
