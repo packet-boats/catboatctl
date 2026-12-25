@@ -775,7 +775,10 @@ paths:
       description: >-
         A dialing Host's record holds each property as seen from that Host.
         With host_id, the override is on that Host's record; without it, on
-        the record of every Host that dials the Node now.
+        the record of every Host that dials the Node now. udp_relay says
+        whether the Node carries UDP. Declaring it lets routes through the
+        Node carry UDP that no probe confirmed; 422 invalid_value for an HTTP
+        proxy, which carries TCP only.
       parameters:
         - $ref: '#/components/parameters/ID'
         - name: property
@@ -4792,7 +4795,13 @@ components:
       required: [state]
       properties:
         state: { type: string, enum: [unknown, verified, declared, 'false'] }
-        value: { type: string }
+        value:
+          type: string
+          description: >-
+            What the probe saw. For egress_address, the address TCP leaves
+            the Node from; for udp_relay, the address UDP does, which can be
+            another one, or both addresses as "a, b" when two checks saw
+            different ones.
         probed_from: { type: string, description: Host ID that ran the probe }
         checked_at: { type: string, format: date-time }
         detail: { type: string }
@@ -4914,7 +4923,14 @@ components:
       required: [step, code, message]
       properties:
         step: { type: string, enum: [schema, ownership, graph, protocol, reachability, security, capacity, compatibility] }
-        code: { type: string }
+        code:
+          type: string
+          description: >-
+            Such as capability_missing, when a route needs what the Node's or
+            Host's probe did not confirm, or udp_egress_differs, when a route
+            carries UDP through a Node that sends UDP from another address
+            than TCP: an error when the route has fixedEgress, unless the
+            operator declared udp_relay, and otherwise a warning.
         path: { type: string, description: JSON Pointer into graph_ir }
         node_ref: { type: string }
         node_id: { type: string, format: uuid, description: The Node or Host the issue is about }

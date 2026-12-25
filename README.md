@@ -373,8 +373,9 @@ and lists what clients will notice at the end:
   the listener's `ip_family` to `ipv4` in the file.
 - A route carries UDP when the old one did and Catboat confirmed UDP on the
   way: from the Host for a direct route, and through the proxy for a SOCKS5
-  exit. HTTP proxies carry TCP only. On a TCP-only route, UDP that worked
-  before stops when its clients move over.
+  exit, which the Host checks when the proxy is added. HTTP proxies carry TCP
+  only. On a TCP-only route, UDP that worked before stops when its clients
+  move over.
 - The way to a SOCKS5 or HTTP proxy is plain text, as it was from the old
   server. `--confirm-unencrypted` accepts that; without such routes it isn't
   needed.

@@ -1485,7 +1485,9 @@ type Capability struct {
 	ProbedFrom *string         `json:"probed_from,omitempty"`
 	Reason     *string         `json:"reason,omitempty"`
 	State      CapabilityState `json:"state"`
-	Value      *string         `json:"value,omitempty"`
+
+	// Value What the probe saw. For egress_address, the address TCP leaves the Node from; for udp_relay, the address UDP does, which can be another one, or both addresses as "a, b" when two checks saw different ones.
+	Value *string `json:"value,omitempty"`
 }
 
 // CapabilityState defines model for Capability.State.
@@ -5464,7 +5466,9 @@ type UsageWindowTotals struct {
 type ValidationIssue struct {
 	// CapabilityPath Admin API path of the failed capability, e.g. /v1/nodes/{id}/capabilities/udp_relay?host_id={dial_host_id}
 	CapabilityPath *string `json:"capability_path,omitempty"`
-	Code           string  `json:"code"`
+
+	// Code Such as capability_missing, when a route needs what the Node's or Host's probe did not confirm, or udp_egress_differs, when a route carries UDP through a Node that sends UDP from another address than TCP: an error when the route has fixedEgress, unless the operator declared udp_relay, and otherwise a warning.
+	Code string `json:"code"`
 
 	// DialHost An external Node's issue: the Host that dials it on this route, whose record of the Node was checked
 	DialHost *string `json:"dial_host,omitempty"`
