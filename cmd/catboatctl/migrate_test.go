@@ -303,6 +303,7 @@ type migrationServer struct {
 	ipv6      map[string]any
 	udp       string // state of the Host's udp_outbound and the Nodes' udp_relay
 	failures  []any  // of the REALITY site
+	engine    string // the Host's engine version, if any
 	probes    []string
 	updates   []string // of listeners, as sent
 }
@@ -331,6 +332,9 @@ func newMigrationServer(t *testing.T) *migrationServer {
 		h := map[string]any{"id": s.host, "name": "vps-a", "status": "online", "capabilities": map[string]any{"udp_outbound": map[string]any{"state": s.udp}}}
 		if s.ipv6 != nil {
 			h["ipv6"] = s.ipv6
+		}
+		if s.engine != "" {
+			h["engine"] = map[string]any{"engine": "chantey", "version": s.engine}
 		}
 		return h
 	}
@@ -639,6 +643,37 @@ func TestMigrateApplyIPv6AndUDP(t *testing.T) {
 	}
 	if strings.Contains(out, "clients will notice") {
 		t.Errorf("output\n%s", out)
+	}
+}
+
+// A route through a proxy that relays UDP stays TCP only while the Host's
+// engine is too old for UDP through a Node; a direct route keeps UDP.
+func TestMigrateApplyUDPOldEngine(t *testing.T) {
+	s := newMigrationServer(t)
+	s.udp, s.engine = "verified", "1.14.10-chantey.2"
+	file := migrationFile(t)
+	out, err := stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if p := s.protocols(); p != "vps-a-hy2-443-us-socks:tcp vps-a-vless-443-direct:tcp,udp vps-a-vless-443-us-socks:tcp" {
+		t.Errorf("protocols %s", p)
+	}
+	if w := "vps-a runs engine 1.14.10-chantey.2, and UDP through a proxy needs 1.14.10-chantey.3 or later there"; !strings.Contains(out, w) {
+		t.Errorf("missing %q in\n%s", w, out)
+	}
+}
+
+func TestChanteyAtLeast(t *testing.T) {
+	for v, want := range map[string]bool{
+		"1.14.10-chantey.3": true, "1.14.10-chantey.10": true, "1.15.0-chantey.1": true,
+		"1.14.10-chantey.2": false, "1.14.10-chantey.1.1": false, "1.14.9-chantey.9": false, "1.14.10": false, "": false,
+	} {
+		if got := chanteyAtLeast(v, udpNodeEngine); got != want {
+			t.Errorf("%q: %v, want %v", v, got, want)
+		}
 	}
 }
 

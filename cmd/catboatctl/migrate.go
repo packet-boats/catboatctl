@@ -937,9 +937,44 @@ func noIPv6(h client.Host) string {
 	return ""
 }
 
+// udpNodeEngine is the first engine a Host needs to send UDP through a
+// SOCKS5 Node, as the control plane's validation has it.
+const udpNodeEngine = "1.14.10-chantey.3"
+
+// chanteyAtLeast says whether engine version v is a Chantey release at
+// least min, both as 1.14.10-chantey.3. Anything else is not.
+func chanteyAtLeast(v, min string) bool {
+	parse := func(s string) ([4]int, bool) {
+		var n [4]int
+		base, ch, ok := strings.Cut(s, "-chantey.")
+		if !ok {
+			return n, false
+		}
+		if _, err := fmt.Sscanf(base, "%d.%d.%d", &n[0], &n[1], &n[2]); err != nil {
+			return n, false
+		}
+		if _, err := fmt.Sscanf(ch, "%d", &n[3]); err != nil {
+			return n, false
+		}
+		return n, true
+	}
+	a, ok := parse(v)
+	b, ok2 := parse(min)
+	if !ok || !ok2 {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return true
+}
+
 // noUDP says why a route from Host h, through node if it names one, can't
 // carry UDP, or nothing when it can. As in validation, what no probe or
-// operator confirmed counts as missing.
+// operator confirmed counts as missing, and so does an engine on h too old
+// for UDP through a Node.
 func noUDP(ctx context.Context, c *client.Client, h client.Host, node string) (string, error) {
 	works := func(cp client.Capability) bool {
 		return cp.State == client.CapabilityStateVerified || cp.State == client.CapabilityStateDeclared
@@ -971,6 +1006,13 @@ func noUDP(ctx context.Context, c *client.Client, h client.Host, node string) (s
 		if d.HostId == h.Id {
 			if cp := d.Capabilities["udp_relay"]; !works(cp) {
 				return why("the proxy "+node+" has no confirmed UDP relay", cp), nil
+			}
+			full, err := decode[client.Host](c.GetHost(ctx, h.Id))
+			if err != nil {
+				return "", err
+			}
+			if v := deref(full.Engine.Version); v != "" && !chanteyAtLeast(v, udpNodeEngine) {
+				return fmt.Sprintf("%s runs engine %s, and UDP through a proxy needs %s or later there: upgrade the Host, then add udp to the route", h.Name, v, udpNodeEngine), nil
 			}
 			return "", nil
 		}
