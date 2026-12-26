@@ -4096,6 +4096,214 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PublicAccessChecks' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/backup-recipients:
+    get:
+      operationId: listBackupRecipients
+      summary: The public keys backups are encrypted for (platform admins)
+      responses:
+        '200':
+          description: Public keys, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackupRecipient' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createBackupRecipient
+      summary: Add a public key that backups made from now on are encrypted for (platform admins)
+      description: >-
+        An age public key: age1..., or age1pq1... for the post-quantum kind. Anyone who has its
+        private key can open every backup made from now on; the control plane never sees a private
+        key, and can't open the backups itself. 422 recipient_is_private_key for a private key,
+        which is not repeated, stored or logged: make a new key then. 422 recipient_types_mixed when
+        the installation has keys of the other kind, since one file can't be encrypted for both.
+        409 recipient_exists for a key it has, and recipient_limit for more than 20. Needs totp_code.
+        Audited as backup_recipient.add, and told to the alert channels as backup.settings_changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupRecipientCreate' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupRecipient' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/backup-recipients/{id}:
+    delete:
+      operationId: deleteBackupRecipient
+      summary: Stop encrypting new backups for a public key (platform admins)
+      description: >-
+        Earlier backups still need its private key: keep it as long as they are kept. 409
+        recipient_in_use for the last key while a backup target is on. Audited as
+        backup_recipient.remove, and told to the alert channels as backup.settings_changed.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/backup-targets:
+    get:
+      operationId: listBackupTargets
+      summary: Where scheduled backups go, and how the last ones went (platform admins)
+      responses:
+        '200':
+          description: Backup targets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupTargetList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createBackupTarget
+      summary: Back up to a bucket of an S3-compatible storage on a schedule (platform admins)
+      description: >-
+        The first backup is made at once, then every interval_hours. Every one is encrypted for all
+        of the installation's public keys before it leaves the control plane: 409 recipient_required
+        to create a target that is on while there is none. At most 5 targets (409
+        backup_target_limit). Needs totp_code. Audited as backup_target.create, without the secret,
+        and told to the alert channels as backup.settings_changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupTargetCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupTarget' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/backup-targets/{id}:
+    get:
+      operationId: getBackupTarget
+      summary: One backup target (platform admins)
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Backup target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupTarget' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateBackupTarget
+      summary: Change a backup target, or turn it on or off (platform admins)
+      description: >-
+        What is absent stays. A new endpoint or access_key_id needs the secret_access_key too (422
+        credentials_required), so that a stored one is never used anywhere else. Needs totp_code to
+        change where backups go (endpoint, bucket, prefix, addressing, access key), and to keep
+        them for a shorter time: a lower keep_count, one in place of 0, or an interval that makes
+        interval_hours x keep_count smaller. A target that is turned on, or is changed so that it
+        goes elsewhere, makes a backup at once. Backups at the earlier place stay there. Audited as
+        backup_target.update, without the secret, and told to the alert channels as
+        backup.settings_changed.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupTargetUpdate' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupTarget' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteBackupTarget
+      summary: Make no more backups to a target (platform admins)
+      description: >-
+        The backups in the bucket stay, and Catboat no longer deletes old ones there. Audited as
+        backup_target.delete, and told to the alert channels as backup.settings_changed.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/backup-targets:test:
+    post:
+      operationId: testBackupTarget
+      summary: Try a storage's settings without saving them (platform admins)
+      description: >-
+        Writes a small object of its own into the folder backups go to, asks for its size, finds it
+        in a listing and deletes it, and says how each step went. Only the write is needed to store
+        backups; with a keep_count, listing and deleting are too. With id, absent fields are the
+        target's own, and its stored secret is used, unless endpoint or access_key_id differ (422
+        credentials_required). Audited as backup_target.test.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupTargetTest' }
+      responses:
+        '200':
+          description: How each step went
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupTargetTestResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/backups:
+    get:
+      operationId: listBackups
+      summary: Backups to the backup targets, newest first (platform admins)
+      description: >-
+        Backups made with catboat-server backup are not in it. A row is kept for 90 days, and longer
+        while its object is in the bucket.
+      parameters:
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListCursor'
+        - $ref: '#/components/parameters/ListPage'
+        - name: target_id
+          in: query
+          description: Only those to this target
+          schema: { type: string, format: uuid }
+        - name: state
+          in: query
+          description: 'Only those in one of these states: queued, running, uploading, succeeded, failed, interrupted'
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+      responses:
+        '200':
+          description: Backups
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/backups:run:
+    post:
+      operationId: runBackups
+      summary: Back up now, to one target or to all that are on (platform admins)
+      description: >-
+        Backups run one at a time, in the order they were asked for; watch them with listBackups. A
+        target that is off can be named. 409 backup_running when the target, or every one, has a
+        backup waiting or in progress; 409 recipient_required without a public key; 409 stale_copy on
+        a control plane that a later copy of it has replaced. Audited as backup.run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupRun' }
+      responses:
+        '202':
+          description: The backups, waiting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupRunResult' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth:
@@ -8014,3 +8222,206 @@ components:
             Certificate Transparency logs for anyone to find, and scanners
             usually start probing them soon; the records can't be removed.
         agree_to_terms: { type: boolean, description: "acme: required true: you agree to the CA's subscriber agreement" }
+    BackupRecipient:
+      type: object
+      required: [id, name, public_key, created_at, created_by]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        public_key: { type: string, description: 'age1..., or age1pq1... for the post-quantum kind' }
+        created_at: { type: string, format: date-time }
+        created_by: { type: string, description: 'Who added it, such as staff:admin' }
+    BackupRecipientCreate:
+      type: object
+      required: [name, public_key]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64, description: 'What the operator calls the key, such as where its private key is kept' }
+        public_key: { type: string, maxLength: 4096, description: 'From catboatctl backup keygen, Catboat Console or age-keygen' }
+        totp_code: { $ref: '#/components/schemas/ConfirmationCode' }
+    ConfirmationCode:
+      type: string
+      description: >-
+        A fresh code from the caller's authenticator app, which confirms the change: a session alone
+        is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with
+        the reason in the field error (required, invalid_code or locked); wrong codes count toward the
+        same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+    BackupTargetList:
+      type: object
+      required: [items, stale_copy]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/BackupTarget' }
+        stale_copy:
+          type: boolean
+          description: >-
+            A later copy of this control plane is in use, so this one makes no backups and deletes
+            none
+    BackupTarget:
+      type: object
+      required: [id, kind, name, endpoint, region, bucket, prefix, folder, addressing, access_key_id, secret_set, interval_hours, keep_count, enabled, consecutive_failures, prune_failures, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, description: s3 }
+        name: { type: string }
+        endpoint: { type: string }
+        region: { type: string }
+        bucket: { type: string }
+        prefix: { type: string, description: 'Empty, or a folder with / at its end' }
+        folder: { type: string, description: 'Where the backups are in the bucket: <prefix>catboat/<installation ID>/' }
+        addressing: { type: string, description: 'auto, path or virtual' }
+        access_key_id: { type: string }
+        secret_set: { type: boolean, description: 'The secret access key is stored; it is never shown' }
+        interval_hours: { type: integer }
+        keep_count: { type: integer, description: '0: Catboat deletes nothing' }
+        longest_retention_hours:
+          type: integer
+          description: >-
+            How long a backup, and with it what was deleted since, stays in the bucket at most, while
+            new backups succeed: interval_hours x (keep_count + 1). Absent when Catboat deletes nothing.
+        enabled: { type: boolean }
+        next_run_at: { type: string, format: date-time, description: Absent while the target is off }
+        last_success_at: { type: string, format: date-time }
+        consecutive_failures: { type: integer, description: 'Backups that failed since the last that worked' }
+        last_error_code: { type: string, description: "The last backup's error_code, if it failed" }
+        last_error: { type: string }
+        prune_failures: { type: integer, description: 'How many times in a row old backups could not be deleted' }
+        prune_error: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    BackupTargetCreate:
+      type: object
+      required: [name, endpoint, bucket, access_key_id, secret_access_key]
+      properties:
+        kind: { type: string, description: 's3, the default and so far the only one' }
+        name: { type: string, minLength: 1, maxLength: 64 }
+        endpoint:
+          type: string
+          maxLength: 512
+          description: >-
+            https:// and the storage's host name, such as https://s3.eu-central-1.amazonaws.com.
+            http:// only for localhost and private addresses. Link-local and cloud metadata addresses
+            are refused, also when the name points there later.
+        region: { type: string, maxLength: 64, description: 'Default us-east-1; auto for Cloudflare R2' }
+        bucket: { type: string, maxLength: 63 }
+        prefix: { type: string, maxLength: 512, description: A folder in the bucket; default none }
+        addressing: { $ref: '#/components/schemas/BackupAddressing' }
+        access_key_id: { type: string, minLength: 1, maxLength: 256 }
+        secret_access_key: { type: string, format: password, minLength: 1, maxLength: 1024, description: Stored encrypted and never shown }
+        interval_hours: { type: integer, minimum: 1, maximum: 720, description: Default 24 }
+        keep_count: { $ref: '#/components/schemas/BackupKeepCount' }
+        enabled: { type: boolean, description: Default true }
+        totp_code: { $ref: '#/components/schemas/ConfirmationCode' }
+    BackupTargetUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        endpoint: { type: string, maxLength: 512 }
+        region: { type: string, maxLength: 64 }
+        bucket: { type: string, maxLength: 63 }
+        prefix: { type: string, maxLength: 512 }
+        addressing: { $ref: '#/components/schemas/BackupAddressing' }
+        access_key_id: { type: string, minLength: 1, maxLength: 256 }
+        secret_access_key: { type: string, format: password, minLength: 1, maxLength: 1024 }
+        interval_hours: { type: integer, minimum: 1, maximum: 720 }
+        keep_count: { $ref: '#/components/schemas/BackupKeepCount' }
+        enabled: { type: boolean }
+        totp_code: { $ref: '#/components/schemas/ConfirmationCode' }
+    BackupAddressing:
+      type: string
+      description: >-
+        auto, path or virtual: whether the bucket's name goes into the path or the host name. auto, the default, puts it into
+        the host name for Amazon S3 and Alibaba Cloud, and into the path for others.
+    BackupKeepCount:
+      type: integer
+      minimum: 0
+      maximum: 1000
+      description: >-
+        Backups to keep; default 14. Catboat deletes one, after a new one is stored, once this many
+        newer ones are there and it is about interval_hours x keep_count old, so that extra backups
+        don't push the others out. 0 keeps all: the access key then needs only the permission to
+        upload, and the bucket's own lifecycle rules can delete old backups. A key that may upload can
+        also overwrite what is there, unless the bucket keeps versions.
+    BackupTargetTest:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: A target whose settings and secret stand in for what is absent }
+        endpoint: { type: string, maxLength: 512 }
+        region: { type: string, maxLength: 64 }
+        bucket: { type: string, maxLength: 63 }
+        prefix: { type: string, maxLength: 512 }
+        addressing: { $ref: '#/components/schemas/BackupAddressing' }
+        access_key_id: { type: string, maxLength: 256 }
+        secret_access_key: { type: string, format: password, maxLength: 1024 }
+        keep_count: { $ref: '#/components/schemas/BackupKeepCount' }
+    BackupTargetTestResult:
+      type: object
+      required: [passed, steps]
+      properties:
+        passed: { type: boolean, description: Every step the settings need went through }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/BackupTargetTestStep' }
+    BackupTargetTestStep:
+      type: object
+      required: [step, result, required]
+      properties:
+        step: { type: string, description: 'write, check, list or delete' }
+        result: { type: string, description: 'ok, denied, failed or skipped' }
+        required: { type: boolean, description: Whether the settings need it }
+        code: { type: string, description: "Why not, as a backup's error_code" }
+        detail: { type: string, description: 'The operation, the HTTP status and the S3 error code' }
+    BackupList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Backup' }
+        next_cursor: { type: string }
+        total: { type: integer }
+    Backup:
+      type: object
+      required: [id, target_name, trigger, state, size_checked, recipients, created_at]
+      properties:
+        id: { type: string, format: uuid, description: Also backup_id in the file's backup.json }
+        target_id: { type: string, format: uuid, description: Absent once the target is deleted }
+        target_name: { type: string }
+        trigger: { type: string, description: scheduled or manual }
+        requested_by: { type: string, description: 'manual: who asked for it, such as staff:admin' }
+        state:
+          type: string
+          description: >-
+            queued, running, uploading, succeeded, failed, or interrupted when catboat-server stopped
+            while it was in progress
+        location: { type: string, description: 'The endpoint and the bucket it went to' }
+        object_key: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        sha256: { type: string, description: Of the encrypted file }
+        size_checked: { type: boolean, description: 'The storage confirmed the size; false when the access key may not ask' }
+        recipients:
+          type: array
+          description: The public keys it is encrypted for; the private key of any of them opens it
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        error_code:
+          type: string
+          description: >-
+            storage_denied, storage_not_found, storage_refused, storage_error, storage_unreachable,
+            storage_address_refused, size_mismatch, object_missing, no_recipients, no_space,
+            backup_failed, interrupted, stale_copy or target_deleted
+        error: { type: string }
+        deleted_at: { type: string, format: date-time, description: When Catboat deleted it from the bucket, or found it gone }
+    BackupRun:
+      type: object
+      properties:
+        target_id: { type: string, format: uuid, description: Absent for every target that is on }
+    BackupRunResult:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Backup' }

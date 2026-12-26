@@ -1510,6 +1510,260 @@ type AuditExport struct {
 // AuditExportFormat defines model for AuditExport.Format.
 type AuditExportFormat string
 
+// Backup defines model for Backup.
+type Backup struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeletedAt When Catboat deleted it from the bucket
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	Error     *string    `json:"error,omitempty"`
+
+	// ErrorCode storage_denied, storage_not_found, storage_refused, storage_error, storage_unreachable, storage_address_refused, size_mismatch, object_missing, no_recipients, no_space, backup_failed, interrupted, stale_copy or target_deleted
+	ErrorCode  *string    `json:"error_code,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+
+	// Id Also backup_id in the file's backup.json
+	Id openapi_types.UUID `json:"id"`
+
+	// Location The endpoint and the bucket it went to
+	Location  *string `json:"location,omitempty"`
+	ObjectKey *string `json:"object_key,omitempty"`
+
+	// Recipients The public keys it is encrypted for; the private key of any of them opens it
+	Recipients []string `json:"recipients"`
+
+	// RequestedBy manual: who asked for it, such as staff:admin
+	RequestedBy *string `json:"requested_by,omitempty"`
+
+	// Sha256 Of the encrypted file
+	Sha256    *string `json:"sha256,omitempty"`
+	SizeBytes *int64  `json:"size_bytes,omitempty"`
+
+	// SizeChecked The storage confirmed the size; false when the access key may not ask
+	SizeChecked bool       `json:"size_checked"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+
+	// State queued, running, uploading, succeeded, failed, or interrupted when catboat-server stopped while it was in progress
+	State string `json:"state"`
+
+	// TargetId Absent once the target is deleted
+	TargetId   *openapi_types.UUID `json:"target_id,omitempty"`
+	TargetName string              `json:"target_name"`
+
+	// Trigger scheduled or manual
+	Trigger string `json:"trigger"`
+}
+
+// BackupAddressing auto, path or virtual: whether the bucket's name goes into the path or the host name. auto, the default, puts it into the host name for Amazon S3 and Alibaba Cloud, and into the path for others.
+type BackupAddressing = string
+
+// BackupKeepCount Backups to keep; default 14. Catboat deletes one, after a new one is stored, once this many newer ones are there and it is about interval_hours x keep_count old, so that extra backups don't push the others out. 0 keeps all: the access key then needs only the permission to upload, and the bucket's own lifecycle rules can delete old backups. A key that may upload can also overwrite what is there, unless the bucket keeps versions.
+type BackupKeepCount = int
+
+// BackupList defines model for BackupList.
+type BackupList struct {
+	Items      []Backup `json:"items"`
+	NextCursor *string  `json:"next_cursor,omitempty"`
+	Total      int      `json:"total"`
+}
+
+// BackupRecipient defines model for BackupRecipient.
+type BackupRecipient struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Who added it, such as staff:admin
+	CreatedBy string             `json:"created_by"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+
+	// PublicKey age1..., or age1pq1... for the post-quantum kind
+	PublicKey string `json:"public_key"`
+}
+
+// BackupRecipientCreate defines model for BackupRecipientCreate.
+type BackupRecipientCreate struct {
+	// Name What the operator calls the key, such as where its private key is kept
+	Name string `json:"name"`
+
+	// PublicKey From catboatctl backup keygen, Catboat Console or age-keygen
+	PublicKey string `json:"public_key"`
+
+	// TotpCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+	TotpCode *ConfirmationCode `json:"totp_code,omitempty"`
+}
+
+// BackupRun defines model for BackupRun.
+type BackupRun struct {
+	// TargetId Absent for every target that is on
+	TargetId *openapi_types.UUID `json:"target_id,omitempty"`
+}
+
+// BackupRunResult defines model for BackupRunResult.
+type BackupRunResult struct {
+	Items []Backup `json:"items"`
+}
+
+// BackupTarget defines model for BackupTarget.
+type BackupTarget struct {
+	AccessKeyId string `json:"access_key_id"`
+
+	// Addressing auto, path or virtual
+	Addressing string `json:"addressing"`
+	Bucket     string `json:"bucket"`
+
+	// ConsecutiveFailures Backups that failed since the last that worked
+	ConsecutiveFailures int       `json:"consecutive_failures"`
+	CreatedAt           time.Time `json:"created_at"`
+	Enabled             bool      `json:"enabled"`
+	Endpoint            string    `json:"endpoint"`
+
+	// Folder Where the backups are in the bucket: <prefix>catboat/<installation ID>/
+	Folder        string             `json:"folder"`
+	Id            openapi_types.UUID `json:"id"`
+	IntervalHours int                `json:"interval_hours"`
+
+	// KeepCount 0: Catboat deletes nothing
+	KeepCount int `json:"keep_count"`
+
+	// Kind s3
+	Kind      string  `json:"kind"`
+	LastError *string `json:"last_error,omitempty"`
+
+	// LastErrorCode The last backup's error_code, if it failed
+	LastErrorCode *string    `json:"last_error_code,omitempty"`
+	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+
+	// LongestRetentionHours How long a backup, and with it what was deleted since, stays in the bucket at most, while new backups succeed: interval_hours x (keep_count + 1). Absent when Catboat deletes nothing.
+	LongestRetentionHours *int   `json:"longest_retention_hours,omitempty"`
+	Name                  string `json:"name"`
+
+	// NextRunAt Absent while the target is off
+	NextRunAt *time.Time `json:"next_run_at,omitempty"`
+
+	// Prefix Empty, or a folder with / at its end
+	Prefix     string  `json:"prefix"`
+	PruneError *string `json:"prune_error,omitempty"`
+
+	// PruneFailures How many times in a row old backups could not be deleted
+	PruneFailures int    `json:"prune_failures"`
+	Region        string `json:"region"`
+
+	// SecretSet The secret access key is stored; it is never shown
+	SecretSet bool      `json:"secret_set"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// BackupTargetCreate defines model for BackupTargetCreate.
+type BackupTargetCreate struct {
+	AccessKeyId string `json:"access_key_id"`
+
+	// Addressing auto, path or virtual: whether the bucket's name goes into the path or the host name. auto, the default, puts it into the host name for Amazon S3 and Alibaba Cloud, and into the path for others.
+	Addressing *BackupAddressing `json:"addressing,omitempty"`
+	Bucket     string            `json:"bucket"`
+
+	// Enabled Default true
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Endpoint https:// and the storage's host name, such as https://s3.eu-central-1.amazonaws.com. http:// only for localhost and private addresses. Link-local and cloud metadata addresses are refused, also when the name points there later.
+	Endpoint string `json:"endpoint"`
+
+	// IntervalHours Default 24
+	IntervalHours *int `json:"interval_hours,omitempty"`
+
+	// KeepCount Backups to keep; default 14. Catboat deletes one, after a new one is stored, once this many newer ones are there and it is about interval_hours x keep_count old, so that extra backups don't push the others out. 0 keeps all: the access key then needs only the permission to upload, and the bucket's own lifecycle rules can delete old backups. A key that may upload can also overwrite what is there, unless the bucket keeps versions.
+	KeepCount *BackupKeepCount `json:"keep_count,omitempty"`
+
+	// Kind s3, the default and so far the only one
+	Kind *string `json:"kind,omitempty"`
+	Name string  `json:"name"`
+
+	// Prefix A folder in the bucket; default none
+	Prefix *string `json:"prefix,omitempty"`
+
+	// Region Default us-east-1; auto for Cloudflare R2
+	Region *string `json:"region,omitempty"`
+
+	// SecretAccessKey Stored encrypted and never shown
+	SecretAccessKey string `json:"secret_access_key"`
+
+	// TotpCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+	TotpCode *ConfirmationCode `json:"totp_code,omitempty"`
+}
+
+// BackupTargetList defines model for BackupTargetList.
+type BackupTargetList struct {
+	Items []BackupTarget `json:"items"`
+
+	// StaleCopy A later copy of this control plane is in use, so this one makes no backups and deletes none
+	StaleCopy bool `json:"stale_copy"`
+}
+
+// BackupTargetTest defines model for BackupTargetTest.
+type BackupTargetTest struct {
+	AccessKeyId *string `json:"access_key_id,omitempty"`
+
+	// Addressing auto, path or virtual: whether the bucket's name goes into the path or the host name. auto, the default, puts it into the host name for Amazon S3 and Alibaba Cloud, and into the path for others.
+	Addressing *BackupAddressing `json:"addressing,omitempty"`
+	Bucket     *string           `json:"bucket,omitempty"`
+	Endpoint   *string           `json:"endpoint,omitempty"`
+
+	// Id A target whose settings and secret stand in for what is absent
+	Id *openapi_types.UUID `json:"id,omitempty"`
+
+	// KeepCount Backups to keep; default 14. Catboat deletes one, after a new one is stored, once this many newer ones are there and it is about interval_hours x keep_count old, so that extra backups don't push the others out. 0 keeps all: the access key then needs only the permission to upload, and the bucket's own lifecycle rules can delete old backups. A key that may upload can also overwrite what is there, unless the bucket keeps versions.
+	KeepCount       *BackupKeepCount `json:"keep_count,omitempty"`
+	Prefix          *string          `json:"prefix,omitempty"`
+	Region          *string          `json:"region,omitempty"`
+	SecretAccessKey *string          `json:"secret_access_key,omitempty"`
+}
+
+// BackupTargetTestResult defines model for BackupTargetTestResult.
+type BackupTargetTestResult struct {
+	// Passed Every step the settings need went through
+	Passed bool                   `json:"passed"`
+	Steps  []BackupTargetTestStep `json:"steps"`
+}
+
+// BackupTargetTestStep defines model for BackupTargetTestStep.
+type BackupTargetTestStep struct {
+	// Code Why not, as a backup's error_code
+	Code *string `json:"code,omitempty"`
+
+	// Detail The operation, the HTTP status and the S3 error code
+	Detail *string `json:"detail,omitempty"`
+
+	// Required Whether the settings need it
+	Required bool `json:"required"`
+
+	// Result ok, denied, failed or skipped
+	Result string `json:"result"`
+
+	// Step write, check, list or delete
+	Step string `json:"step"`
+}
+
+// BackupTargetUpdate defines model for BackupTargetUpdate.
+type BackupTargetUpdate struct {
+	AccessKeyId *string `json:"access_key_id,omitempty"`
+
+	// Addressing auto, path or virtual: whether the bucket's name goes into the path or the host name. auto, the default, puts it into the host name for Amazon S3 and Alibaba Cloud, and into the path for others.
+	Addressing    *BackupAddressing `json:"addressing,omitempty"`
+	Bucket        *string           `json:"bucket,omitempty"`
+	Enabled       *bool             `json:"enabled,omitempty"`
+	Endpoint      *string           `json:"endpoint,omitempty"`
+	IntervalHours *int              `json:"interval_hours,omitempty"`
+
+	// KeepCount Backups to keep; default 14. Catboat deletes one, after a new one is stored, once this many newer ones are there and it is about interval_hours x keep_count old, so that extra backups don't push the others out. 0 keeps all: the access key then needs only the permission to upload, and the bucket's own lifecycle rules can delete old backups. A key that may upload can also overwrite what is there, unless the bucket keeps versions.
+	KeepCount       *BackupKeepCount `json:"keep_count,omitempty"`
+	Name            *string          `json:"name,omitempty"`
+	Prefix          *string          `json:"prefix,omitempty"`
+	Region          *string          `json:"region,omitempty"`
+	SecretAccessKey *string          `json:"secret_access_key,omitempty"`
+
+	// TotpCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+	TotpCode *ConfirmationCode `json:"totp_code,omitempty"`
+}
+
 // BudgetSlice defines model for BudgetSlice.
 type BudgetSlice struct {
 	// CeilingBytes Quota bytes the device may reach at this Host in the period
@@ -2174,6 +2428,9 @@ type ConfigCompare struct {
 	HostId          openapi_types.UUID `json:"host_id"`
 	HostName        string             `json:"host_name"`
 }
+
+// ConfirmationCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+type ConfirmationCode = string
 
 // ConsoleCertificate defines model for ConsoleCertificate.
 type ConsoleCertificate struct {
@@ -5924,6 +6181,24 @@ type ListAuditEventsParams struct {
 	Limit      *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListBackupsParams defines parameters for ListBackups.
+type ListBackupsParams struct {
+	// Limit Items per page
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor next_cursor from the previous page, with the same search, filters and sort; any other value is refused with 400 invalid_cursor
+	Cursor *ListCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Page Go straight to this page, from 1: the matches from (page - 1) × limit on. Not with cursor. A page past the end has no items, with total and counts as usual.
+	Page *ListPage `form:"page,omitempty" json:"page,omitempty"`
+
+	// TargetId Only those to this target
+	TargetId *openapi_types.UUID `form:"target_id,omitempty" json:"target_id,omitempty"`
+
+	// State Only those in one of these states: queued, running, uploading, succeeded, failed, interrupted
+	State *[]string `form:"state,omitempty" json:"state,omitempty"`
+}
+
 // UpdateClientRulePresetParams defines parameters for UpdateClientRulePreset.
 type UpdateClientRulePresetParams struct {
 	IfMatch string `json:"If-Match"`
@@ -6295,6 +6570,21 @@ type BulkAssignmentsJSONRequestBody = AssignmentsBulk
 // ExportAuditEventsJSONRequestBody defines body for ExportAuditEvents for application/json ContentType.
 type ExportAuditEventsJSONRequestBody = AuditExport
 
+// CreateBackupRecipientJSONRequestBody defines body for CreateBackupRecipient for application/json ContentType.
+type CreateBackupRecipientJSONRequestBody = BackupRecipientCreate
+
+// CreateBackupTargetJSONRequestBody defines body for CreateBackupTarget for application/json ContentType.
+type CreateBackupTargetJSONRequestBody = BackupTargetCreate
+
+// UpdateBackupTargetJSONRequestBody defines body for UpdateBackupTarget for application/json ContentType.
+type UpdateBackupTargetJSONRequestBody = BackupTargetUpdate
+
+// TestBackupTargetJSONRequestBody defines body for TestBackupTarget for application/json ContentType.
+type TestBackupTargetJSONRequestBody = BackupTargetTest
+
+// RunBackupsJSONRequestBody defines body for RunBackups for application/json ContentType.
+type RunBackupsJSONRequestBody = BackupRun
+
 // CreateCertificateJSONRequestBody defines body for CreateCertificate for application/json ContentType.
 type CreateCertificateJSONRequestBody = CertificateCreate
 
@@ -6625,6 +6915,49 @@ type ClientInterface interface {
 	ExportAuditEventsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ExportAuditEvents(ctx context.Context, body ExportAuditEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListBackupRecipients request
+	ListBackupRecipients(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBackupRecipientWithBody request with any body
+	CreateBackupRecipientWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateBackupRecipient(ctx context.Context, body CreateBackupRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteBackupRecipient request
+	DeleteBackupRecipient(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListBackupTargets request
+	ListBackupTargets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBackupTargetWithBody request with any body
+	CreateBackupTargetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateBackupTarget(ctx context.Context, body CreateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteBackupTarget request
+	DeleteBackupTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBackupTarget request
+	GetBackupTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateBackupTargetWithBody request with any body
+	UpdateBackupTargetWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateBackupTarget(ctx context.Context, id ID, body UpdateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestBackupTargetWithBody request with any body
+	TestBackupTargetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	TestBackupTarget(ctx context.Context, body TestBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListBackups request
+	ListBackups(ctx context.Context, params *ListBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunBackupsWithBody request with any body
+	RunBackupsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RunBackups(ctx context.Context, body RunBackupsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCertificates request
 	ListCertificates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7584,6 +7917,198 @@ func (c *Client) ExportAuditEventsWithBody(ctx context.Context, contentType stri
 
 func (c *Client) ExportAuditEvents(ctx context.Context, body ExportAuditEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewExportAuditEventsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListBackupRecipients(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListBackupRecipientsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateBackupRecipientWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBackupRecipientRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateBackupRecipient(ctx context.Context, body CreateBackupRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBackupRecipientRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteBackupRecipient(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteBackupRecipientRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListBackupTargets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListBackupTargetsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateBackupTargetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBackupTargetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateBackupTarget(ctx context.Context, body CreateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBackupTargetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteBackupTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteBackupTargetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetBackupTarget(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBackupTargetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateBackupTargetWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateBackupTargetRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateBackupTarget(ctx context.Context, id ID, body UpdateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateBackupTargetRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestBackupTargetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestBackupTargetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) TestBackupTarget(ctx context.Context, body TestBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestBackupTargetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListBackups(ctx context.Context, params *ListBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListBackupsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RunBackupsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunBackupsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RunBackups(ctx context.Context, body RunBackupsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunBackupsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -11329,6 +11854,482 @@ func NewExportAuditEventsRequestWithBody(server string, contentType string, body
 	}
 
 	operationPath := fmt.Sprintf("/v1/audit-events:export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListBackupRecipientsRequest generates requests for ListBackupRecipients
+func NewListBackupRecipientsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-recipients")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateBackupRecipientRequest calls the generic CreateBackupRecipient builder with application/json body
+func NewCreateBackupRecipientRequest(server string, body CreateBackupRecipientJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateBackupRecipientRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateBackupRecipientRequestWithBody generates requests for CreateBackupRecipient with any type of body
+func NewCreateBackupRecipientRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-recipients")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteBackupRecipientRequest generates requests for DeleteBackupRecipient
+func NewDeleteBackupRecipientRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-recipients/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListBackupTargetsRequest generates requests for ListBackupTargets
+func NewListBackupTargetsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-targets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateBackupTargetRequest calls the generic CreateBackupTarget builder with application/json body
+func NewCreateBackupTargetRequest(server string, body CreateBackupTargetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateBackupTargetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateBackupTargetRequestWithBody generates requests for CreateBackupTarget with any type of body
+func NewCreateBackupTargetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-targets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteBackupTargetRequest generates requests for DeleteBackupTarget
+func NewDeleteBackupTargetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-targets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetBackupTargetRequest generates requests for GetBackupTarget
+func NewGetBackupTargetRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-targets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateBackupTargetRequest calls the generic UpdateBackupTarget builder with application/json body
+func NewUpdateBackupTargetRequest(server string, id ID, body UpdateBackupTargetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateBackupTargetRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateBackupTargetRequestWithBody generates requests for UpdateBackupTarget with any type of body
+func NewUpdateBackupTargetRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-targets/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewTestBackupTargetRequest calls the generic TestBackupTarget builder with application/json body
+func NewTestBackupTargetRequest(server string, body TestBackupTargetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTestBackupTargetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTestBackupTargetRequestWithBody generates requests for TestBackupTarget with any type of body
+func NewTestBackupTargetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backup-targets:test")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListBackupsRequest generates requests for ListBackups
+func NewListBackupsRequest(server string, params *ListBackupsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backups")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.TargetId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "target_id", runtime.ParamLocationQuery, *params.TargetId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "state", runtime.ParamLocationQuery, *params.State); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRunBackupsRequest calls the generic RunBackups builder with application/json body
+func NewRunBackupsRequest(server string, body RunBackupsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRunBackupsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRunBackupsRequestWithBody generates requests for RunBackups with any type of body
+func NewRunBackupsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/backups:run")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20155,6 +21156,49 @@ type ClientWithResponsesInterface interface {
 
 	ExportAuditEventsWithResponse(ctx context.Context, body ExportAuditEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*ExportAuditEventsResponse, error)
 
+	// ListBackupRecipientsWithResponse request
+	ListBackupRecipientsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListBackupRecipientsResponse, error)
+
+	// CreateBackupRecipientWithBodyWithResponse request with any body
+	CreateBackupRecipientWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBackupRecipientResponse, error)
+
+	CreateBackupRecipientWithResponse(ctx context.Context, body CreateBackupRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBackupRecipientResponse, error)
+
+	// DeleteBackupRecipientWithResponse request
+	DeleteBackupRecipientWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteBackupRecipientResponse, error)
+
+	// ListBackupTargetsWithResponse request
+	ListBackupTargetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListBackupTargetsResponse, error)
+
+	// CreateBackupTargetWithBodyWithResponse request with any body
+	CreateBackupTargetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBackupTargetResponse, error)
+
+	CreateBackupTargetWithResponse(ctx context.Context, body CreateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBackupTargetResponse, error)
+
+	// DeleteBackupTargetWithResponse request
+	DeleteBackupTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteBackupTargetResponse, error)
+
+	// GetBackupTargetWithResponse request
+	GetBackupTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetBackupTargetResponse, error)
+
+	// UpdateBackupTargetWithBodyWithResponse request with any body
+	UpdateBackupTargetWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateBackupTargetResponse, error)
+
+	UpdateBackupTargetWithResponse(ctx context.Context, id ID, body UpdateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBackupTargetResponse, error)
+
+	// TestBackupTargetWithBodyWithResponse request with any body
+	TestBackupTargetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestBackupTargetResponse, error)
+
+	TestBackupTargetWithResponse(ctx context.Context, body TestBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*TestBackupTargetResponse, error)
+
+	// ListBackupsWithResponse request
+	ListBackupsWithResponse(ctx context.Context, params *ListBackupsParams, reqEditors ...RequestEditorFn) (*ListBackupsResponse, error)
+
+	// RunBackupsWithBodyWithResponse request with any body
+	RunBackupsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunBackupsResponse, error)
+
+	RunBackupsWithResponse(ctx context.Context, body RunBackupsJSONRequestBody, reqEditors ...RequestEditorFn) (*RunBackupsResponse, error)
+
 	// ListCertificatesWithResponse request
 	ListCertificatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCertificatesResponse, error)
 
@@ -21212,6 +22256,259 @@ func (r ExportAuditEventsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ExportAuditEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListBackupRecipientsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []BackupRecipient `json:"items"`
+	}
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBackupRecipientsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBackupRecipientsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateBackupRecipientResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *BackupRecipient
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateBackupRecipientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateBackupRecipientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteBackupRecipientResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteBackupRecipientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteBackupRecipientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListBackupTargetsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BackupTargetList
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBackupTargetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBackupTargetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateBackupTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *BackupTarget
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateBackupTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateBackupTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteBackupTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteBackupTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteBackupTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetBackupTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BackupTarget
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBackupTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBackupTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateBackupTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BackupTarget
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateBackupTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateBackupTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type TestBackupTargetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BackupTargetTestResult
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r TestBackupTargetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestBackupTargetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListBackupsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BackupList
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBackupsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBackupsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RunBackupsResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON202                       *BackupRunResult
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RunBackupsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunBackupsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -26010,6 +27307,145 @@ func (c *ClientWithResponses) ExportAuditEventsWithResponse(ctx context.Context,
 	return ParseExportAuditEventsResponse(rsp)
 }
 
+// ListBackupRecipientsWithResponse request returning *ListBackupRecipientsResponse
+func (c *ClientWithResponses) ListBackupRecipientsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListBackupRecipientsResponse, error) {
+	rsp, err := c.ListBackupRecipients(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListBackupRecipientsResponse(rsp)
+}
+
+// CreateBackupRecipientWithBodyWithResponse request with arbitrary body returning *CreateBackupRecipientResponse
+func (c *ClientWithResponses) CreateBackupRecipientWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBackupRecipientResponse, error) {
+	rsp, err := c.CreateBackupRecipientWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBackupRecipientResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateBackupRecipientWithResponse(ctx context.Context, body CreateBackupRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBackupRecipientResponse, error) {
+	rsp, err := c.CreateBackupRecipient(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBackupRecipientResponse(rsp)
+}
+
+// DeleteBackupRecipientWithResponse request returning *DeleteBackupRecipientResponse
+func (c *ClientWithResponses) DeleteBackupRecipientWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteBackupRecipientResponse, error) {
+	rsp, err := c.DeleteBackupRecipient(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBackupRecipientResponse(rsp)
+}
+
+// ListBackupTargetsWithResponse request returning *ListBackupTargetsResponse
+func (c *ClientWithResponses) ListBackupTargetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListBackupTargetsResponse, error) {
+	rsp, err := c.ListBackupTargets(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListBackupTargetsResponse(rsp)
+}
+
+// CreateBackupTargetWithBodyWithResponse request with arbitrary body returning *CreateBackupTargetResponse
+func (c *ClientWithResponses) CreateBackupTargetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBackupTargetResponse, error) {
+	rsp, err := c.CreateBackupTargetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBackupTargetResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateBackupTargetWithResponse(ctx context.Context, body CreateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBackupTargetResponse, error) {
+	rsp, err := c.CreateBackupTarget(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBackupTargetResponse(rsp)
+}
+
+// DeleteBackupTargetWithResponse request returning *DeleteBackupTargetResponse
+func (c *ClientWithResponses) DeleteBackupTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteBackupTargetResponse, error) {
+	rsp, err := c.DeleteBackupTarget(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBackupTargetResponse(rsp)
+}
+
+// GetBackupTargetWithResponse request returning *GetBackupTargetResponse
+func (c *ClientWithResponses) GetBackupTargetWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetBackupTargetResponse, error) {
+	rsp, err := c.GetBackupTarget(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBackupTargetResponse(rsp)
+}
+
+// UpdateBackupTargetWithBodyWithResponse request with arbitrary body returning *UpdateBackupTargetResponse
+func (c *ClientWithResponses) UpdateBackupTargetWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateBackupTargetResponse, error) {
+	rsp, err := c.UpdateBackupTargetWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateBackupTargetResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateBackupTargetWithResponse(ctx context.Context, id ID, body UpdateBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBackupTargetResponse, error) {
+	rsp, err := c.UpdateBackupTarget(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateBackupTargetResponse(rsp)
+}
+
+// TestBackupTargetWithBodyWithResponse request with arbitrary body returning *TestBackupTargetResponse
+func (c *ClientWithResponses) TestBackupTargetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestBackupTargetResponse, error) {
+	rsp, err := c.TestBackupTargetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestBackupTargetResponse(rsp)
+}
+
+func (c *ClientWithResponses) TestBackupTargetWithResponse(ctx context.Context, body TestBackupTargetJSONRequestBody, reqEditors ...RequestEditorFn) (*TestBackupTargetResponse, error) {
+	rsp, err := c.TestBackupTarget(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestBackupTargetResponse(rsp)
+}
+
+// ListBackupsWithResponse request returning *ListBackupsResponse
+func (c *ClientWithResponses) ListBackupsWithResponse(ctx context.Context, params *ListBackupsParams, reqEditors ...RequestEditorFn) (*ListBackupsResponse, error) {
+	rsp, err := c.ListBackups(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListBackupsResponse(rsp)
+}
+
+// RunBackupsWithBodyWithResponse request with arbitrary body returning *RunBackupsResponse
+func (c *ClientWithResponses) RunBackupsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunBackupsResponse, error) {
+	rsp, err := c.RunBackupsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunBackupsResponse(rsp)
+}
+
+func (c *ClientWithResponses) RunBackupsWithResponse(ctx context.Context, body RunBackupsJSONRequestBody, reqEditors ...RequestEditorFn) (*RunBackupsResponse, error) {
+	rsp, err := c.RunBackups(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunBackupsResponse(rsp)
+}
+
 // ListCertificatesWithResponse request returning *ListCertificatesResponse
 func (c *ClientWithResponses) ListCertificatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCertificatesResponse, error) {
 	rsp, err := c.ListCertificates(ctx, reqEditors...)
@@ -28819,6 +30255,357 @@ func ParseExportAuditEventsResponse(rsp *http.Response) (*ExportAuditEventsRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListBackupRecipientsResponse parses an HTTP response from a ListBackupRecipientsWithResponse call
+func ParseListBackupRecipientsResponse(rsp *http.Response) (*ListBackupRecipientsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBackupRecipientsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []BackupRecipient `json:"items"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateBackupRecipientResponse parses an HTTP response from a CreateBackupRecipientWithResponse call
+func ParseCreateBackupRecipientResponse(rsp *http.Response) (*CreateBackupRecipientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateBackupRecipientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest BackupRecipient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteBackupRecipientResponse parses an HTTP response from a DeleteBackupRecipientWithResponse call
+func ParseDeleteBackupRecipientResponse(rsp *http.Response) (*DeleteBackupRecipientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteBackupRecipientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListBackupTargetsResponse parses an HTTP response from a ListBackupTargetsWithResponse call
+func ParseListBackupTargetsResponse(rsp *http.Response) (*ListBackupTargetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBackupTargetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupTargetList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateBackupTargetResponse parses an HTTP response from a CreateBackupTargetWithResponse call
+func ParseCreateBackupTargetResponse(rsp *http.Response) (*CreateBackupTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateBackupTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest BackupTarget
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteBackupTargetResponse parses an HTTP response from a DeleteBackupTargetWithResponse call
+func ParseDeleteBackupTargetResponse(rsp *http.Response) (*DeleteBackupTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteBackupTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBackupTargetResponse parses an HTTP response from a GetBackupTargetWithResponse call
+func ParseGetBackupTargetResponse(rsp *http.Response) (*GetBackupTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBackupTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupTarget
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateBackupTargetResponse parses an HTTP response from a UpdateBackupTargetWithResponse call
+func ParseUpdateBackupTargetResponse(rsp *http.Response) (*UpdateBackupTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateBackupTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupTarget
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTestBackupTargetResponse parses an HTTP response from a TestBackupTargetWithResponse call
+func ParseTestBackupTargetResponse(rsp *http.Response) (*TestBackupTargetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestBackupTargetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupTargetTestResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListBackupsResponse parses an HTTP response from a ListBackupsWithResponse call
+func ParseListBackupsResponse(rsp *http.Response) (*ListBackupsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBackupsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRunBackupsResponse parses an HTTP response from a RunBackupsWithResponse call
+func ParseRunBackupsResponse(rsp *http.Response) (*RunBackupsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunBackupsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest BackupRunResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
