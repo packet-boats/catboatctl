@@ -15,6 +15,11 @@ import (
 	"github.com/packet-boats/catboatctl/internal/client"
 )
 
+// agentPath is where the install script puts the Agent on a Host. The
+// commands catboatctl suggests name it by this path: a root shell from
+// sudo -i on Rocky Linux and AlmaLinux has no /usr/local/bin in its PATH.
+const agentPath = "/usr/local/bin/catboat-agent"
+
 // Removing a Host, Node or route keeps its usage, audit and deployment
 // history; its name is free again.
 
@@ -81,16 +86,16 @@ func printHostRemoval(r client.HostRemoval) {
 	switch r.Agent {
 	case client.HostRemovalAgentCleanedUp:
 		fmt.Println("the Agent stopped the engine, reported its usage, deleted what Catboat put on the Host and stopped")
-		fmt.Println("to remove the Agent itself, run as root on the Host: catboat-agent uninstall")
+		fmt.Println("to remove the Agent itself, run as root on the Host: " + agentPath + " uninstall")
 	case client.HostRemovalAgentCleanupFailed:
 		fmt.Printf("the Agent stopped the engine and reported its usage, but could not delete everything: %s\n", deref(r.AgentDetail))
-		fmt.Println("to remove the rest and the Agent, run as root on the Host: catboat-agent uninstall")
+		fmt.Println("to remove the rest and the Agent, run as root on the Host: " + agentPath + " uninstall")
 	case client.HostRemovalAgentOffline:
 		fmt.Println("the Agent is offline: it stops the engine and deletes what Catboat put on the Host when it next connects;")
-		fmt.Println("usage it has not reported by then is not counted. To remove it now, run as root on the Host: catboat-agent uninstall --force")
+		fmt.Println("usage it has not reported by then is not counted. To remove it now, run as root on the Host: " + agentPath + " uninstall --force")
 	case client.HostRemovalAgentNoAnswer:
 		fmt.Println("the Agent did not confirm in time: it is refused from now on, and cleans up when it connects again;")
-		fmt.Println("to remove it now, run as root on the Host: catboat-agent uninstall --force")
+		fmt.Println("to remove it now, run as root on the Host: " + agentPath + " uninstall --force")
 	case client.HostRemovalAgentUpgradeRequired:
 		fmt.Println("this Agent is too old to clean up on its own: it is refused from now on and its engine keeps running;")
 		fmt.Println("remove it by hand on the Host, as the documentation's \"Remove a host, node or route\" page shows")

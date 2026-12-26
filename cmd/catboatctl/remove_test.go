@@ -85,7 +85,7 @@ func TestHostRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"removed Host 东京 A (vps-a)", "no longer dials: socks-c", "catboat-agent uninstall\n"} {
+	for _, want := range []string{"removed Host 东京 A (vps-a)", "no longer dials: socks-c", "to remove the Agent itself, run as root on the Host: /usr/local/bin/catboat-agent uninstall\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}
