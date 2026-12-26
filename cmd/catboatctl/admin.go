@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -27,9 +28,9 @@ func init() {
 	register("alerts list", "[--state open|resolved]: alerts, newest first, and when each went to the alert channels", cmdAlertList)
 
 	register("members list", "staff accounts of this tenant", cmdMemberList)
-	register("members add", "--login L --role tenant_owner|tenant_operator|tenant_auditor|platform_admin: create an account; prints its one-time setup link", cmdMemberAdd)
-	register("members setup-link", "MEMBER: a new one-time setup link, to set a new password and authenticator app; replaces the member's earlier link (platform_admin)", cmdMemberSetupLink)
-	register("members set-role", "MEMBER ROLE: change a member's role; their sessions end", cmdMemberSetRole)
+	register("members add", "--login L --role tenant_owner|tenant_operator|tenant_auditor|platform_admin [--totp CODE]: create an account; prints its one-time setup link; a platform_admin needs a fresh one-time code", cmdMemberAdd)
+	register("members setup-link", "MEMBER [--totp CODE]: a new one-time setup link, to set a new password and authenticator app; replaces the member's earlier link (platform_admin); one for a platform_admin needs a fresh one-time code", cmdMemberSetupLink)
+	register("members set-role", "MEMBER ROLE [--totp CODE]: change a member's role; their sessions end; platform_admin needs a fresh one-time code", cmdMemberSetRole)
 	register("members remove", "MEMBER: disable a member's account and end their sessions", cmdMemberRemove)
 
 	register("tenants list", "all tenants of the installation (platform_admin)", cmdTenantList)
@@ -378,6 +379,7 @@ func cmdMemberAdd(ctx context.Context, args []string) error {
 	fs := flags("members add")
 	login := fs.String("login", "", "login, unique on the installation")
 	role := fs.String("role", "tenant_operator", "tenant_owner, tenant_operator, tenant_auditor or platform_admin")
+	totp := totpFlag(fs)
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -385,7 +387,9 @@ func cmdMemberAdd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	m, err := decode[client.Member](c.CreateMember(ctx, client.MemberCreate{Login: *login, Role: client.MemberCreateRole(*role)}))
+	m, err := confirmed[client.Member](*totp, func(code *string) (*http.Response, error) {
+		return c.CreateMember(ctx, client.MemberCreate{Login: *login, Role: client.MemberCreateRole(*role), TotpCode: code})
+	})
 	if err != nil || output == "json" {
 		return orJSON(m, err)
 	}
@@ -394,12 +398,14 @@ func cmdMemberAdd(ctx context.Context, args []string) error {
 }
 
 func cmdMemberSetupLink(ctx context.Context, args []string) error {
-	pos, err := parse(flags("members setup-link"), args)
+	fs := flags("members setup-link")
+	totp := totpFlag(fs)
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errors.New("usage: catboatctl members setup-link MEMBER")
+		return errors.New("usage: catboatctl members setup-link MEMBER [--totp CODE]")
 	}
 	c, _, err := api()
 	if err != nil {
@@ -409,7 +415,9 @@ func cmdMemberSetupLink(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	l, err := decode[client.SetupLink](c.CreateMemberSetupLink(ctx, m.Id))
+	l, err := confirmed[client.SetupLink](*totp, func(code *string) (*http.Response, error) {
+		return c.CreateMemberSetupLink(ctx, m.Id, client.SetupLinkCreate{TotpCode: code})
+	})
 	if err != nil || output == "json" {
 		return orJSON(l, err)
 	}
@@ -420,12 +428,14 @@ func cmdMemberSetupLink(ctx context.Context, args []string) error {
 }
 
 func cmdMemberSetRole(ctx context.Context, args []string) error {
-	pos, err := parse(flags("members set-role"), args)
+	fs := flags("members set-role")
+	totp := totpFlag(fs)
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 2 {
-		return errors.New("usage: catboatctl members set-role MEMBER ROLE")
+		return errors.New("usage: catboatctl members set-role MEMBER ROLE [--totp CODE]")
 	}
 	c, _, err := api()
 	if err != nil {
@@ -435,7 +445,9 @@ func cmdMemberSetRole(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := decode[client.Member](c.UpdateMember(ctx, m.Id, client.MemberUpdate{Role: client.MemberUpdateRole(pos[1])}))
+	out, err := confirmed[client.Member](*totp, func(code *string) (*http.Response, error) {
+		return c.UpdateMember(ctx, m.Id, client.MemberUpdate{Role: client.MemberUpdateRole(pos[1]), TotpCode: code})
+	})
 	if err != nil || output == "json" {
 		return orJSON(out, err)
 	}

@@ -16,6 +16,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 ### Changed
 
+- **Making a platform admin asks for a fresh one-time code**: `members add --role platform_admin`, `members set-role MEMBER platform_admin` and `members setup-link` for a platform admin. `catboatctl` asks for the code when the control plane wants one, or takes it from `--totp` or `$CATBOAT_TOTP`. Other roles need none. From `catboat-server` 1.1.0-alpha.2 on, an older `catboatctl` gets 403 `mfa_code_required` for these three, with a message to update it; a script passes `--totp`. In the contract, `MemberCreate` and `MemberUpdate` have `totp_code`, and `POST /v1/members/{id}:setup-link` takes an optional body with it.
 - `catboatctl hosts remove` names the Agent by its full path in the command it suggests, `/usr/local/bin/catboat-agent uninstall`: a root shell from `sudo -i` on Rocky Linux and AlmaLinux has no `/usr/local/bin` in its PATH, so the short name wasn't found there.
 - `migrate plan` and `migrate apply` say when the old server answered DNS queries itself (a `hijack-dns` rule, or an outbound of type `dns`) and a route no longer carries UDP: DNS over UDP (port 53) then stops when its clients move over, and they need DNS over HTTPS, TLS or TCP. `migrate plan` only said that the rule "also matches by protocol". The migration file has the new field `dns_answered` on such routes.
 - `migrate plan` says that `migrate apply` asks before it applies each route's plan, and that `--yes` doesn't.

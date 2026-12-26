@@ -4340,6 +4340,9 @@ type Member struct {
 type MemberCreate struct {
 	Login string           `json:"login"`
 	Role  MemberCreateRole `json:"role"`
+
+	// TotpCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+	TotpCode *ConfirmationCode `json:"totp_code,omitempty"`
 }
 
 // MemberCreateRole defines model for MemberCreate.Role.
@@ -4348,6 +4351,9 @@ type MemberCreateRole string
 // MemberUpdate defines model for MemberUpdate.
 type MemberUpdate struct {
 	Role MemberUpdateRole `json:"role"`
+
+	// TotpCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+	TotpCode *ConfirmationCode `json:"totp_code,omitempty"`
 }
 
 // MemberUpdateRole defines model for MemberUpdate.Role.
@@ -5623,6 +5629,12 @@ type SetupLink struct {
 	Url string `json:"url"`
 }
 
+// SetupLinkCreate defines model for SetupLinkCreate.
+type SetupLinkCreate struct {
+	// TotpCode A fresh code from the caller's authenticator app, which confirms the change: a session alone is not enough for it. 403 mfa_code_required when it is missing, wrong or used already, with the reason in the field error (required, invalid_code or locked); wrong codes count toward the same lockout as at sign-in. Written as in LoginRequest, with 422 for what is no code.
+	TotpCode *ConfirmationCode `json:"totp_code,omitempty"`
+}
+
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -6684,6 +6696,9 @@ type CreateMemberJSONRequestBody = MemberCreate
 // UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
 type UpdateMemberJSONRequestBody = MemberUpdate
 
+// CreateMemberSetupLinkJSONRequestBody defines body for CreateMemberSetupLink for application/json ContentType.
+type CreateMemberSetupLinkJSONRequestBody = SetupLinkCreate
+
 // CreateNodeReplacementJSONRequestBody defines body for CreateNodeReplacement for application/json ContentType.
 type CreateNodeReplacementJSONRequestBody = NodeReplacementCreate
 
@@ -7295,8 +7310,10 @@ type ClientInterface interface {
 
 	UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateMemberSetupLink request
-	CreateMemberSetupLink(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// CreateMemberSetupLinkWithBody request with any body
+	CreateMemberSetupLinkWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateMemberSetupLink(ctx context.Context, id ID, body CreateMemberSetupLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateNodeReplacementWithBody request with any body
 	CreateNodeReplacementWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9595,8 +9612,20 @@ func (c *Client) UpdateMember(ctx context.Context, id ID, body UpdateMemberJSONR
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateMemberSetupLink(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateMemberSetupLinkRequest(c.Server, id)
+func (c *Client) CreateMemberSetupLinkWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMemberSetupLinkRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateMemberSetupLink(ctx context.Context, id ID, body CreateMemberSetupLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMemberSetupLinkRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16050,8 +16079,19 @@ func NewUpdateMemberRequestWithBody(server string, id ID, contentType string, bo
 	return req, nil
 }
 
-// NewCreateMemberSetupLinkRequest generates requests for CreateMemberSetupLink
-func NewCreateMemberSetupLinkRequest(server string, id ID) (*http.Request, error) {
+// NewCreateMemberSetupLinkRequest calls the generic CreateMemberSetupLink builder with application/json body
+func NewCreateMemberSetupLinkRequest(server string, id ID, body CreateMemberSetupLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateMemberSetupLinkRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCreateMemberSetupLinkRequestWithBody generates requests for CreateMemberSetupLink with any type of body
+func NewCreateMemberSetupLinkRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -16076,10 +16116,12 @@ func NewCreateMemberSetupLinkRequest(server string, id ID) (*http.Request, error
 		return nil, err
 	}
 
-	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	req, err := http.NewRequest("POST", queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -21535,8 +21577,10 @@ type ClientWithResponsesInterface interface {
 
 	UpdateMemberWithResponse(ctx context.Context, id ID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
 
-	// CreateMemberSetupLinkWithResponse request
-	CreateMemberSetupLinkWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error)
+	// CreateMemberSetupLinkWithBodyWithResponse request with any body
+	CreateMemberSetupLinkWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error)
+
+	CreateMemberSetupLinkWithResponse(ctx context.Context, id ID, body CreateMemberSetupLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error)
 
 	// CreateNodeReplacementWithBodyWithResponse request with any body
 	CreateNodeReplacementWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNodeReplacementResponse, error)
@@ -28520,9 +28564,17 @@ func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, id I
 	return ParseUpdateMemberResponse(rsp)
 }
 
-// CreateMemberSetupLinkWithResponse request returning *CreateMemberSetupLinkResponse
-func (c *ClientWithResponses) CreateMemberSetupLinkWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error) {
-	rsp, err := c.CreateMemberSetupLink(ctx, id, reqEditors...)
+// CreateMemberSetupLinkWithBodyWithResponse request with arbitrary body returning *CreateMemberSetupLinkResponse
+func (c *ClientWithResponses) CreateMemberSetupLinkWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error) {
+	rsp, err := c.CreateMemberSetupLinkWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMemberSetupLinkResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateMemberSetupLinkWithResponse(ctx context.Context, id ID, body CreateMemberSetupLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMemberSetupLinkResponse, error) {
+	rsp, err := c.CreateMemberSetupLink(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

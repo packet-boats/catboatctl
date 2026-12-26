@@ -3087,6 +3087,9 @@ paths:
         invited, with no password or authenticator app, until they open the setup link in the
         response, shown only once, and set both. Audited as member.create and
         account.setup_link_issued.
+      description: >-
+        Creating a platform_admin needs a fresh one-time code in totp_code (403 mfa_code_required).
+        Without the right one nothing is created, and a refused code is audited.
       requestBody:
         required: true
         content:
@@ -3103,6 +3106,9 @@ paths:
     patch:
       operationId: updateMember
       summary: Change a member's role; it applies on the member's next request
+      description: >-
+        Giving the platform_admin role needs a fresh one-time code in totp_code (403
+        mfa_code_required); other roles, and taking the role away, do not.
       parameters:
         - $ref: '#/components/parameters/ID'
       requestBody:
@@ -3135,9 +3141,16 @@ paths:
       description: >-
         The link replaces the member's earlier one and works for 24 hours, once. A member who has
         a password and an authenticator app keeps them until the link is used; using it sets new
-        ones and ends the member's other sessions. 409 member_disabled for a removed member.
+        ones and ends the member's other sessions. 409 member_disabled for a removed member. A link
+        for a platform_admin needs a fresh one-time code in totp_code (403 mfa_code_required); for
+        other members the body may be left out.
       parameters:
         - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupLinkCreate' }
       responses:
         '201':
           description: The link, shown only once
@@ -7426,11 +7439,17 @@ components:
       properties:
         login: { type: string, minLength: 1, maxLength: 64 }
         role: { type: string, enum: [platform_admin, tenant_owner, tenant_operator, tenant_auditor] }
+        totp_code: { $ref: '#/components/schemas/ConfirmationCode' }
     MemberUpdate:
       type: object
       required: [role]
       properties:
         role: { type: string, enum: [platform_admin, tenant_owner, tenant_operator, tenant_auditor] }
+        totp_code: { $ref: '#/components/schemas/ConfirmationCode' }
+    SetupLinkCreate:
+      type: object
+      properties:
+        totp_code: { $ref: '#/components/schemas/ConfirmationCode' }
     Member:
       type: object
       required: [id, login, role, status, created_at]
