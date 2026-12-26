@@ -358,3 +358,12 @@ License: BSD-3-Clause
 --- LICENSE
 
 The same text as filippo.io/hpke LICENSE above.
+
+========================================================================
+golang.org/x/sys v0.47.0
+License: BSD-3-Clause
+========================================================================
+
+--- LICENSE
+
+The same text as filippo.io/hpke LICENSE above.
