@@ -51,6 +51,16 @@ func readLine(prompt string) (string, error) {
 	return strings.TrimSpace(s), nil
 }
 
+// canAsk says whether a question can get an answer: standard input is a
+// terminal, or still has something to read.
+func canAsk() bool {
+	if isTerminal(os.Stdin) {
+		return true
+	}
+	_, err := stdin.Peek(1)
+	return err == nil
+}
+
 func secretArg(file, env, prompt string) (string, error) {
 	if file != "" {
 		b, err := os.ReadFile(file)
@@ -1373,7 +1383,10 @@ func (o applyOptions) apply(ctx context.Context, c *client.Client, p client.Depl
 	}
 	if !*o.yes {
 		a, err := readLine("apply this plan? [y/N] ")
-		if err != nil || (a != "y" && a != "yes") {
+		if err != nil {
+			return errors.New("not applied: nobody can answer here, as without a terminal; pass --yes to apply without asking")
+		}
+		if a != "y" && a != "yes" {
 			return errors.New("not applied")
 		}
 	}

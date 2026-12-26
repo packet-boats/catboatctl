@@ -304,9 +304,15 @@ func dnsValues(provider, file string) (map[string]string, error) {
 	return values, nil
 }
 
+// isTerminal says whether f is a terminal. The null device is a character
+// device too, but nobody answers there.
 func isTerminal(f *os.File) bool {
 	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
+	if err != nil || st.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(st, null)
 }
 
 func cmdDNSCredDelete(ctx context.Context, args []string) error {

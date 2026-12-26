@@ -7,6 +7,13 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 ### Changed
 
 - `catboatctl hosts remove` names the Agent by its full path in the command it suggests, `/usr/local/bin/catboat-agent uninstall`: a root shell from `sudo -i` on Rocky Linux and AlmaLinux has no `/usr/local/bin` in its PATH, so the short name wasn't found there.
+- `migrate plan` and `migrate apply` say when the old server answered DNS queries itself (a `hijack-dns` rule, or an outbound of type `dns`) and a route no longer carries UDP: DNS over UDP (port 53) then stops when its clients move over, and they need DNS over HTTPS, TLS or TCP. `migrate plan` only said that the rule "also matches by protocol". The migration file has the new field `dns_answered` on such routes.
+- `migrate plan` says that `migrate apply` asks before it applies each route's plan, and that `--yes` doesn't.
+
+### Fixed
+
+- Without `--yes` and with nobody to answer, as over `ssh` without a terminal, `migrate apply` made the Nodes and the listeners, then stopped at the first route with "not applied". It now stops before it makes anything and names `--yes`, and so does the error of every other command that asks "apply this plan?".
+- With standard input from `/dev/null`, questions are no longer asked as if on a terminal.
 
 ## 1.1.0-alpha.1
 

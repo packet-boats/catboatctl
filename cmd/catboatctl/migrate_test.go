@@ -208,7 +208,7 @@ func TestMigratePlanFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "2 listeners, 1 Node, 3 routes, 3 devices") || !strings.Contains(text, "--confirm-unencrypted, then delete it") {
+	if !strings.Contains(text, "2 listeners, 1 Node, 3 routes, 3 devices") || !strings.Contains(text, "--confirm-unencrypted, then delete it") || !strings.Contains(text, "with --yes it doesn't") {
 		t.Errorf("output\n%s", text)
 	}
 	fi, err := os.Stat(out)
@@ -217,6 +217,47 @@ func TestMigratePlanFile(t *testing.T) {
 	}
 	if err := cmdMigratePlan(context.Background(), []string{"--from-singbox", a}); err == nil || !strings.Contains(err.Error(), "name its Host") {
 		t.Errorf("no Host: %v", err)
+	}
+}
+
+// A server that answered DNS itself did so over UDP too, whatever the
+// outbound carried: the plan says that Catboat doesn't.
+func TestPlanMigrationDNS(t *testing.T) {
+	const cfg = `{"inbounds":[
+{"type":"vless","tag":"v","listen_port":443,"users":[{"name":"a","uuid":"1b2c3d4e-0000-4000-8000-000000000001"}],
+ "tls":{"enabled":true,"reality":{"enabled":true,"handshake":{"server":"www.example.com"},"private_key":"k","short_id":"ab"}}},
+{"type":"shadowsocks","tag":"s","listen_port":9000,"method":"2022-blake3-aes-256-gcm","password":"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="}],
+"outbounds":[{"type":"direct","tag":"direct"},{"type":"dns","tag":"dns-out"}],
+"route":{"rules":[{"action":"sniff"},%s]}}`
+	for _, c := range []struct {
+		rule  string
+		dns   []bool // per route
+		other string // a note that is not about DNS
+	}{
+		{`{"protocol":"dns","action":"hijack-dns"}`, []bool{true, true}, ""},
+		{`{"type":"logical","mode":"or","rules":[{"protocol":"dns"},{"port":53}],"action":"hijack-dns"}`, []bool{true, true}, ""},
+		{`{"protocol":"dns","outbound":"dns-out"}`, []bool{true, true}, ""},
+		{`{"inbound":"v","protocol":"dns","action":"hijack-dns"}`, []bool{true, false}, ""},
+		{`{"protocol":"dns","outbound":"direct"}`, []bool{false, false}, "also matches by protocol"},
+	} {
+		m, err := planMigration([]migrationSource{{host: "h", file: "c.json", data: fmt.Appendf(nil, cfg, c.rule)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var dns []bool
+		for _, r := range m.Routes {
+			dns = append(dns, r.DNSAnswered)
+		}
+		if !slices.Equal(dns, c.dns) {
+			t.Errorf("%s: DNS answered on the routes: %v, want %v", c.rule, dns, c.dns)
+		}
+		want := "route rule 2 has the old server answer DNS queries itself"
+		if c.other != "" {
+			want = "route rule 2 " + c.other
+		}
+		if n := strings.Join(m.Notes, "\n"); strings.Count(n, "route rule") != 1 || !strings.Contains(n, want) {
+			t.Errorf("%s: no note %q in\n%s", c.rule, want, n)
+		}
 	}
 }
 
@@ -629,6 +670,80 @@ func (s *migrationServer) protocols() string {
 	}
 	slices.Sort(ps)
 	return strings.Join(ps, " ")
+}
+
+// Without --yes each route's plan is asked about, which is told before
+// anything is made where nobody can answer.
+func TestMigrateApplyAsks(t *testing.T) {
+	s := newMigrationServer(t)
+	file := migrationFile(t)
+	apply := func() (string, error) {
+		return stdout(t, func() error { return cmdMigrateApply(context.Background(), []string{file, "--confirm-unencrypted"}) })
+	}
+	answer(t, "")
+	if out, err := apply(); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Errorf("nobody to answer: %v\n%s", err, out)
+	}
+	s.madeNothing(t)
+	answer(t, "y\n")
+	if out, err := apply(); err == nil || !strings.Contains(err.Error(), "--yes") || s.applies != 1 {
+		t.Errorf("one answer for three routes: %v, %d applied\n%s", err, s.applies, out)
+	}
+	answer(t, "y\nn\n")
+	if out, err := apply(); err == nil || strings.Contains(err.Error(), "--yes") || s.applies != 2 {
+		t.Errorf("no: %v, %d applied\n%s", err, s.applies, out)
+	}
+	answer(t, "yes\n")
+	if out, err := apply(); err != nil || s.applies != 3 {
+		t.Errorf("%v, %d applied\n%s", err, s.applies, out)
+	}
+	// Every route exists, so nothing is asked.
+	answer(t, "")
+	if out, err := apply(); err != nil || s.applies != 3 {
+		t.Errorf("again: %v, %d applied\n%s", err, s.applies, out)
+	}
+}
+
+// Where the old server answered DNS itself, a route without UDP says that
+// DNS over UDP stops too, also when the old way out carried TCP alone.
+func TestMigrateApplyDNS(t *testing.T) {
+	s := newMigrationServer(t)
+	file := migrationFile(t)
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Migration
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	for i := range m.Routes {
+		m.Routes[i].DNSAnswered = true
+	}
+	m.Routes[1].Protocols = []string{"tcp"}
+	if b, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(file, b, 0o600)
+	out, err := stdout(t, func() error {
+		return cmdMigrateApply(context.Background(), []string{file, "--yes", "--confirm-unencrypted"})
+	})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(s.routes) != 3 {
+		t.Errorf("routes %v", s.routes)
+	}
+	_, end, _ := strings.Cut(out, "clients will notice these")
+	const dns = "; DNS over UDP (port 53) stops as well"
+	for _, w := range []string{"has no confirmed UDP relay (no answer)" + dns, "route " + m.Routes[1].Name + " carries TCP only, as from the old server" + dns} {
+		if !strings.Contains(end, w) {
+			t.Errorf("missing %q in\n%s", w, end)
+		}
+	}
+	if n := strings.Count(end, dns); n != 3 {
+		t.Errorf("%d routes with a DNS note, want 3, in\n%s", n, end)
+	}
 }
 
 // A Host with IPv6 and UDP keeps both, and nothing is reported as lost.
