@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -51,7 +52,11 @@ func parseBytes(s string) (int64, error) {
 	if err != nil || !ok || n < 0 {
 		return 0, fmt.Errorf("%q is not a size (e.g. 500MiB, 10GiB)", s)
 	}
-	return int64(n * float64(u)), nil
+	b := math.Round(n * float64(u)) // 2.3TB is 2300000000000 bytes, and not one less
+	if b >= math.MaxInt64 {
+		return 0, fmt.Errorf("%q is too large", s)
+	}
+	return int64(b), nil
 }
 
 func size(n int64) string {

@@ -21,6 +21,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 - Without `--yes` and with nobody to answer, as over `ssh` without a terminal, `migrate apply` made the Nodes and the listeners, then stopped at the first route with "not applied". It now stops before it makes anything and names `--yes`, and so does the error of every other command that asks "apply this plan?".
 - With standard input from `/dev/null`, questions are no longer asked as if on a terminal.
+- A size with a decimal fraction keeps its last byte: `2.3TB` was sent as 2,299,999,999,999 bytes. That is so for quotas and traffic caps, and a size too large to send is refused.
 
 ## 1.1.0-alpha.1
 
