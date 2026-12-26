@@ -584,12 +584,16 @@ Commands still take names and IDs, not display names.
 Hosts, Nodes, routes and subscribers carry tags. You add and remove your own;
 the control plane adds the rest, such as `country:jp`, `asn:13335`,
 `net:hosting`, `cap:udp` and `exit-country:us`, from IP info, probe results and
-each route's spec. The list commands take `--tag`, and every tag given must
-match:
+each route's spec. A published route also has the protocols it uses: `proto:`
+with the one devices connect with, such as `proto:hysteria2`, and `link:` with
+each one after the entry, such as `link:ss2022` between Hosts and `link:socks5`
+to an external Node. These need `catboat-server` 1.1. The list commands take
+`--tag`, and every tag given must match:
 
 ```sh
 catboatctl tags add host vps-a vps-b --tag team:ops,tier:edge
 catboatctl hosts list --tag tier:edge,country:jp
+catboatctl routes list --tag proto:hysteria2    # the routes with a Hysteria2 entry
 catboatctl tags list node                       # the tags in use, with counts
 ```
 

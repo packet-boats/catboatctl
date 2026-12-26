@@ -5520,12 +5520,12 @@ type SubscriptionURL struct {
 	UrlGeneration int     `json:"url_generation"`
 }
 
-// Tag A tag on a Host, Node, route or subscriber, shown to operators only. Manual tags are added and removed by operators. Auto tags come from probe results and IP info, are kept up to date by the control plane and cannot be changed by hand; they use the prefixes country:, asn:, net:, ip:, cap:, exit:, entry-country: and exit-country:, which manual tags may not use.
+// Tag A tag on a Host, Node, route or subscriber, shown to operators only. Manual tags are added and removed by operators. Auto tags come from probe results, IP info and what a route's live revision uses, are kept up to date by the control plane and cannot be changed by hand; they use the prefixes country:, asn:, net:, ip:, cap:, exit:, entry-country:, exit-country:, proto: and link:, which manual tags may not use. From 1.1, a published route has proto: with the protocol devices connect with (ss2022, vless-reality, hysteria2 or trojan) and link: with each protocol its traffic then uses, between Hosts (the same names) and to an external Node (socks5 or http). A route's auto tags are listed with its countries first, then proto:, link: and cap:.
 type Tag struct {
 	// Name NFC-normalised and lowercase, 1-48 letters, digits and - _ . : / +
 	Name string `json:"name"`
 
-	// Rule The rule that made an auto tag, such as ip.country or probe.udp_relay
+	// Rule The rule that made an auto tag, such as ip.country, probe.udp_relay, route.entry_protocol or route.link_protocol
 	Rule *string `json:"rule,omitempty"`
 
 	// Source manual or auto
