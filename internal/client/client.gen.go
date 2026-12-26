@@ -511,6 +511,56 @@ const (
 	HostStatusUnreachable    HostStatus = "unreachable"
 )
 
+// Defines values for HostAlertRuleName.
+const (
+	Conntrack  HostAlertRuleName = "conntrack"
+	Cpu        HostAlertRuleName = "cpu"
+	CpuSteal   HostAlertRuleName = "cpu_steal"
+	Disk       HostAlertRuleName = "disk"
+	EngineFds  HostAlertRuleName = "engine_fds"
+	Load       HostAlertRuleName = "load"
+	Memory     HostAlertRuleName = "memory"
+	Network    HostAlertRuleName = "network"
+	Pressure   HostAlertRuleName = "pressure"
+	TrafficCap HostAlertRuleName = "traffic_cap"
+)
+
+// Defines values for HostAlertRuleStatusReason.
+const (
+	RuleReasonAgentUpgradeRequired HostAlertRuleStatusReason = "agent_upgrade_required"
+	RuleReasonCollecting           HostAlertRuleStatusReason = "collecting"
+	RuleReasonConntrackNotLoaded   HostAlertRuleStatusReason = "conntrack_not_loaded"
+	RuleReasonContainerHost        HostAlertRuleStatusReason = "container_host"
+	RuleReasonDraining             HostAlertRuleStatusReason = "draining"
+	RuleReasonEngineNotRunning     HostAlertRuleStatusReason = "engine_not_running"
+	RuleReasonNoReadings           HostAlertRuleStatusReason = "no_readings"
+	RuleReasonNoTrafficCap         HostAlertRuleStatusReason = "no_traffic_cap"
+	RuleReasonPsiUnavailable       HostAlertRuleStatusReason = "psi_unavailable"
+	RuleReasonUpgrading            HostAlertRuleStatusReason = "upgrading"
+)
+
+// Defines values for HostAlertRuleStatusSource.
+const (
+	RuleSourceDefault  HostAlertRuleStatusSource = "default"
+	RuleSourceOverride HostAlertRuleStatusSource = "override"
+	RuleSourceTenant   HostAlertRuleStatusSource = "tenant"
+)
+
+// Defines values for HostAlertRuleStatusState.
+const (
+	RuleFiring      HostAlertRuleStatusState = "firing"
+	RuleOff         HostAlertRuleStatusState = "off"
+	RuleOk          HostAlertRuleStatusState = "ok"
+	RuleUnavailable HostAlertRuleStatusState = "unavailable"
+)
+
+// Defines values for HostAlertUnit.
+const (
+	LoadPerCore   HostAlertUnit = "load_per_core"
+	MbitPerSecond HostAlertUnit = "mbit_per_second"
+	Percent       HostAlertUnit = "percent"
+)
+
 // Defines values for HostIPv6Inbound.
 const (
 	HostIPv6InboundFalse    HostIPv6Inbound = "false"
@@ -555,6 +605,14 @@ const (
 	HostSystemVirtualizationUnknown        HostSystemVirtualization = "unknown"
 	HostSystemVirtualizationVmware         HostSystemVirtualization = "vmware"
 	HostSystemVirtualizationXen            HostSystemVirtualization = "xen"
+)
+
+// Defines values for HostTrafficCounting.
+const (
+	Max HostTrafficCounting = "max"
+	Rx  HostTrafficCounting = "rx"
+	Sum HostTrafficCounting = "sum"
+	Tx  HostTrafficCounting = "tx"
 )
 
 // Defines values for HostWarningCode.
@@ -2986,12 +3044,192 @@ type Host struct {
 	System *HostSystem `json:"system,omitempty"`
 	Tags   *[]Tag      `json:"tags,omitempty"`
 
+	// TrafficCap How much of the Host's monthly traffic cap is used; absent when none is registered
+	TrafficCap *HostTrafficCapUse `json:"traffic_cap,omitempty"`
+
 	// Warnings What the Host's checks found that does not keep it from being ready, from its latest heartbeat; absent when there is none
 	Warnings *[]HostWarning `json:"warnings,omitempty"`
 }
 
 // HostStatus defines model for Host.Status.
 type HostStatus string
+
+// HostAlertDefaults defines model for HostAlertDefaults.
+type HostAlertDefaults struct {
+	Enabled bool `json:"enabled"`
+
+	// Threshold Absent for network
+	Threshold *float64 `json:"threshold,omitempty"`
+
+	// Thresholds The thresholds of a rule that has more than one
+	Thresholds    *HostAlertThresholds `json:"thresholds,omitempty"`
+	WindowSeconds *int                 `json:"window_seconds,omitempty"`
+}
+
+// HostAlertOverride The settings the Host has of its own; one that is absent follows the tenant's rule
+type HostAlertOverride struct {
+	Enabled   *bool    `json:"enabled,omitempty"`
+	Reason    string   `json:"reason"`
+	Threshold *float64 `json:"threshold,omitempty"`
+
+	// Thresholds The thresholds of a rule that has more than one
+	Thresholds    *HostAlertThresholds `json:"thresholds,omitempty"`
+	UpdatedAt     time.Time            `json:"updated_at"`
+	WindowSeconds *int                 `json:"window_seconds,omitempty"`
+}
+
+// HostAlertOverrideUpdate At least one setting, and why the Host differs
+type HostAlertOverrideUpdate struct {
+	Enabled   *bool    `json:"enabled,omitempty"`
+	Reason    string   `json:"reason"`
+	Threshold *float64 `json:"threshold,omitempty"`
+
+	// Thresholds The thresholds of a rule that has more than one
+	Thresholds    *HostAlertThresholds `json:"thresholds,omitempty"`
+	WindowSeconds *int                 `json:"window_seconds,omitempty"`
+}
+
+// HostAlertReading defines model for HostAlertReading.
+type HostAlertReading struct {
+	// At When the last reading in it arrived
+	At time.Time `json:"at"`
+
+	// Basis What the value is of: cores or cgroup_limit for cpu and load, memory_total, cpu_time for cpu_steal, receive or send for network, cpu, memory or io for pressure (the one closest to its threshold, or furthest over it), the disk's path, conntrack_max, engine_fd_limit, and how the cap counts for traffic_cap
+	Basis string `json:"basis"`
+
+	// Value The average over the window so far, in the rule's unit; for disk the last reading
+	Value float64 `json:"value"`
+
+	// Values The thresholds of a rule that has more than one
+	Values *HostAlertThresholds `json:"values,omitempty"`
+}
+
+// HostAlertRule defines model for HostAlertRule.
+type HostAlertRule struct {
+	// AlertType The alert it opens, such as host.cpu_high
+	AlertType string            `json:"alert_type"`
+	Defaults  HostAlertDefaults `json:"defaults"`
+	Enabled   bool              `json:"enabled"`
+
+	// ResolveBelow The alert resolves once the average has stayed under this for one whole window: the threshold less 10 points, or half of it when that is more (disk: less 5 points, or half); 90 % of it for load and network; the lowest level for traffic_cap
+	ResolveBelow *float64 `json:"resolve_below,omitempty"`
+
+	// ResolveBelowEach The thresholds of a rule that has more than one
+	ResolveBelowEach *HostAlertThresholds `json:"resolve_below_each,omitempty"`
+
+	// Rule cpu: CPU busy, of the cores the Host may use (the lower of its cores and the cgroup limit it shows). load: one-minute load per such core. memory: memory not available, of the total. cpu_steal: time the hypervisor gave to other guests. network: what the Host's interfaces receive or send together, whichever is more; bridges and tunnels are left out, as their traffic crosses another interface too. pressure: the time some task waited for the CPU, memory or I/O, each compared with its own threshold. disk: used share of the disk that holds the Agent's state. conntrack: connections the kernel tracks, of its limit. engine_fds: files and sockets the engine has open, of its limit. traffic_cap: traffic in the period, of the registered cap.
+	Rule HostAlertRuleName `json:"rule"`
+
+	// Threshold The alert opens when the average over the window reaches this. Absent for pressure and traffic_cap, which use thresholds, and for network until one is set
+	Threshold *float64 `json:"threshold,omitempty"`
+
+	// Thresholds The thresholds of a rule that has more than one
+	Thresholds *HostAlertThresholds `json:"thresholds,omitempty"`
+	Unit       HostAlertUnit        `json:"unit"`
+
+	// UpdatedAt Absent until the rule is first changed
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// WindowSeconds How long a period is averaged. Absent for disk, which takes two readings in a row, and for traffic_cap, which is judged every 10 minutes
+	WindowSeconds *int `json:"window_seconds,omitempty"`
+}
+
+// HostAlertRuleName cpu: CPU busy, of the cores the Host may use (the lower of its cores and the cgroup limit it shows). load: one-minute load per such core. memory: memory not available, of the total. cpu_steal: time the hypervisor gave to other guests. network: what the Host's interfaces receive or send together, whichever is more; bridges and tunnels are left out, as their traffic crosses another interface too. pressure: the time some task waited for the CPU, memory or I/O, each compared with its own threshold. disk: used share of the disk that holds the Agent's state. conntrack: connections the kernel tracks, of its limit. engine_fds: files and sockets the engine has open, of its limit. traffic_cap: traffic in the period, of the registered cap.
+type HostAlertRuleName string
+
+// HostAlertRuleStatus defines model for HostAlertRuleStatus.
+type HostAlertRuleStatus struct {
+	// AlertId The open alert
+	AlertId   *openapi_types.UUID `json:"alert_id,omitempty"`
+	AlertType string              `json:"alert_type"`
+
+	// Enabled What applies to the Host
+	Enabled bool `json:"enabled"`
+
+	// Override The settings the Host has of its own; one that is absent follows the tenant's rule
+	Override *HostAlertOverride `json:"override,omitempty"`
+	Reading  *HostAlertReading  `json:"reading,omitempty"`
+
+	// Reason agent_upgrade_required: the Host's Agent does not report the figure. psi_unavailable: the kernel has no pressure information, or has it turned off. conntrack_not_loaded: the kernel tracks no connections. engine_not_running: the engine is stopped. container_host: a container may show the whole machine's figure; an override turns the rule on. no_readings: the Host is unreachable, or left the figure out, or too few of the window's readings arrived. collecting: the window is not filled yet, as after a restart of the control plane. draining, upgrading: the rule has its reading, but opens no new alert while the Host is Draining, or while an upgrade of its Agent or engine is on trial. no_traffic_cap: the Host has no cap registered
+	Reason       *HostAlertRuleStatusReason `json:"reason,omitempty"`
+	ResolveBelow *float64                   `json:"resolve_below,omitempty"`
+
+	// ResolveBelowEach The thresholds of a rule that has more than one
+	ResolveBelowEach *HostAlertThresholds `json:"resolve_below_each,omitempty"`
+
+	// Rule cpu: CPU busy, of the cores the Host may use (the lower of its cores and the cgroup limit it shows). load: one-minute load per such core. memory: memory not available, of the total. cpu_steal: time the hypervisor gave to other guests. network: what the Host's interfaces receive or send together, whichever is more; bridges and tunnels are left out, as their traffic crosses another interface too. pressure: the time some task waited for the CPU, memory or I/O, each compared with its own threshold. disk: used share of the disk that holds the Agent's state. conntrack: connections the kernel tracks, of its limit. engine_fds: files and sockets the engine has open, of its limit. traffic_cap: traffic in the period, of the registered cap.
+	Rule HostAlertRuleName `json:"rule"`
+
+	// Since When it opened
+	Since *time.Time `json:"since,omitempty"`
+
+	// Source Where the setting comes from: the default, the tenant's change of it, or the Host's own
+	Source HostAlertRuleStatusSource `json:"source"`
+
+	// State firing: the alert is open. unavailable: the rule is on but cannot be judged now; reason says why
+	State     HostAlertRuleStatusState `json:"state"`
+	Threshold *float64                 `json:"threshold,omitempty"`
+
+	// Thresholds The thresholds of a rule that has more than one
+	Thresholds *HostAlertThresholds `json:"thresholds,omitempty"`
+	Unit       HostAlertUnit        `json:"unit"`
+
+	// WindowFilledPercent collecting and no_readings: how much of the window has readings, 0-99
+	WindowFilledPercent *int `json:"window_filled_percent,omitempty"`
+	WindowSeconds       *int `json:"window_seconds,omitempty"`
+}
+
+// HostAlertRuleStatusReason agent_upgrade_required: the Host's Agent does not report the figure. psi_unavailable: the kernel has no pressure information, or has it turned off. conntrack_not_loaded: the kernel tracks no connections. engine_not_running: the engine is stopped. container_host: a container may show the whole machine's figure; an override turns the rule on. no_readings: the Host is unreachable, or left the figure out, or too few of the window's readings arrived. collecting: the window is not filled yet, as after a restart of the control plane. draining, upgrading: the rule has its reading, but opens no new alert while the Host is Draining, or while an upgrade of its Agent or engine is on trial. no_traffic_cap: the Host has no cap registered
+type HostAlertRuleStatusReason string
+
+// HostAlertRuleStatusSource Where the setting comes from: the default, the tenant's change of it, or the Host's own
+type HostAlertRuleStatusSource string
+
+// HostAlertRuleStatusState firing: the alert is open. unavailable: the rule is on but cannot be judged now; reason says why
+type HostAlertRuleStatusState string
+
+// HostAlertRuleStatuses defines model for HostAlertRuleStatuses.
+type HostAlertRuleStatuses struct {
+	Items []HostAlertRuleStatus `json:"items"`
+}
+
+// HostAlertRuleUpdate defines model for HostAlertRuleUpdate.
+type HostAlertRuleUpdate struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Reset Go back to the defaults; other fields are ignored
+	Reset *bool `json:"reset,omitempty"`
+
+	// Threshold 1 to 100 percent; 0.1 to 100 for load; 1 to 1000000 Mbit/s for network
+	Threshold *float64 `json:"threshold,omitempty"`
+
+	// Thresholds The thresholds of a rule that has more than one
+	Thresholds    *HostAlertThresholds `json:"thresholds,omitempty"`
+	WindowSeconds *int                 `json:"window_seconds,omitempty"`
+}
+
+// HostAlertRules defines model for HostAlertRules.
+type HostAlertRules struct {
+	Items []HostAlertRule `json:"items"`
+}
+
+// HostAlertThresholds The thresholds of a rule that has more than one
+type HostAlertThresholds struct {
+	// Cpu pressure: percent of the time some task waited for the CPU
+	Cpu *float64 `json:"cpu,omitempty"`
+
+	// Io pressure: the same for I/O
+	Io *float64 `json:"io,omitempty"`
+
+	// Levels traffic_cap: 1 to 3 shares of the cap in percent, each higher than the one before. The first opens the alert; each of the others is sent once more on it
+	Levels *[]int `json:"levels,omitempty"`
+
+	// Memory pressure: the same for memory
+	Memory *float64 `json:"memory,omitempty"`
+}
+
+// HostAlertUnit defines model for HostAlertUnit.
+type HostAlertUnit string
 
 // HostIPv6 The Host's IPv6 for entries and links
 type HostIPv6 struct {
@@ -3117,6 +3355,12 @@ type HostSystem struct {
 	// ClockOffsetMs The Host's clock minus the control plane's, in milliseconds, measured from the last heartbeat and its acknowledgement: positive when the Host is ahead. Off by at most half the round trip. Absent from Agents that don't measure it (clock_offset)
 	ClockOffsetMs *int64 `json:"clock_offset_ms,omitempty"`
 
+	// ConntrackCount Connections the kernel tracks; absent while nf_conntrack is not loaded
+	ConntrackCount *int64 `json:"conntrack_count,omitempty"`
+
+	// ConntrackMax The most it can track
+	ConntrackMax *int64 `json:"conntrack_max,omitempty"`
+
 	// CpuBusyPercent All CPUs busy since the previous heartbeat, 0-100, stolen time included
 	CpuBusyPercent *float32 `json:"cpu_busy_percent,omitempty"`
 	CpuCores       *int     `json:"cpu_cores,omitempty"`
@@ -3131,6 +3375,12 @@ type HostSystem struct {
 	DiskPath       *string `json:"disk_path,omitempty"`
 	DiskTotalBytes *int64  `json:"disk_total_bytes,omitempty"`
 
+	// EngineFdLimit The most the engine may open
+	EngineFdLimit *int64 `json:"engine_fd_limit,omitempty"`
+
+	// EngineOpenFds Files and sockets the engine has open; absent when it is not running
+	EngineOpenFds *int64 `json:"engine_open_fds,omitempty"`
+
 	// EngineRssBytes The engine's resident memory
 	EngineRssBytes *int64 `json:"engine_rss_bytes,omitempty"`
 
@@ -3140,10 +3390,19 @@ type HostSystem struct {
 	MemoryTotalBytes     *int64   `json:"memory_total_bytes,omitempty"`
 
 	// NtpSynchronized Whether the Host's kernel says its clock is synchronized; absent when the Agent can't read it
-	NtpSynchronized *bool  `json:"ntp_synchronized,omitempty"`
-	SwapFreeBytes   *int64 `json:"swap_free_bytes,omitempty"`
-	SwapTotalBytes  *int64 `json:"swap_total_bytes,omitempty"`
-	UptimeSeconds   *int64 `json:"uptime_seconds,omitempty"`
+	NtpSynchronized *bool `json:"ntp_synchronized,omitempty"`
+
+	// PsiCpuSomeAvg10 Pressure: the share of the last 10 seconds in which some task waited for the CPU, 0-100. This and the fields below are from Agents with host_load. Absent where the kernel has no pressure information or has it turned off
+	PsiCpuSomeAvg10 *float32 `json:"psi_cpu_some_avg10,omitempty"`
+
+	// PsiIoSomeAvg10 The same for I/O
+	PsiIoSomeAvg10 *float32 `json:"psi_io_some_avg10,omitempty"`
+
+	// PsiMemorySomeAvg10 The same for memory
+	PsiMemorySomeAvg10 *float32 `json:"psi_memory_some_avg10,omitempty"`
+	SwapFreeBytes      *int64   `json:"swap_free_bytes,omitempty"`
+	SwapTotalBytes     *int64   `json:"swap_total_bytes,omitempty"`
+	UptimeSeconds      *int64   `json:"uptime_seconds,omitempty"`
 
 	// Virtualization What the Host runs in; none is no hypervisor or container. Absent from Agents that don't report it
 	Virtualization *HostSystemVirtualization `json:"virtualization,omitempty"`
@@ -3175,6 +3434,82 @@ type HostSystemPoint struct {
 	// Samples Heartbeats in the slot
 	Samples int       `json:"samples"`
 	Start   time.Time `json:"start"`
+}
+
+// HostTrafficCap defines model for HostTrafficCap.
+type HostTrafficCap struct {
+	// BaselineBytes Added to what the Agent measured in this period only, for traffic from before it did; 0 again when the next period starts
+	BaselineBytes int64 `json:"baseline_bytes"`
+
+	// ByInterface What each interface carried in this period, counted or not. One of a container, bridge or tunnel is listed only with traffic in the period, or when it is chosen
+	ByInterface []HostTrafficInterface `json:"by_interface"`
+	CapBytes    int64                  `json:"cap_bytes"`
+	Complete    bool                   `json:"complete"`
+
+	// Counting How the provider counts: both directions together, only what the Host sends, only what it receives, or the larger of the two directions
+	Counting HostTrafficCounting `json:"counting"`
+
+	// Interfaces The interfaces that count. Empty counts all the Agent reports but those whose traffic crosses another one too, told by their names: bridges and containers (docker0, br-..., veth...), tunnels (wg0, tun0, tailscale0...) and VLANs and bonds
+	Interfaces []string `json:"interfaces"`
+
+	// MeasuredBytes What the Agent counted in this period
+	MeasuredBytes int64     `json:"measured_bytes"`
+	Percent       float64   `json:"percent"`
+	PeriodEnd     time.Time `json:"period_end"`
+	PeriodStart   time.Time `json:"period_start"`
+
+	// ResetDay The day of the month the provider starts counting again, 1-28, at midnight in the tenant's billing time zone
+	ResetDay int `json:"reset_day"`
+
+	// RunsOutOn The day the cap runs out at this period's daily average so far. Absent when that is after the period ends, once it is used up, and in the period's first day
+	RunsOutOn *openapi_types.Date `json:"runs_out_on,omitempty"`
+	UpdatedAt time.Time           `json:"updated_at"`
+
+	// UsedBytes Measured plus the baseline
+	UsedBytes int64 `json:"used_bytes"`
+}
+
+// HostTrafficCapUpdate defines model for HostTrafficCapUpdate.
+type HostTrafficCapUpdate struct {
+	// BaselineBytes What the provider had counted in this period before the Agent did
+	BaselineBytes *int64 `json:"baseline_bytes,omitempty"`
+	CapBytes      int64  `json:"cap_bytes"`
+
+	// Counting How the provider counts: both directions together, only what the Host sends, only what it receives, or the larger of the two directions
+	Counting *HostTrafficCounting `json:"counting,omitempty"`
+
+	// Interfaces Names the Host's Agent has reported; empty or left out as in HostTrafficCap
+	Interfaces *[]string `json:"interfaces,omitempty"`
+
+	// ProviderUsedBytes Instead of baseline_bytes: what the provider shows as used now. The baseline becomes what that is beyond the Agent's own count of this period, or 0
+	ProviderUsedBytes *int64 `json:"provider_used_bytes,omitempty"`
+
+	// ResetDay The tenant's period anchor day by default
+	ResetDay *int `json:"reset_day,omitempty"`
+}
+
+// HostTrafficCapUse How much of the Host's monthly traffic cap is used; absent when none is registered
+type HostTrafficCapUse struct {
+	CapBytes int64 `json:"cap_bytes"`
+
+	// Complete false while the Host's Agent is not connected or has not caught up, so used may lag
+	Complete bool `json:"complete"`
+
+	// Percent Used of the cap; above 100 when it is exceeded
+	Percent   float64   `json:"percent"`
+	PeriodEnd time.Time `json:"period_end"`
+	UsedBytes int64     `json:"used_bytes"`
+}
+
+// HostTrafficCounting How the provider counts: both directions together, only what the Host sends, only what it receives, or the larger of the two directions
+type HostTrafficCounting string
+
+// HostTrafficInterface defines model for HostTrafficInterface.
+type HostTrafficInterface struct {
+	Counted   bool   `json:"counted"`
+	Interface string `json:"interface"`
+	RxBytes   int64  `json:"rx_bytes"`
+	TxBytes   int64  `json:"tx_bytes"`
 }
 
 // HostUpdate defines model for HostUpdate.
@@ -6011,6 +6346,9 @@ type CreateEnrollmentTokenJSONRequestBody = EnrollmentTokenCreate
 // UpdateHostJSONRequestBody defines body for UpdateHost for application/json ContentType.
 type UpdateHostJSONRequestBody = HostUpdate
 
+// SetHostAlertOverrideJSONRequestBody defines body for SetHostAlertOverride for application/json ContentType.
+type SetHostAlertOverrideJSONRequestBody = HostAlertOverrideUpdate
+
 // OverrideHostCapabilityJSONRequestBody defines body for OverrideHostCapability for application/json ContentType.
 type OverrideHostCapabilityJSONRequestBody = CapabilityOverride
 
@@ -6025,6 +6363,9 @@ type CreateEntryListenerJSONRequestBody = EntryListenerWrite
 
 // ProbeRealityTargetsJSONRequestBody defines body for ProbeRealityTargets for application/json ContentType.
 type ProbeRealityTargetsJSONRequestBody = RealityProbeRequest
+
+// SetHostTrafficCapJSONRequestBody defines body for SetHostTrafficCap for application/json ContentType.
+type SetHostTrafficCapJSONRequestBody = HostTrafficCapUpdate
 
 // UpgradeHostJSONRequestBody defines body for UpgradeHost for application/json ContentType.
 type UpgradeHostJSONRequestBody = HostUpgradeRequest
@@ -6148,6 +6489,9 @@ type ApplyTagsJSONRequestBody = TagApply
 
 // UpdateTenantJSONRequestBody defines body for UpdateTenant for application/json ContentType.
 type UpdateTenantJSONRequestBody = TenantUpdate
+
+// UpdateHostAlertRuleJSONRequestBody defines body for UpdateHostAlertRule for application/json ContentType.
+type UpdateHostAlertRuleJSONRequestBody = HostAlertRuleUpdate
 
 // UpdateLeakRuleJSONRequestBody defines body for UpdateLeakRule for application/json ContentType.
 type UpdateLeakRuleJSONRequestBody = LeakRuleUpdate
@@ -6457,6 +6801,17 @@ type ClientInterface interface {
 	// ListHostAgentUpgrades request
 	ListHostAgentUpgrades(ctx context.Context, id ID, params *ListHostAgentUpgradesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListHostAlertRuleStatuses request
+	ListHostAlertRuleStatuses(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteHostAlertOverride request
+	DeleteHostAlertOverride(ctx context.Context, id ID, rule HostAlertRuleName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetHostAlertOverrideWithBody request with any body
+	SetHostAlertOverrideWithBody(ctx context.Context, id ID, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SetHostAlertOverride(ctx context.Context, id ID, rule HostAlertRuleName, body SetHostAlertOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// OverrideHostCapabilityWithBody request with any body
 	OverrideHostCapabilityWithBody(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6493,6 +6848,17 @@ type ClientInterface interface {
 
 	// GetHostStats request
 	GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteHostTrafficCap request
+	DeleteHostTrafficCap(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetHostTrafficCap request
+	GetHostTrafficCap(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetHostTrafficCapWithBody request with any body
+	SetHostTrafficCapWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SetHostTrafficCap(ctx context.Context, id ID, body SetHostTrafficCapJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetHostUpgradePreview request
 	GetHostUpgradePreview(ctx context.Context, id ID, params *GetHostUpgradePreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6956,6 +7322,14 @@ type ClientInterface interface {
 	UpdateTenantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListHostAlertRules request
+	ListHostAlertRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateHostAlertRuleWithBody request with any body
+	UpdateHostAlertRuleWithBody(ctx context.Context, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateHostAlertRule(ctx context.Context, rule HostAlertRuleName, body UpdateHostAlertRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLeakRules request
 	ListLeakRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7988,6 +8362,54 @@ func (c *Client) ListHostAgentUpgrades(ctx context.Context, id ID, params *ListH
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListHostAlertRuleStatuses(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHostAlertRuleStatusesRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteHostAlertOverride(ctx context.Context, id ID, rule HostAlertRuleName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteHostAlertOverrideRequest(c.Server, id, rule)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetHostAlertOverrideWithBody(ctx context.Context, id ID, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetHostAlertOverrideRequestWithBody(c.Server, id, rule, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetHostAlertOverride(ctx context.Context, id ID, rule HostAlertRuleName, body SetHostAlertOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetHostAlertOverrideRequest(c.Server, id, rule, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) OverrideHostCapabilityWithBody(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewOverrideHostCapabilityRequestWithBody(c.Server, id, property, contentType, body)
 	if err != nil {
@@ -8146,6 +8568,54 @@ func (c *Client) ProbeRealityTargets(ctx context.Context, id ID, body ProbeReali
 
 func (c *Client) GetHostStats(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHostStatsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteHostTrafficCap(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteHostTrafficCapRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetHostTrafficCap(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHostTrafficCapRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetHostTrafficCapWithBody(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetHostTrafficCapRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetHostTrafficCap(ctx context.Context, id ID, body SetHostTrafficCapJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetHostTrafficCapRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10162,6 +10632,42 @@ func (c *Client) UpdateTenantWithBody(ctx context.Context, contentType string, b
 
 func (c *Client) UpdateTenant(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateTenantRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListHostAlertRules(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHostAlertRulesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateHostAlertRuleWithBody(ctx context.Context, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateHostAlertRuleRequestWithBody(c.Server, rule, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateHostAlertRule(ctx context.Context, rule HostAlertRuleName, body UpdateHostAlertRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateHostAlertRuleRequest(c.Server, rule, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12750,6 +13256,135 @@ func NewListHostAgentUpgradesRequest(server string, id ID, params *ListHostAgent
 	return req, nil
 }
 
+// NewListHostAlertRuleStatusesRequest generates requests for ListHostAlertRuleStatuses
+func NewListHostAlertRuleStatusesRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/alert-rules", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteHostAlertOverrideRequest generates requests for DeleteHostAlertOverride
+func NewDeleteHostAlertOverrideRequest(server string, id ID, rule HostAlertRuleName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "rule", runtime.ParamLocationPath, rule)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/alert-rules/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetHostAlertOverrideRequest calls the generic SetHostAlertOverride builder with application/json body
+func NewSetHostAlertOverrideRequest(server string, id ID, rule HostAlertRuleName, body SetHostAlertOverrideJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetHostAlertOverrideRequestWithBody(server, id, rule, "application/json", bodyReader)
+}
+
+// NewSetHostAlertOverrideRequestWithBody generates requests for SetHostAlertOverride with any type of body
+func NewSetHostAlertOverrideRequestWithBody(server string, id ID, rule HostAlertRuleName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "rule", runtime.ParamLocationPath, rule)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/alert-rules/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewOverrideHostCapabilityRequest calls the generic OverrideHostCapability builder with application/json body
 func NewOverrideHostCapabilityRequest(server string, id ID, property OverrideHostCapabilityParamsProperty, body OverrideHostCapabilityJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -13184,6 +13819,121 @@ func NewGetHostStatsRequest(server string, id ID, params *GetHostStatsParams) (*
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDeleteHostTrafficCapRequest generates requests for DeleteHostTrafficCap
+func NewDeleteHostTrafficCapRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/traffic-cap", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetHostTrafficCapRequest generates requests for GetHostTrafficCap
+func NewGetHostTrafficCapRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/traffic-cap", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetHostTrafficCapRequest calls the generic SetHostTrafficCap builder with application/json body
+func NewSetHostTrafficCapRequest(server string, id ID, body SetHostTrafficCapJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetHostTrafficCapRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSetHostTrafficCapRequestWithBody generates requests for SetHostTrafficCap with any type of body
+func NewSetHostTrafficCapRequestWithBody(server string, id ID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/hosts/%s/traffic-cap", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -18931,6 +19681,80 @@ func NewUpdateTenantRequestWithBody(server string, contentType string, body io.R
 	return req, nil
 }
 
+// NewListHostAlertRulesRequest generates requests for ListHostAlertRules
+func NewListHostAlertRulesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenant/host-alert-rules")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateHostAlertRuleRequest calls the generic UpdateHostAlertRule builder with application/json body
+func NewUpdateHostAlertRuleRequest(server string, rule HostAlertRuleName, body UpdateHostAlertRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateHostAlertRuleRequestWithBody(server, rule, "application/json", bodyReader)
+}
+
+// NewUpdateHostAlertRuleRequestWithBody generates requests for UpdateHostAlertRule with any type of body
+func NewUpdateHostAlertRuleRequestWithBody(server string, rule HostAlertRuleName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "rule", runtime.ParamLocationPath, rule)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenant/host-alert-rules/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLeakRulesRequest generates requests for ListLeakRules
 func NewListLeakRulesRequest(server string) (*http.Request, error) {
 	var err error
@@ -19506,6 +20330,17 @@ type ClientWithResponsesInterface interface {
 	// ListHostAgentUpgradesWithResponse request
 	ListHostAgentUpgradesWithResponse(ctx context.Context, id ID, params *ListHostAgentUpgradesParams, reqEditors ...RequestEditorFn) (*ListHostAgentUpgradesResponse, error)
 
+	// ListHostAlertRuleStatusesWithResponse request
+	ListHostAlertRuleStatusesWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListHostAlertRuleStatusesResponse, error)
+
+	// DeleteHostAlertOverrideWithResponse request
+	DeleteHostAlertOverrideWithResponse(ctx context.Context, id ID, rule HostAlertRuleName, reqEditors ...RequestEditorFn) (*DeleteHostAlertOverrideResponse, error)
+
+	// SetHostAlertOverrideWithBodyWithResponse request with any body
+	SetHostAlertOverrideWithBodyWithResponse(ctx context.Context, id ID, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostAlertOverrideResponse, error)
+
+	SetHostAlertOverrideWithResponse(ctx context.Context, id ID, rule HostAlertRuleName, body SetHostAlertOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostAlertOverrideResponse, error)
+
 	// OverrideHostCapabilityWithBodyWithResponse request with any body
 	OverrideHostCapabilityWithBodyWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error)
 
@@ -19542,6 +20377,17 @@ type ClientWithResponsesInterface interface {
 
 	// GetHostStatsWithResponse request
 	GetHostStatsWithResponse(ctx context.Context, id ID, params *GetHostStatsParams, reqEditors ...RequestEditorFn) (*GetHostStatsResponse, error)
+
+	// DeleteHostTrafficCapWithResponse request
+	DeleteHostTrafficCapWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteHostTrafficCapResponse, error)
+
+	// GetHostTrafficCapWithResponse request
+	GetHostTrafficCapWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetHostTrafficCapResponse, error)
+
+	// SetHostTrafficCapWithBodyWithResponse request with any body
+	SetHostTrafficCapWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostTrafficCapResponse, error)
+
+	SetHostTrafficCapWithResponse(ctx context.Context, id ID, body SetHostTrafficCapJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostTrafficCapResponse, error)
 
 	// GetHostUpgradePreviewWithResponse request
 	GetHostUpgradePreviewWithResponse(ctx context.Context, id ID, params *GetHostUpgradePreviewParams, reqEditors ...RequestEditorFn) (*GetHostUpgradePreviewResponse, error)
@@ -20005,6 +20851,14 @@ type ClientWithResponsesInterface interface {
 	UpdateTenantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
 
 	UpdateTenantWithResponse(ctx context.Context, body UpdateTenantJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTenantResponse, error)
+
+	// ListHostAlertRulesWithResponse request
+	ListHostAlertRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHostAlertRulesResponse, error)
+
+	// UpdateHostAlertRuleWithBodyWithResponse request with any body
+	UpdateHostAlertRuleWithBodyWithResponse(ctx context.Context, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateHostAlertRuleResponse, error)
+
+	UpdateHostAlertRuleWithResponse(ctx context.Context, rule HostAlertRuleName, body UpdateHostAlertRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHostAlertRuleResponse, error)
 
 	// ListLeakRulesWithResponse request
 	ListLeakRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLeakRulesResponse, error)
@@ -21468,6 +22322,74 @@ func (r ListHostAgentUpgradesResponse) StatusCode() int {
 	return 0
 }
 
+type ListHostAlertRuleStatusesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostAlertRuleStatuses
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHostAlertRuleStatusesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHostAlertRuleStatusesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteHostAlertOverrideResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteHostAlertOverrideResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteHostAlertOverrideResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SetHostAlertOverrideResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostAlertRuleStatus
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r SetHostAlertOverrideResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetHostAlertOverrideResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type OverrideHostCapabilityResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -21673,6 +22595,74 @@ func (r GetHostStatsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetHostStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DeleteHostTrafficCapResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteHostTrafficCapResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteHostTrafficCapResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetHostTrafficCapResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostTrafficCap
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHostTrafficCapResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHostTrafficCapResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SetHostTrafficCapResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostTrafficCap
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r SetHostTrafficCapResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetHostTrafficCapResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -24658,6 +25648,52 @@ func (r UpdateTenantResponse) StatusCode() int {
 	return 0
 }
 
+type ListHostAlertRulesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostAlertRules
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHostAlertRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHostAlertRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateHostAlertRuleResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *HostAlertRule
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateHostAlertRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateHostAlertRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListLeakRulesResponse struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -25533,6 +26569,41 @@ func (c *ClientWithResponses) ListHostAgentUpgradesWithResponse(ctx context.Cont
 	return ParseListHostAgentUpgradesResponse(rsp)
 }
 
+// ListHostAlertRuleStatusesWithResponse request returning *ListHostAlertRuleStatusesResponse
+func (c *ClientWithResponses) ListHostAlertRuleStatusesWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ListHostAlertRuleStatusesResponse, error) {
+	rsp, err := c.ListHostAlertRuleStatuses(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHostAlertRuleStatusesResponse(rsp)
+}
+
+// DeleteHostAlertOverrideWithResponse request returning *DeleteHostAlertOverrideResponse
+func (c *ClientWithResponses) DeleteHostAlertOverrideWithResponse(ctx context.Context, id ID, rule HostAlertRuleName, reqEditors ...RequestEditorFn) (*DeleteHostAlertOverrideResponse, error) {
+	rsp, err := c.DeleteHostAlertOverride(ctx, id, rule, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteHostAlertOverrideResponse(rsp)
+}
+
+// SetHostAlertOverrideWithBodyWithResponse request with arbitrary body returning *SetHostAlertOverrideResponse
+func (c *ClientWithResponses) SetHostAlertOverrideWithBodyWithResponse(ctx context.Context, id ID, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostAlertOverrideResponse, error) {
+	rsp, err := c.SetHostAlertOverrideWithBody(ctx, id, rule, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetHostAlertOverrideResponse(rsp)
+}
+
+func (c *ClientWithResponses) SetHostAlertOverrideWithResponse(ctx context.Context, id ID, rule HostAlertRuleName, body SetHostAlertOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostAlertOverrideResponse, error) {
+	rsp, err := c.SetHostAlertOverride(ctx, id, rule, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetHostAlertOverrideResponse(rsp)
+}
+
 // OverrideHostCapabilityWithBodyWithResponse request with arbitrary body returning *OverrideHostCapabilityResponse
 func (c *ClientWithResponses) OverrideHostCapabilityWithBodyWithResponse(ctx context.Context, id ID, property OverrideHostCapabilityParamsProperty, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OverrideHostCapabilityResponse, error) {
 	rsp, err := c.OverrideHostCapabilityWithBody(ctx, id, property, contentType, body, reqEditors...)
@@ -25652,6 +26723,41 @@ func (c *ClientWithResponses) GetHostStatsWithResponse(ctx context.Context, id I
 		return nil, err
 	}
 	return ParseGetHostStatsResponse(rsp)
+}
+
+// DeleteHostTrafficCapWithResponse request returning *DeleteHostTrafficCapResponse
+func (c *ClientWithResponses) DeleteHostTrafficCapWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*DeleteHostTrafficCapResponse, error) {
+	rsp, err := c.DeleteHostTrafficCap(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteHostTrafficCapResponse(rsp)
+}
+
+// GetHostTrafficCapWithResponse request returning *GetHostTrafficCapResponse
+func (c *ClientWithResponses) GetHostTrafficCapWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetHostTrafficCapResponse, error) {
+	rsp, err := c.GetHostTrafficCap(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHostTrafficCapResponse(rsp)
+}
+
+// SetHostTrafficCapWithBodyWithResponse request with arbitrary body returning *SetHostTrafficCapResponse
+func (c *ClientWithResponses) SetHostTrafficCapWithBodyWithResponse(ctx context.Context, id ID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostTrafficCapResponse, error) {
+	rsp, err := c.SetHostTrafficCapWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetHostTrafficCapResponse(rsp)
+}
+
+func (c *ClientWithResponses) SetHostTrafficCapWithResponse(ctx context.Context, id ID, body SetHostTrafficCapJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostTrafficCapResponse, error) {
+	rsp, err := c.SetHostTrafficCap(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetHostTrafficCapResponse(rsp)
 }
 
 // GetHostUpgradePreviewWithResponse request returning *GetHostUpgradePreviewResponse
@@ -27123,6 +28229,32 @@ func (c *ClientWithResponses) UpdateTenantWithResponse(ctx context.Context, body
 		return nil, err
 	}
 	return ParseUpdateTenantResponse(rsp)
+}
+
+// ListHostAlertRulesWithResponse request returning *ListHostAlertRulesResponse
+func (c *ClientWithResponses) ListHostAlertRulesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHostAlertRulesResponse, error) {
+	rsp, err := c.ListHostAlertRules(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHostAlertRulesResponse(rsp)
+}
+
+// UpdateHostAlertRuleWithBodyWithResponse request with arbitrary body returning *UpdateHostAlertRuleResponse
+func (c *ClientWithResponses) UpdateHostAlertRuleWithBodyWithResponse(ctx context.Context, rule HostAlertRuleName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateHostAlertRuleResponse, error) {
+	rsp, err := c.UpdateHostAlertRuleWithBody(ctx, rule, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateHostAlertRuleResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateHostAlertRuleWithResponse(ctx context.Context, rule HostAlertRuleName, body UpdateHostAlertRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHostAlertRuleResponse, error) {
+	rsp, err := c.UpdateHostAlertRule(ctx, rule, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateHostAlertRuleResponse(rsp)
 }
 
 // ListLeakRulesWithResponse request returning *ListLeakRulesResponse
@@ -29274,6 +30406,98 @@ func ParseListHostAgentUpgradesResponse(rsp *http.Response) (*ListHostAgentUpgra
 	return response, nil
 }
 
+// ParseListHostAlertRuleStatusesResponse parses an HTTP response from a ListHostAlertRuleStatusesWithResponse call
+func ParseListHostAlertRuleStatusesResponse(rsp *http.Response) (*ListHostAlertRuleStatusesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHostAlertRuleStatusesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostAlertRuleStatuses
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteHostAlertOverrideResponse parses an HTTP response from a DeleteHostAlertOverrideWithResponse call
+func ParseDeleteHostAlertOverrideResponse(rsp *http.Response) (*DeleteHostAlertOverrideResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteHostAlertOverrideResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetHostAlertOverrideResponse parses an HTTP response from a SetHostAlertOverrideWithResponse call
+func ParseSetHostAlertOverrideResponse(rsp *http.Response) (*SetHostAlertOverrideResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetHostAlertOverrideResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostAlertRuleStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseOverrideHostCapabilityResponse parses an HTTP response from a OverrideHostCapabilityWithResponse call
 func ParseOverrideHostCapabilityResponse(rsp *http.Response) (*OverrideHostCapabilityResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -29558,6 +30782,98 @@ func ParseGetHostStatsResponse(rsp *http.Response) (*GetHostStatsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest HostStats
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteHostTrafficCapResponse parses an HTTP response from a DeleteHostTrafficCapWithResponse call
+func ParseDeleteHostTrafficCapResponse(rsp *http.Response) (*DeleteHostTrafficCapResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteHostTrafficCapResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetHostTrafficCapResponse parses an HTTP response from a GetHostTrafficCapWithResponse call
+func ParseGetHostTrafficCapResponse(rsp *http.Response) (*GetHostTrafficCapResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHostTrafficCapResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostTrafficCap
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetHostTrafficCapResponse parses an HTTP response from a SetHostTrafficCapWithResponse call
+func ParseSetHostTrafficCapResponse(rsp *http.Response) (*SetHostTrafficCapResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetHostTrafficCapResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostTrafficCap
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -33801,6 +35117,72 @@ func ParseUpdateTenantResponse(rsp *http.Response) (*UpdateTenantResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Tenant
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListHostAlertRulesResponse parses an HTTP response from a ListHostAlertRulesWithResponse call
+func ParseListHostAlertRulesResponse(rsp *http.Response) (*ListHostAlertRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHostAlertRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostAlertRules
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateHostAlertRuleResponse parses an HTTP response from a UpdateHostAlertRuleWithResponse call
+func ParseUpdateHostAlertRuleResponse(rsp *http.Response) (*UpdateHostAlertRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateHostAlertRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostAlertRule
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

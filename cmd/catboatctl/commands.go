@@ -446,6 +446,9 @@ func printHosts(hs []client.Host) {
 		if clockWarned(h) {
 			notes = append(notes, "clock")
 		}
+		if t := h.TrafficCap; t != nil {
+			notes = append(notes, "traffic "+figure(t.Percent)+"% of its cap")
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\t%s\n", h.Name, orDash(deref(h.DisplayName)), h.Status, deref(h.Address), deref(e.Version),
 			deref(e.InstallState), h.ObservedRevision, h.DesiredRevision, seen, tagText(h.Tags), strings.Join(notes, "; "))
 	}

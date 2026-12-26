@@ -4,6 +4,13 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 ## Unreleased
 
+### Added
+
+- Alerts for a Host under load. `catboatctl host-alert-rules list|set|reset` shows and changes the rules for every Host: CPU, load, memory, CPU steal, network, pressure (time tasks wait for the CPU, memory or I/O), disk, tracked connections, the engine's open files, and the monthly traffic cap. `catboatctl hosts alert-rules HOST` shows what applies to one Host, where each setting comes from and what it reads now; `hosts set-alert-rule HOST RULE --reason TEXT` gives the Host its own setting and `hosts reset-alert-rule HOST RULE` removes it. Disk, tracked connections and open files are on by default. The rules only alert: no route is paused, moved or slowed. The alerts are `host.cpu_high`, `host.load_high`, `host.memory_high`, `host.cpu_steal_high`, `host.network_high`, `host.pressure_high`, `host.disk_high`, `host.conntrack_high`, `host.engine_fds_high` and `host.traffic_cap`.
+- `catboatctl hosts set-traffic-cap HOST SIZE` registers the traffic a Host's provider includes a month, with how it counts (`--counting sum|tx|rx|max`), the day it starts again (`--reset-day`), the interfaces that count (`--interfaces`; by default all but bridges and tunnels, whose traffic crosses another one too) and what it shows as used already (`--used`). `hosts traffic-cap HOST` shows how much is used and when it runs out at this period's average, `hosts list` shows the share, and `hosts remove-traffic-cap HOST` forgets it. Nothing stops at the cap, and the provider's own count decides.
+- `catboatctl hosts stats` shows pressure, tracked connections and the engine's open files, from Agents that report them.
+- The Admin API contract adds `GET /v1/tenant/host-alert-rules`, `PATCH /v1/tenant/host-alert-rules/{rule}`, `GET /v1/hosts/{id}/alert-rules`, `PUT` and `DELETE /v1/hosts/{id}/alert-rules/{rule}`, `GET`, `PUT` and `DELETE /v1/hosts/{id}/traffic-cap`, `Host.traffic_cap`, and the new readings in `HostSystem`. These need the next `catboat-server`, and pressure, tracked connections and open files the next Agent too.
+
 ### Changed
 
 - `catboatctl hosts remove` names the Agent by its full path in the command it suggests, `/usr/local/bin/catboat-agent uninstall`: a root shell from `sudo -i` on Rocky Linux and AlmaLinux has no `/usr/local/bin` in its PATH, so the short name wasn't found there.

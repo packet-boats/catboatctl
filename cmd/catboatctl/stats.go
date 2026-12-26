@@ -140,11 +140,20 @@ func cmdHostStats(ctx context.Context, args []string) error {
 	if s := st.System; s != nil {
 		fmt.Printf("as of %s\n", s.At.UTC().Format(time.RFC3339))
 		fmt.Printf("cpu %s of %s (steal %s)  load %s\n", pct(s.CpuBusyPercent), cpuText(s), pct(s.CpuStealPercent), num(s.Load1))
+		if s.PsiCpuSomeAvg10 != nil || s.PsiMemorySomeAvg10 != nil || s.PsiIoSomeAvg10 != nil {
+			fmt.Printf("waiting for cpu %s, memory %s, io %s of the last 10s (pressure)\n", pct(s.PsiCpuSomeAvg10), pct(s.PsiMemorySomeAvg10), pct(s.PsiIoSomeAvg10))
+		}
 		if m := memoryText(s); m != "" {
 			fmt.Printf("%s  swap %s of %s\n", m, size(deref(s.SwapTotalBytes)-deref(s.SwapFreeBytes)), size(deref(s.SwapTotalBytes)))
 		}
 		if s.DiskTotalBytes != nil && *s.DiskTotalBytes > 0 {
 			fmt.Printf("disk %s of %s free (%s)\n", size(deref(s.DiskAvailableBytes)), size(*s.DiskTotalBytes), deref(s.DiskPath))
+		}
+		if s.ConntrackCount != nil && deref(s.ConntrackMax) > 0 {
+			fmt.Printf("connections tracked %d of %d\n", *s.ConntrackCount, *s.ConntrackMax)
+		}
+		if s.EngineOpenFds != nil && deref(s.EngineFdLimit) > 0 {
+			fmt.Printf("engine files open %d of %d\n", *s.EngineOpenFds, *s.EngineFdLimit)
 		}
 		if s.UptimeSeconds != nil {
 			fmt.Printf("up %s  engine memory %s\n", (time.Duration(*s.UptimeSeconds) * time.Second).String(), size(deref(s.EngineRssBytes)))

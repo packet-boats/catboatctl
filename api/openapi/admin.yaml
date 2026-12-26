@@ -1927,6 +1927,52 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LeakRule' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/tenant/host-alert-rules:
+    get:
+      operationId: listHostAlertRules
+      summary: The rules that watch every Host's load and monthly traffic, and their settings
+      description: >-
+        Nine rules compare a Host's own figures, as its Agent reports them,
+        with a threshold, and traffic_cap compares its traffic with the cap
+        registered for it. Each opens an alert (alert_type) and does nothing
+        else: no route is paused, moved or slowed, and usage, quotas and
+        billing never look at them. disk, conntrack and engine_fds are on by
+        default. A Host may have its own settings: see
+        /v1/hosts/{id}/alert-rules.
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostAlertRules' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/tenant/host-alert-rules/{rule}:
+    patch:
+      operationId: updateHostAlertRule
+      summary: Change a Host alert rule for every Host without its own settings; it applies within 15 seconds. Audited as host_alert_rule.update.
+      description: >-
+        tenant_operator. A rule that is turned off closes its open alerts
+        without a notice. network has no default threshold: turning it on
+        without one is 422 invalid_fields with the field code
+        threshold_required. A value outside its range is out_of_range. Of
+        pressure's three thresholds, the ones left out stay as they are.
+      parameters:
+        - name: rule
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/HostAlertRuleName' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostAlertRuleUpdate' }
+      responses:
+        '200':
+          description: The rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostAlertRule' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/client-rule-presets:
     get:
       operationId: listClientRulePresets
@@ -2517,6 +2563,110 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HostStats' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/alert-rules:
+    get:
+      operationId: listHostAlertRuleStatuses
+      summary: What each alert rule applies to this Host, where the setting comes from, and what it reads now
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: Every rule, as it applies to the Host
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostAlertRuleStatuses' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/alert-rules/{rule}:
+    put:
+      operationId: setHostAlertOverride
+      summary: Give the Host its own setting of a rule, with a reason. Audited as host_alert_override.update.
+      description: >-
+        tenant_operator. What the body leaves out follows the tenant's
+        rule, now and when it changes. Replaces the override the Host had.
+        cpu, load and pressure are not watched on a container Host, nor
+        memory on one that shows the machine's, unless an override turns
+        the rule on.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: rule
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/HostAlertRuleName' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostAlertOverrideUpdate' }
+      responses:
+        '200':
+          description: The rule, as it applies to the Host now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostAlertRuleStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteHostAlertOverride
+      summary: Remove the Host's own setting, so that it follows the tenant's rule again. Audited as host_alert_override.delete.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: rule
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/HostAlertRuleName' }
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/hosts/{id}/traffic-cap:
+    get:
+      operationId: getHostTrafficCap
+      summary: The Host's monthly traffic cap and how much of it is used
+      description: >-
+        404 when the Host has none. Used is what the Agent counted on the
+        counted interfaces in this period, SSH and updates included, plus
+        the baseline. The provider's own count decides: traffic between the
+        Agent's last report and a reboot while it was disconnected is
+        missed, so this figure can only be low. Never billed, and never
+        part of a quota.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          description: The cap and its use
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostTrafficCap' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setHostTrafficCap
+      summary: Register or change the traffic the Host's provider includes a month. Audited as host_traffic_cap.update.
+      description: >-
+        tenant_operator. It replaces what was registered; a field left out
+        takes its default. It only informs: nothing is stopped at the cap.
+        An alert at a share of it is the rule traffic_cap, off by default.
+        An interface the Agent never reported is 422 invalid_fields with
+        the field code unknown_interface.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostTrafficCapUpdate' }
+      responses:
+        '200':
+          description: The cap and its use
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostTrafficCap' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteHostTrafficCap
+      summary: Forget the Host's traffic cap; an open alert about it closes without a notice. Audited as host_traffic_cap.delete.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '204': { description: Removed }
         default: { $ref: '#/components/responses/Problem' }
   /v1/usage:
     get:
@@ -4484,6 +4634,7 @@ components:
         tags:
           type: array
           items: { $ref: '#/components/schemas/Tag' }
+        traffic_cap: { $ref: '#/components/schemas/HostTrafficCapUse' }
     HostIPv6:
       type: object
       description: The Host's IPv6 for entries and links
@@ -4655,6 +4806,19 @@ components:
             The lowest CPU limit of the cgroups the Agent sees, in CPUs; absent when none sets one. Limits
             the Agent can't see are not ruled out
         cgroup_memory_limit_bytes: { type: integer, format: int64, description: 'The lowest memory limit of the cgroups the Agent sees; absent when none sets one' }
+        psi_cpu_some_avg10:
+          type: number
+          format: float
+          description: >-
+            Pressure: the share of the last 10 seconds in which some task waited for the CPU, 0-100. This and
+            the fields below are from Agents with host_load. Absent where the kernel has no pressure
+            information or has it turned off
+        psi_memory_some_avg10: { type: number, format: float, description: The same for memory }
+        psi_io_some_avg10: { type: number, format: float, description: The same for I/O }
+        conntrack_count: { type: integer, format: int64, description: Connections the kernel tracks; absent while nf_conntrack is not loaded }
+        conntrack_max: { type: integer, format: int64, description: The most it can track }
+        engine_open_fds: { type: integer, format: int64, description: Files and sockets the engine has open; absent when it is not running }
+        engine_fd_limit: { type: integer, format: int64, description: The most the engine may open }
     HostWarning:
       type: object
       required: [code, message]
@@ -6224,6 +6388,251 @@ components:
         networks_threshold: { type: integer, minimum: 1, maximum: 1000 }
         auto_action: { type: boolean }
         reset: { type: boolean, description: "Go back to the defaults; other fields are ignored" }
+    HostAlertRules:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/HostAlertRule' }
+    HostAlertRuleName:
+      type: string
+      enum: [cpu, load, memory, cpu_steal, network, pressure, disk, conntrack, engine_fds, traffic_cap]
+      description: >-
+        cpu: CPU busy, of the cores the Host may use (the lower of its cores
+        and the cgroup limit it shows). load: one-minute load per such core.
+        memory: memory not available, of the total. cpu_steal: time the
+        hypervisor gave to other guests. network: what the Host's
+        interfaces receive or send together, whichever is more; bridges and
+        tunnels are left out, as their traffic crosses another interface
+        too. pressure: the time some task waited for the CPU, memory or
+        I/O, each compared with its own threshold. disk: used share of the
+        disk that holds the Agent's state. conntrack: connections the
+        kernel tracks, of its limit.
+        engine_fds: files and sockets the engine has open, of its limit.
+        traffic_cap: traffic in the period, of the registered cap.
+    HostAlertUnit:
+      type: string
+      enum: [percent, load_per_core, mbit_per_second]
+    HostAlertThresholds:
+      type: object
+      description: The thresholds of a rule that has more than one
+      properties:
+        cpu: { type: number, format: double, minimum: 1, maximum: 100, description: 'pressure: percent of the time some task waited for the CPU' }
+        memory: { type: number, format: double, minimum: 1, maximum: 100, description: 'pressure: the same for memory' }
+        io: { type: number, format: double, minimum: 1, maximum: 100, description: 'pressure: the same for I/O' }
+        levels:
+          type: array
+          description: 'traffic_cap: 1 to 3 shares of the cap in percent, each higher than the one before. The first opens the alert; each of the others is sent once more on it'
+          items: { type: integer, minimum: 1, maximum: 100 }
+    HostAlertDefaults:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: number, format: double, description: Absent for network, which has none }
+        thresholds: { $ref: '#/components/schemas/HostAlertThresholds' }
+        window_seconds: { type: integer }
+    HostAlertRule:
+      type: object
+      required: [rule, alert_type, unit, enabled, defaults]
+      properties:
+        rule: { $ref: '#/components/schemas/HostAlertRuleName' }
+        alert_type: { type: string, description: 'The alert it opens, such as host.cpu_high' }
+        unit: { $ref: '#/components/schemas/HostAlertUnit' }
+        enabled: { type: boolean }
+        threshold: { type: number, format: double, description: 'The alert opens when the average over the window reaches this. Absent for pressure and traffic_cap, which use thresholds, and for network until one is set' }
+        thresholds: { $ref: '#/components/schemas/HostAlertThresholds' }
+        window_seconds: { type: integer, description: 'How long a period is averaged. Absent for disk, which takes two readings in a row, and for traffic_cap, which is judged every 10 minutes' }
+        resolve_below:
+          type: number
+          format: double
+          description: >-
+            The alert resolves once the average has stayed under this for one
+            whole window: the threshold less 10 points, or half of it when
+            that is more (disk: less 5 points, or half); 90 % of it for load
+            and network; the lowest level for traffic_cap
+        resolve_below_each: { $ref: '#/components/schemas/HostAlertThresholds' }
+        defaults: { $ref: '#/components/schemas/HostAlertDefaults' }
+        updated_at: { type: string, format: date-time, description: Absent until the rule is first changed }
+    HostAlertRuleUpdate:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: number, format: double, description: '1 to 100 percent; 0.1 to 100 for load; 1 to 1000000 Mbit/s for network' }
+        thresholds: { $ref: '#/components/schemas/HostAlertThresholds' }
+        window_seconds: { type: integer, minimum: 30, maximum: 3600 }
+        reset: { type: boolean, description: "Go back to the defaults; other fields are ignored" }
+    HostAlertOverrideUpdate:
+      type: object
+      required: [reason]
+      description: At least one setting, and why the Host differs
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: number, format: double }
+        thresholds: { $ref: '#/components/schemas/HostAlertThresholds' }
+        window_seconds: { type: integer, minimum: 30, maximum: 3600 }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    HostAlertOverride:
+      type: object
+      required: [reason, updated_at]
+      description: The settings the Host has of its own; one that is absent follows the tenant's rule
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: number, format: double }
+        thresholds: { $ref: '#/components/schemas/HostAlertThresholds' }
+        window_seconds: { type: integer }
+        reason: { type: string }
+        updated_at: { type: string, format: date-time }
+    HostAlertRuleStatuses:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/HostAlertRuleStatus' }
+    HostAlertRuleStatus:
+      type: object
+      required: [rule, alert_type, unit, enabled, source, state]
+      properties:
+        rule: { $ref: '#/components/schemas/HostAlertRuleName' }
+        alert_type: { type: string }
+        unit: { $ref: '#/components/schemas/HostAlertUnit' }
+        enabled: { type: boolean, description: What applies to the Host }
+        threshold: { type: number, format: double }
+        thresholds: { $ref: '#/components/schemas/HostAlertThresholds' }
+        window_seconds: { type: integer }
+        resolve_below: { type: number, format: double }
+        resolve_below_each: { $ref: '#/components/schemas/HostAlertThresholds' }
+        source:
+          type: string
+          enum: [default, tenant, override]
+          x-enum-varnames: [RuleSourceDefault, RuleSourceTenant, RuleSourceOverride]
+          description: 'Where the setting comes from: the default, the tenant''s change of it, or the Host''s own'
+        override: { $ref: '#/components/schemas/HostAlertOverride' }
+        state:
+          type: string
+          enum: ['off', ok, firing, unavailable]
+          x-enum-varnames: [RuleOff, RuleOk, RuleFiring, RuleUnavailable]
+          description: 'firing: the alert is open. unavailable: the rule is on but cannot be judged now; reason says why'
+        reason:
+          type: string
+          enum: [agent_upgrade_required, psi_unavailable, conntrack_not_loaded, engine_not_running, container_host, no_readings, collecting, draining, upgrading, no_traffic_cap]
+          x-enum-varnames: [RuleReasonAgentUpgradeRequired, RuleReasonPsiUnavailable, RuleReasonConntrackNotLoaded, RuleReasonEngineNotRunning,
+            RuleReasonContainerHost, RuleReasonNoReadings, RuleReasonCollecting, RuleReasonDraining, RuleReasonUpgrading, RuleReasonNoTrafficCap]
+          description: >-
+            agent_upgrade_required: the Host's Agent does not report the
+            figure. psi_unavailable: the kernel has no pressure information,
+            or has it turned off. conntrack_not_loaded: the kernel tracks no
+            connections. engine_not_running: the engine is stopped.
+            container_host: a container may show the whole machine's figure;
+            an override turns the rule on. no_readings: the Host is
+            unreachable, or left the figure out, or too few of the window's
+            readings arrived. collecting: the window is not filled yet, as
+            after a restart of the control plane. draining, upgrading: the
+            rule has its reading, but opens no new alert while the Host is
+            Draining, or while an upgrade of its Agent or engine is on
+            trial. no_traffic_cap: the Host has no cap registered
+        window_filled_percent: { type: integer, description: 'collecting and no_readings: how much of the window has readings, 0-99' }
+        reading: { $ref: '#/components/schemas/HostAlertReading' }
+        alert_id: { type: string, format: uuid, description: The open alert }
+        since: { type: string, format: date-time, description: When it opened }
+    HostAlertReading:
+      type: object
+      required: [value, basis, at]
+      properties:
+        value: { type: number, format: double, description: 'The average over the window so far, in the rule''s unit; for disk the last reading' }
+        basis:
+          type: string
+          description: >-
+            What the value is of: cores or cgroup_limit for cpu and load,
+            memory_total, cpu_time for cpu_steal, receive or send for
+            network, cpu, memory or io for pressure (the one closest to its
+            threshold, or furthest over it), the disk's path,
+            conntrack_max, engine_fd_limit, and how the cap counts for
+            traffic_cap
+        values: { $ref: '#/components/schemas/HostAlertThresholds' }
+        at: { type: string, format: date-time, description: When the last reading in it arrived }
+    HostTrafficCounting:
+      type: string
+      enum: [sum, tx, rx, max]
+      description: 'How the provider counts: both directions together, only what the Host sends, only what it receives, or the larger of the two directions'
+    HostTrafficCapUse:
+      type: object
+      description: How much of the Host's monthly traffic cap is used; absent when none is registered
+      required: [cap_bytes, used_bytes, percent, period_end, complete]
+      properties:
+        cap_bytes: { type: integer, format: int64 }
+        used_bytes: { type: integer, format: int64 }
+        percent: { type: number, format: double, description: Used of the cap; above 100 when it is exceeded }
+        period_end: { type: string, format: date-time }
+        complete: { type: boolean, description: 'false while the Host''s Agent is not connected or has not caught up, so used may lag' }
+    HostTrafficCap:
+      type: object
+      required: [cap_bytes, counting, reset_day, interfaces, baseline_bytes, period_start, period_end, measured_bytes, used_bytes, percent, complete, by_interface, updated_at]
+      properties:
+        cap_bytes: { type: integer, format: int64 }
+        counting: { $ref: '#/components/schemas/HostTrafficCounting' }
+        reset_day: { type: integer, description: 'The day of the month the provider starts counting again, 1-28, at midnight in the tenant''s billing time zone' }
+        interfaces:
+          type: array
+          description: >-
+            The interfaces that count. Empty counts all the Agent reports
+            but those whose traffic crosses another one too, told by their
+            names: bridges and containers (docker0, br-..., veth...),
+            tunnels (wg0, tun0, tailscale0...) and VLANs and bonds
+          items: { type: string }
+        baseline_bytes: { type: integer, format: int64, description: 'Added to what the Agent measured in this period only, for traffic from before it did; 0 again when the next period starts' }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        measured_bytes: { type: integer, format: int64, description: What the Agent counted in this period }
+        used_bytes: { type: integer, format: int64, description: Measured plus the baseline }
+        percent: { type: number, format: double }
+        runs_out_on:
+          type: string
+          format: date
+          description: >-
+            The day the cap runs out at this period's daily average so far.
+            Absent when that is after the period ends, once it is used up,
+            and in the period's first day
+        complete: { type: boolean }
+        by_interface:
+          type: array
+          description: >-
+            What each interface carried in this period, counted or not. One
+            of a container, bridge or tunnel is listed only with traffic in
+            the period, or when it is chosen
+          items: { $ref: '#/components/schemas/HostTrafficInterface' }
+        updated_at: { type: string, format: date-time }
+    HostTrafficInterface:
+      type: object
+      required: [interface, rx_bytes, tx_bytes, counted]
+      properties:
+        interface: { type: string }
+        rx_bytes: { type: integer, format: int64 }
+        tx_bytes: { type: integer, format: int64 }
+        counted: { type: boolean }
+    HostTrafficCapUpdate:
+      type: object
+      required: [cap_bytes]
+      properties:
+        cap_bytes: { type: integer, format: int64, minimum: 1, maximum: 1000000000000000000 }
+        counting: { $ref: '#/components/schemas/HostTrafficCounting' }
+        reset_day: { type: integer, minimum: 1, maximum: 28, description: The tenant's period anchor day by default }
+        interfaces:
+          type: array
+          description: Names the Host's Agent has reported; empty or left out as in HostTrafficCap
+          items: { type: string }
+        baseline_bytes: { type: integer, format: int64, minimum: 0, maximum: 1000000000000000000, description: What the provider had counted in this period before the Agent did }
+        provider_used_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000000000000
+          description: >-
+            Instead of baseline_bytes: what the provider shows as used now.
+            The baseline becomes what that is beyond the Agent's own count
+            of this period, or 0
     ClientRuleMatch:
       type: object
       description: One kind of condition and its values; any value matches

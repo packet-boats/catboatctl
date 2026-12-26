@@ -662,6 +662,43 @@ catboatctl notification-settings set --smtp-host smtp.example.com --smtp-securit
 Webhooks may only reach public addresses unless a platform admin allows a
 private one. The mail server is reached over TLS or STARTTLS only.
 
+### Host load and traffic caps
+
+Ten rules watch each Host's own figures and open an alert when one stays too
+high. A full disk, a nearly full connection table and an engine running out
+of files are watched by default; CPU, load, memory, CPU steal, network,
+pressure (time tasks wait for the CPU, memory or I/O) and the monthly traffic
+cap are off until you turn them on. The average over the window has to reach
+the threshold, so a short peak stays quiet, and the alert resolves after one
+whole window under a lower line. The rules only alert: they never pause, move
+or slow a route.
+
+```sh
+catboatctl host-alert-rules list                                  # thresholds, windows, what is on
+catboatctl host-alert-rules set memory --enable --threshold 85 --window 10m
+catboatctl host-alert-rules set network --threshold 800 --enable  # Mbit/s; it has no default
+catboatctl host-alert-rules reset memory
+catboatctl hosts alert-rules vps-a                                # what applies to one Host, and what it reads now
+catboatctl hosts set-alert-rule vps-a cpu --threshold 98 --enable --reason "busy by design"
+catboatctl hosts reset-alert-rule vps-a cpu
+```
+
+A Host whose provider includes a fixed amount of traffic a month can have it
+registered:
+
+```sh
+catboatctl hosts set-traffic-cap vps-a 2TB --counting tx --reset-day 5 --used 412GB   # what the provider shows now
+catboatctl hosts traffic-cap vps-a                                # used, percent, and when it runs out
+catboatctl host-alert-rules set traffic_cap --enable --levels 80,95
+```
+
+Nothing stops at the cap. The provider's own count decides: Catboat counts all
+the Host's traffic, SSH and updates included, but misses what passes between
+the Agent's last report and a reboot while it is disconnected, so its figure
+can only be low. Bridges and tunnels such as `docker0` and `wg0` don't count,
+as their traffic crosses another interface too; `--interfaces` names the ones
+that do.
+
 To move every route through a Host or Node onto another, for example when a
 VPS is blocked or retired:
 
