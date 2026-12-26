@@ -25,7 +25,8 @@ type command struct {
 	run   func(ctx context.Context, args []string) error
 }
 
-// commands are keyed by "noun verb" (or a single word).
+// commands are keyed by "noun verb", a single word, or three words such as
+// "backup targets add".
 var commands = map[string]command{}
 
 func register(name, usage string, run func(ctx context.Context, args []string) error) {
@@ -51,11 +52,7 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	name, rest := args[0], args[1:]
-	if _, ok := commands[name]; !ok && len(args) > 1 {
-		name, rest = args[0]+" "+args[1], args[2:]
-	}
-	cmd, ok := commands[name]
+	cmd, rest, ok := lookup(args)
 	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", strings.Join(args[:min(2, len(args))], " "))
 		usage()
@@ -69,6 +66,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+// lookup finds the command that args start with, and its arguments.
+func lookup(args []string) (command, []string, bool) {
+	for n := 1; n <= min(3, len(args)); n++ {
+		if cmd, ok := commands[strings.Join(args[:n], " ")]; ok {
+			return cmd, args[n:], true
+		}
+	}
+	return command{}, nil, false
 }
 
 // outputFlag takes -o FORMAT out of args and sets output. It works on every

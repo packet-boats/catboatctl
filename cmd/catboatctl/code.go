@@ -5,7 +5,10 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"strings"
 	"unicode"
@@ -100,5 +103,55 @@ func oneTimeCode(flag string) (string, error) {
 			return code, err
 		}
 		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func totpFlag(fs *flag.FlagSet) *string {
+	return fs.String("totp", "", "fresh one-time code that confirms the change (else $CATBOAT_TOTP or stdin, when the control plane asks for one)")
+}
+
+// confirmed sends a change that may need a fresh one-time code: with
+// --totp's, or without one first. When the control plane answers that it
+// needs one, the change is sent again with $CATBOAT_TOTP or a code that is
+// asked for, up to three times on a terminal.
+func confirmed[T any](flag string, send func(code *string) (*http.Response, error)) (T, error) {
+	var code *string
+	if flag != "" {
+		c, err := normalizeCode(flag)
+		if err != nil {
+			var none T
+			return none, err
+		}
+		code = &c
+	}
+	for try := 0; ; try++ {
+		out, err := decode[T](send(code))
+		var e *apiError
+		if !errors.As(err, &e) || e.Code != "mfa_code_required" {
+			return out, err
+		}
+		reason := ""
+		for _, f := range deref(e.Errors) {
+			if f.Path == "/totp_code" {
+				reason = f.Code
+			}
+		}
+		typed := flag == "" && os.Getenv("CATBOAT_TOTP") == "" && askAgain()
+		switch {
+		case code == nil && reason == "required":
+			fmt.Fprintln(os.Stderr, "This change needs a fresh code from your authenticator app.")
+		case typed && reason == "invalid_code" && try < 3:
+			fmt.Fprintln(os.Stderr, "That code is wrong or was used already: wait for the next one.")
+		default:
+			return out, err
+		}
+		c, cerr := oneTimeCode("")
+		if errors.Is(cerr, io.EOF) {
+			return out, err // nobody to ask
+		}
+		if cerr != nil {
+			return out, cerr
+		}
+		code = &c
 	}
 }

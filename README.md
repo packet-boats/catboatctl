@@ -558,6 +558,53 @@ In a preset's or a device's YAML, a rule names rule sets with
 `rule_sets`. The editor's test reads the mirrored files; it can't say what an
 upstream rule set or a device's own matches.
 
+### Backups
+
+A backup of the control plane holds its master key and the CA key, so whoever
+can read one has the installation. Give it a public key, and every backup is
+encrypted for it before it is written or sent anywhere, as an
+[age](https://age-encryption.org) file that only the private key opens:
+
+```sh
+catboatctl backup keygen --out catboat-backup-key.txt      # on your own computer, not on the server
+catboatctl backup recipients add --name laptop age1...     # the public key it printed
+```
+
+**Without the private key file nobody can open the backups.** Keep two copies
+away from the server, such as in a password manager and on a drive you store
+offline. `catboatctl` never sends it, and refuses to add a private key in
+place of a public one.
+
+With a key set, `catboat-server backup` on the server encrypts its files, and
+the control plane can send backups to a bucket of an S3-compatible storage on
+a schedule:
+
+```sh
+catboatctl backup targets test --endpoint https://s3.eu-central-1.amazonaws.com --region eu-central-1 \
+  --bucket my-backups --access-key-id AKIA... --secret-file secret.txt
+catboatctl backup targets add --name nightly --endpoint https://s3.eu-central-1.amazonaws.com --region eu-central-1 \
+  --bucket my-backups --access-key-id AKIA... --secret-file secret.txt --every 24h --keep 14
+catboatctl backup targets list      # the schedule and the last result
+catboatctl backup list              # the backups, and which key opens each
+catboatctl backup run --wait        # one now, to every target that is on
+```
+
+The secret access key comes from `--secret-file`,
+`$CATBOAT_BACKUP_SECRET_ACCESS_KEY` or a prompt, never from an argument.
+`backup targets test` writes, checks, lists and deletes a small object, says
+which of these the access key may do and which the settings need, and exits 1
+when a needed one fails. `--keep all` deletes nothing, so the access key only
+needs to upload and the bucket's own rules can remove old backups. Turn on the
+bucket's versioning too: a key that may upload can also overwrite what is
+there, so only the kept versions are out of reach of someone who takes over
+the server. `backup targets set` changes what you give and leaves the rest.
+
+These commands are for platform admins. Adding a key, adding a target,
+changing where one sends backups and keeping them for a shorter time need a
+fresh code from your authenticator app: `catboatctl` asks for it, or takes it
+from `--totp` or `$CATBOAT_TOTP`. Restore with
+`catboat-server restore --identity catboat-backup-key.txt FILE`.
+
 ### Display names
 
 A Host, Node or route keeps its name, which commands, route files and logs
