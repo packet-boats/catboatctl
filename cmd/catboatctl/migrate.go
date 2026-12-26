@@ -71,6 +71,9 @@ type MigrationRoute struct {
 	Outbound    string `json:"outbound"`       // the tag in the source configuration
 	// Protocols is what the old server carried on it: tcp, or tcp and udp.
 	Protocols []string `json:"protocols"`
+	// DNSAnswered says the old server answered this route's DNS queries
+	// itself, so DNS over UDP worked whatever the outbound carried.
+	DNSAnswered bool `json:"dns_answered,omitempty"`
 }
 
 type MigrationSubscriber struct {
@@ -269,7 +272,7 @@ func planMigration(srcs []migrationSource) (Migration, error) {
 				if !routes[rname] {
 					routes[rname] = true
 					m.Routes = append(m.Routes, MigrationRoute{Name: rname, DisplayName: out, Listener: l.Name, Node: nodeName, Outbound: out,
-						Protocols: carried(in, o)})
+						Protocols: carried(in, o), DNSAnswered: answersDNS(cfg, in.Tag)})
 				}
 				uu := use{name: u.name, nameKey: "n:" + src.file + "\x00" + u.name, valueKey: "v:" + u.key, route: rname, value: u.value}
 				uses = append(uses, uu)
@@ -277,6 +280,10 @@ func planMigration(srcs []migrationSource) (Migration, error) {
 			}
 		}
 		for i, r := range cfg.Route.Rules {
+			if hijacksDNS(cfg, r) {
+				note("%s: route rule %d has the old server answer DNS queries itself; Catboat sends them on like other traffic, so DNS over UDP (port 53) works only where the route carries UDP; elsewhere clients need DNS over HTTPS, TLS or TCP", src.file, i+1)
+				continue
+			}
 			if extra := ruleConditions(r); len(extra) > 0 {
 				note("%s: route rule %d also matches by %s; Catboat routes by device, and the client's own rules choose destinations", src.file, i+1, strings.Join(extra, ", "))
 			}
@@ -541,6 +548,25 @@ func userOutbound(rules []map[string]json.RawMessage, inbound, user, final strin
 	return final, false
 }
 
+// hijacksDNS says whether a rule has the server answer DNS queries itself:
+// the hijack-dns action, or an outbound of type dns before sing-box 1.13.
+func hijacksDNS(cfg sbServer, r map[string]json.RawMessage) bool {
+	var action, out string
+	json.Unmarshal(r["action"], &action)
+	json.Unmarshal(r["outbound"], &out)
+	return action == "hijack-dns" ||
+		out != "" && slices.ContainsFunc(cfg.Outbounds, func(o sbOutbound) bool { return o.Tag == out && o.Type == "dns" })
+}
+
+// answersDNS says whether the server answered an inbound's DNS queries
+// itself.
+func answersDNS(cfg sbServer, inbound string) bool {
+	return slices.ContainsFunc(cfg.Route.Rules, func(r map[string]json.RawMessage) bool {
+		ins := stringList(r["inbound"])
+		return hijacksDNS(cfg, r) && (len(ins) == 0 || slices.Contains(ins, inbound))
+	})
+}
+
 // ruleConditions are a rule's conditions other than inbound and auth_user.
 func ruleConditions(r map[string]json.RawMessage) []string {
 	var out []string
@@ -609,6 +635,9 @@ func cmdMigratePlan(ctx context.Context, args []string) error {
 		fmt.Println("  note: the way to a SOCKS5 or HTTP proxy is plain text, as it was from the old server; --confirm-unencrypted accepts that")
 	}
 	fmt.Println("it holds keys and passwords: check it, run catboatctl migrate apply " + *out + confirm + ", then delete it")
+	if len(m.Routes) > 0 {
+		fmt.Println("migrate apply asks before it applies each route's plan; with --yes it doesn't, as a run without a terminal needs")
+	}
 	return nil
 }
 
@@ -683,14 +712,18 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			ipv4Only[ml.Listener.Name] = why
 		}
 	}
-	if !*o.unencrypted {
-		for _, mr := range m.Routes {
-			if mr.Node == "" {
-				continue
-			}
-			if _, err := resolveRoute(ctx, c, mr.Name); err != nil {
-				return fmt.Errorf("route %s goes to the proxy %s in plain text, as it did from the old server; pass --confirm-unencrypted to accept that", mr.Name, mr.Node)
-			}
+	for _, mr := range m.Routes {
+		if *o.yes && *o.unencrypted {
+			break
+		}
+		if _, err := resolveRoute(ctx, c, mr.Name); err == nil {
+			continue
+		}
+		if mr.Node != "" && !*o.unencrypted {
+			return fmt.Errorf("route %s goes to the proxy %s in plain text, as it did from the old server; pass --confirm-unencrypted to accept that", mr.Name, mr.Node)
+		}
+		if !*o.yes && !canAsk() {
+			return errors.New("migrate apply asks before it applies each route's plan, and nobody can answer here, as without a terminal; pass --yes to apply them without asking. Nothing was made")
 		}
 	}
 	if err := checkMigratedRoom(ctx, c, m, host); err != nil {
@@ -801,6 +834,10 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			spec["hops"] = []any{map[string]any{"nodeRef": mr.Node}}
 		}
 		protocols := []string{"tcp"}
+		dns := ""
+		if mr.DNSAnswered {
+			dns = "; DNS over UDP (port 53) stops as well, which the old server answered itself: clients need DNS over HTTPS, TLS or TCP"
+		}
 		if slices.Contains(mr.Protocols, "udp") {
 			why, err := noUDP(ctx, c, h, mr.Node)
 			if err != nil {
@@ -809,8 +846,10 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			if why == "" {
 				protocols = append(protocols, "udp")
 			} else {
-				change("route %s carries TCP only, so UDP the old server carried stops when its clients move over: %s", mr.Name, why)
+				change("route %s carries TCP only, so UDP the old server carried stops when its clients move over: %s%s", mr.Name, why, dns)
 			}
+		} else if dns != "" {
+			change("route %s carries TCP only, as from the old server%s", mr.Name, dns)
 		}
 		spec["requirements"] = map[string]any{"protocols": protocols}
 		t := client.RouteTemplate{ApiVersion: "catboat.packet.boats/v1alpha1", Kind: "RouteTemplate", Spec: spec}

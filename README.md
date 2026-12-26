@@ -376,6 +376,10 @@ and lists what clients will notice at the end:
   exit, which the Host checks when the proxy is added. HTTP proxies carry TCP
   only. On a TCP-only route, UDP that worked before stops when its clients
   move over.
+- An old server that answered DNS queries itself (a `hijack-dns` rule) did so
+  over UDP even where the proxy behind it carries none. Catboat sends DNS on
+  like other traffic, so on a TCP-only route DNS over UDP (port 53) stops, and
+  clients there need DNS over HTTPS, TLS or TCP. Both commands say so.
 - The way to a SOCKS5 or HTTP proxy is plain text, as it was from the old
   server. `--confirm-unencrypted` accepts that; without such routes it isn't
   needed.
@@ -389,6 +393,11 @@ and lists what clients will notice at the end:
 - A Host has 40 places: each route takes one there, and each VLESS + REALITY
   listener one more. When the file needs more than a Host has left,
   `migrate apply` stops before making anything.
+
+`migrate apply` asks before it applies each route's plan. `--yes` applies
+them without asking, which a run without a terminal needs, such as in a
+script or over `ssh` without `-t`; without it such a run stops before making
+anything.
 
 `listeners apply` plans every pending listener change on the Host. When
 another process holds a port, the plan names it and its systemd unit.
