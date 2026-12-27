@@ -125,7 +125,7 @@ offline is skipped and drops the route when it reconnects. Removing a Host
 also stops it dialing Nodes, unless it is the only Host that dials one;
 remove that Node first, or let another Host dial it. A connected Agent
 stops the engine, reports its usage and deletes what Catboat put on the Host;
-then run `catboat-agent uninstall` as root on the Host to remove the Agent
+then run `/usr/local/bin/catboat-agent uninstall` as root on the Host to remove the Agent
 itself. Usage, audit and deployment history stay, and the name is free for a
 new Host, Node or route. Removed Hosts and routes are left out of lists
 unless you ask for them: `hosts list --status decommissioned`, `routes list
