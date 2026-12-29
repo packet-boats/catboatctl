@@ -140,36 +140,52 @@ const (
 
 // Defines values for ClientRuleAction.
 const (
-	ClientRuleActionDirect ClientRuleAction = "direct"
-	ClientRuleActionProxy  ClientRuleAction = "proxy"
-	ClientRuleActionReject ClientRuleAction = "reject"
-	ClientRuleActionRoute  ClientRuleAction = "route"
+	ClientRuleActionDirect     ClientRuleAction = "direct"
+	ClientRuleActionPass       ClientRuleAction = "pass"
+	ClientRuleActionProxy      ClientRuleAction = "proxy"
+	ClientRuleActionReject     ClientRuleAction = "reject"
+	ClientRuleActionRejectDrop ClientRuleAction = "reject-drop"
+	ClientRuleActionRoute      ClientRuleAction = "route"
 )
 
 // Defines values for ClientRuleGroupType.
 const (
-	ClientRuleGroupTypeAuto   ClientRuleGroupType = "auto"
-	ClientRuleGroupTypeSelect ClientRuleGroupType = "select"
+	ClientRuleGroupTypeAuto        ClientRuleGroupType = "auto"
+	ClientRuleGroupTypeFallback    ClientRuleGroupType = "fallback"
+	ClientRuleGroupTypeLoadBalance ClientRuleGroupType = "load-balance"
+	ClientRuleGroupTypeSelect      ClientRuleGroupType = "select"
+)
+
+// Defines values for ClientRuleMatchNetwork.
+const (
+	ClientRuleMatchNetworkTcp ClientRuleMatchNetwork = "tcp"
+	ClientRuleMatchNetworkUdp ClientRuleMatchNetwork = "udp"
 )
 
 // Defines values for ClientRulePlanFinal.
 const (
 	ClientRulePlanFinalDirect ClientRulePlanFinal = "direct"
 	ClientRulePlanFinalProxy  ClientRulePlanFinal = "proxy"
+	ClientRulePlanFinalReject ClientRulePlanFinal = "reject"
+	ClientRulePlanFinalRoute  ClientRulePlanFinal = "route"
 )
 
 // Defines values for ClientRulePlanGroupType.
 const (
-	ClientRulePlanGroupTypeAuto   ClientRulePlanGroupType = "auto"
-	ClientRulePlanGroupTypeSelect ClientRulePlanGroupType = "select"
+	ClientRulePlanGroupTypeAuto        ClientRulePlanGroupType = "auto"
+	ClientRulePlanGroupTypeFallback    ClientRulePlanGroupType = "fallback"
+	ClientRulePlanGroupTypeLoadBalance ClientRulePlanGroupType = "load-balance"
+	ClientRulePlanGroupTypeSelect      ClientRulePlanGroupType = "select"
 )
 
 // Defines values for ClientRulePlanRuleAction.
 const (
-	ClientRulePlanRuleActionDirect ClientRulePlanRuleAction = "direct"
-	ClientRulePlanRuleActionProxy  ClientRulePlanRuleAction = "proxy"
-	ClientRulePlanRuleActionReject ClientRulePlanRuleAction = "reject"
-	ClientRulePlanRuleActionRoute  ClientRulePlanRuleAction = "route"
+	ClientRulePlanRuleActionDirect     ClientRulePlanRuleAction = "direct"
+	ClientRulePlanRuleActionPass       ClientRulePlanRuleAction = "pass"
+	ClientRulePlanRuleActionProxy      ClientRulePlanRuleAction = "proxy"
+	ClientRulePlanRuleActionReject     ClientRulePlanRuleAction = "reject"
+	ClientRulePlanRuleActionRejectDrop ClientRulePlanRuleAction = "reject-drop"
+	ClientRulePlanRuleActionRoute      ClientRulePlanRuleAction = "route"
 )
 
 // Defines values for ClientRulePlanRuleSource.
@@ -185,16 +201,17 @@ const (
 	ClientRulePlanRuleSetSourceTenant  ClientRulePlanRuleSetSource = "tenant"
 )
 
-// Defines values for ClientRulePresetSpecFinal.
+// Defines values for ClientRulePresetSpecProfileKind.
 const (
-	ClientRulePresetSpecFinalDirect ClientRulePresetSpecFinal = "direct"
-	ClientRulePresetSpecFinalProxy  ClientRulePresetSpecFinal = "proxy"
+	ClientRulePresetSpecProfileKindMihomo  ClientRulePresetSpecProfileKind = "mihomo"
+	ClientRulePresetSpecProfileKindNeutral ClientRulePresetSpecProfileKind = "neutral"
 )
 
 // Defines values for ClientRuleSetBehavior.
 const (
-	ClientRuleSetBehaviorDomain ClientRuleSetBehavior = "domain"
-	ClientRuleSetBehaviorIpcidr ClientRuleSetBehavior = "ipcidr"
+	ClientRuleSetBehaviorClassical ClientRuleSetBehavior = "classical"
+	ClientRuleSetBehaviorDomain    ClientRuleSetBehavior = "domain"
+	ClientRuleSetBehaviorIpcidr    ClientRuleSetBehavior = "ipcidr"
 )
 
 // Defines values for ClientRuleSetDelivery.
@@ -233,8 +250,9 @@ const (
 
 // Defines values for ClientRuleSetRefBehavior.
 const (
-	ClientRuleSetRefBehaviorDomain ClientRuleSetRefBehavior = "domain"
-	ClientRuleSetRefBehaviorIpcidr ClientRuleSetRefBehavior = "ipcidr"
+	ClientRuleSetRefBehaviorClassical ClientRuleSetRefBehavior = "classical"
+	ClientRuleSetRefBehaviorDomain    ClientRuleSetRefBehavior = "domain"
+	ClientRuleSetRefBehaviorIpcidr    ClientRuleSetRefBehavior = "ipcidr"
 )
 
 // Defines values for ClientRuleSetRefDelivery.
@@ -258,6 +276,7 @@ const (
 
 // Defines values for ClientRuleSetVersionFileFormat.
 const (
+	ClientRuleSetVersionFileFormatJson ClientRuleSetVersionFileFormat = "json"
 	ClientRuleSetVersionFileFormatMrs  ClientRuleSetVersionFileFormat = "mrs"
 	ClientRuleSetVersionFileFormatSrs  ClientRuleSetVersionFileFormat = "srs"
 	ClientRuleSetVersionFileFormatText ClientRuleSetVersionFileFormat = "text"
@@ -280,8 +299,9 @@ const (
 
 // Defines values for ClientRuleSetWriteBehavior.
 const (
-	ClientRuleSetWriteBehaviorDomain ClientRuleSetWriteBehavior = "domain"
-	ClientRuleSetWriteBehaviorIpcidr ClientRuleSetWriteBehavior = "ipcidr"
+	ClientRuleSetWriteBehaviorClassical ClientRuleSetWriteBehavior = "classical"
+	ClientRuleSetWriteBehaviorDomain    ClientRuleSetWriteBehavior = "domain"
+	ClientRuleSetWriteBehaviorIpcidr    ClientRuleSetWriteBehavior = "ipcidr"
 )
 
 // Defines values for ClientRuleSetWriteDelivery.
@@ -306,9 +326,11 @@ const (
 
 // Defines values for ClientRuleTestResultAction.
 const (
-	Direct ClientRuleTestResultAction = "direct"
-	Reject ClientRuleTestResultAction = "reject"
-	Route  ClientRuleTestResultAction = "route"
+	ClientRuleTestResultActionDirect     ClientRuleTestResultAction = "direct"
+	ClientRuleTestResultActionPass       ClientRuleTestResultAction = "pass"
+	ClientRuleTestResultActionReject     ClientRuleTestResultAction = "reject"
+	ClientRuleTestResultActionRejectDrop ClientRuleTestResultAction = "reject-drop"
+	ClientRuleTestResultActionRoute      ClientRuleTestResultAction = "route"
 )
 
 // Defines values for ClientRuleTestResultKind.
@@ -959,8 +981,8 @@ const (
 
 // Defines values for SMTPSettingsSecurity.
 const (
-	SMTPSettingsSecurityStarttls SMTPSettingsSecurity = "starttls"
-	SMTPSettingsSecurityTls      SMTPSettingsSecurity = "tls"
+	Starttls SMTPSettingsSecurity = "starttls"
+	Tls      SMTPSettingsSecurity = "tls"
 )
 
 // Defines values for ScaleAllowancePackType.
@@ -1123,9 +1145,9 @@ const (
 
 // Defines values for ExportCredentialConfigParamsFormat.
 const (
-	ExportCredentialConfigParamsFormatMihomo  ExportCredentialConfigParamsFormat = "mihomo"
-	ExportCredentialConfigParamsFormatSingbox ExportCredentialConfigParamsFormat = "singbox"
-	ExportCredentialConfigParamsFormatUri     ExportCredentialConfigParamsFormat = "uri"
+	Mihomo  ExportCredentialConfigParamsFormat = "mihomo"
+	Singbox ExportCredentialConfigParamsFormat = "singbox"
+	Uri     ExportCredentialConfigParamsFormat = "uri"
 )
 
 // Defines values for UpdateLeakRuleParamsRule.
@@ -1957,36 +1979,95 @@ type ClientConfigFormat string
 
 // ClientRule defines model for ClientRule.
 type ClientRule struct {
-	// Action proxy: the top group Catboat; route: the target
+	// Action proxy: the top group; route: the target; reject-drop (drop without an answer) and pass (go on with the next rule) are for templates only
 	Action ClientRuleAction `json:"action"`
 
-	// Match One kind of condition and its values; any value matches
+	// Match One kind of condition and its values; any value matches. The kinds from process_name on are for templates only.
 	Match ClientRuleMatch `json:"match"`
 
-	// Target route/<route ID> or group/<name>, for the route action only
+	// NoResolve Templates: an address condition doesn't look a name up to match it. Neutral presets never do
+	NoResolve *bool `json:"no_resolve,omitempty"`
+
+	// Src Templates: ip_cidr, geoip, rule_set or text match the source address instead
+	Src *bool `json:"src,omitempty"`
+
+	// Target route/<route ID> or group/<name>, for the route action only; unmapped/<name> in an imported draft, which can not be saved
 	Target *string `json:"target,omitempty"`
 }
 
-// ClientRuleAction proxy: the top group Catboat; route: the target
+// ClientRuleAction proxy: the top group; route: the target; reject-drop (drop without an answer) and pass (go on with the next rule) are for templates only
 type ClientRuleAction string
+
+// ClientRuleFinding defines model for ClientRuleFinding.
+type ClientRuleFinding struct {
+	Code    string  `json:"code"`
+	Message *string `json:"message,omitempty"`
+
+	// Path A JSON pointer into the spec
+	Path string `json:"path"`
+}
 
 // ClientRuleGroup defines model for ClientRuleGroup.
 type ClientRuleGroup struct {
+	// AllRoutes Templates: every route of the device, after the members, narrowed by filter and exclude
+	AllRoutes *bool `json:"all_routes,omitempty"`
+
 	// Default The member a select group starts on; the first when absent
 	Default *string `json:"default,omitempty"`
 
-	// Members route/<route ID> and group/<name>, in order
+	// Exclude With all_routes: a regular expression (RE2) for the names of the routes to leave out
+	Exclude *string `json:"exclude,omitempty"`
+
+	// Filter With all_routes: a regular expression (RE2) for the names of the routes to take
+	Filter *string `json:"filter,omitempty"`
+
+	// Members route/<route ID> and group/<name>, in order; for templates also direct, reject, reject-drop and pass
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
 
-	// Type select: chosen in the client; auto: the member with the lowest latency
+	// Options Templates: the group's other mihomo fields, such as url, interval, tolerance, hidden and icon, written as they are
+	Options *map[string]interface{} `json:"options,omitempty"`
+
+	// Type select: chosen in the client; auto: the member with the lowest latency; for templates also fallback, the first that answers, and load-balance
 	Type ClientRuleGroupType `json:"type"`
 }
 
-// ClientRuleGroupType select: chosen in the client; auto: the member with the lowest latency
+// ClientRuleGroupType select: chosen in the client; auto: the member with the lowest latency; for templates also fallback, the first that answers, and load-balance
 type ClientRuleGroupType string
 
-// ClientRuleMatch One kind of condition and its values; any value matches
+// ClientRuleImportReport defines model for ClientRuleImportReport.
+type ClientRuleImportReport struct {
+	// Matched The proxies that became routes
+	Matched []struct {
+		Name string `json:"name"`
+
+		// Target route/<route ID>
+		Target string `json:"target"`
+	} `json:"matched"`
+
+	// Notes What the import changed or could not keep, at JSON pointers into the configuration sent
+	Notes []ClientRuleFinding `json:"notes"`
+
+	// RemovedProviders The names of the proxy providers left out
+	RemovedProviders []string `json:"removed_providers"`
+
+	// RemovedProxies The names of the proxies left out
+	RemovedProxies []string `json:"removed_proxies"`
+
+	// RemovedSettings Settings left out because a device keeps them to itself, or because they can hold secrets
+	RemovedSettings []string `json:"removed_settings"`
+
+	// TextRules Rules kept as text conditions
+	TextRules int `json:"text_rules"`
+
+	// UnknownSettings Settings left out because mihomo isn't known to have them, such as the ones that only hold YAML anchors
+	UnknownSettings []string `json:"unknown_settings"`
+
+	// Unmapped Names that groups or rules use and that no route or group has
+	Unmapped []string `json:"unmapped"`
+}
+
+// ClientRuleMatch One kind of condition and its values; any value matches. The kinds from process_name on are for templates only.
 type ClientRuleMatch struct {
 	Domain        *[]string `json:"domain,omitempty"`
 	DomainKeyword *[]string `json:"domain_keyword,omitempty"`
@@ -1994,24 +2075,54 @@ type ClientRuleMatch struct {
 	// DomainSuffix The domain and every name under it
 	DomainSuffix *[]string `json:"domain_suffix,omitempty"`
 
+	// DstPort Ports and ranges, such as 443 and 6000-7000
+	DstPort *[]string `json:"dst_port,omitempty"`
+
+	// Geoip Country codes of mihomo's GeoIP data, or private
+	Geoip *[]string `json:"geoip,omitempty"`
+
+	// Geosite Categories of mihomo's GeoSite data
+	Geosite *[]string `json:"geosite,omitempty"`
+
 	// IpCidr IPv4 or IPv6 prefixes, or single addresses
-	IpCidr *[]string `json:"ip_cidr,omitempty"`
+	IpCidr  *[]string                 `json:"ip_cidr,omitempty"`
+	Network *[]ClientRuleMatchNetwork `json:"network,omitempty"`
+
+	// ProcessName The program that connects; only clients on a computer, and Android package names
+	ProcessName *[]string `json:"process_name,omitempty"`
+	ProcessPath *[]string `json:"process_path,omitempty"`
+
+	// ProcessPathWildcard A path with * and ?
+	ProcessPathWildcard *[]string `json:"process_path_wildcard,omitempty"`
 
 	// RuleSet Rule sets by name: the tenant's, or the device's own
-	RuleSet *[]string `json:"rule_set,omitempty"`
+	RuleSet   *[]string `json:"rule_set,omitempty"`
+	SrcIpCidr *[]string `json:"src_ip_cidr,omitempty"`
+
+	// Text Conditions in mihomo's own words, without the target, such as OR,((DOMAIN,a.example),(NETWORK,udp)) or IP-ASN,64500. They are written as they are; rule sets they name must exist
+	Text *[]string `json:"text,omitempty"`
 }
+
+// ClientRuleMatchNetwork defines model for ClientRuleMatch.Network.
+type ClientRuleMatchNetwork string
 
 // ClientRulePlan What the device's configuration does, with its routes
 type ClientRulePlan struct {
-	Final      ClientRulePlanFinal   `json:"final"`
-	Groups     []ClientRulePlanGroup `json:"groups"`
-	LanBypass  bool                  `json:"lan_bypass"`
-	RejectQuic bool                  `json:"reject_quic"`
+	Final ClientRulePlanFinal `json:"final"`
+
+	// FinalTarget The group's or route's name, when final is route
+	FinalTarget *string               `json:"final_target,omitempty"`
+	Groups      []ClientRulePlanGroup `json:"groups"`
+	LanBypass   bool                  `json:"lan_bypass"`
+	RejectQuic  bool                  `json:"reject_quic"`
 
 	// RuleSets The rule sets the rules name
 	RuleSets []ClientRulePlanRuleSet `json:"rule_sets"`
 	Rules    []ClientRulePlanRule    `json:"rules"`
 	Top      []string                `json:"top"`
+
+	// TopGroup The top group's name; Catboat unless a template names another
+	TopGroup *string `json:"top_group,omitempty"`
 }
 
 // ClientRulePlanFinal defines model for ClientRulePlan.Final.
@@ -2039,7 +2150,7 @@ type ClientRulePlanRule struct {
 	// Target The group's or route's name in the configuration
 	Target *string `json:"target,omitempty"`
 
-	// Unavailable The rule's route or group isn't the device's, so it goes through Catboat
+	// Unavailable The rule's route or group isn't the device's, so it goes through the top group
 	Unavailable *bool `json:"unavailable,omitempty"`
 }
 
@@ -2071,6 +2182,9 @@ type ClientRulePlanRuleSetSource string
 
 // ClientRulePreset defines model for ClientRulePreset.
 type ClientRulePreset struct {
+	// AcceptedWarnings Templates: the warnings accepted when it was saved
+	AcceptedWarnings *[]string `json:"accepted_warnings,omitempty"`
+
 	// Builtin All through Catboat: no rules or groups; it changes only with the tenant settings
 	Builtin     bool   `json:"builtin"`
 	Description string `json:"description"`
@@ -2078,10 +2192,19 @@ type ClientRulePreset struct {
 	// Devices Devices that use it
 	Devices int `json:"devices"`
 
+	// Formats What subscription URLs of its devices serve; a template that needs mihomo has no singbox
+	Formats *[]ClientType `json:"formats,omitempty"`
+
 	// Id The built-in preset is 00000000-0000-0000-0000-000000000000
-	Id   openapi_types.UUID   `json:"id"`
-	Name string               `json:"name"`
-	Spec ClientRulePresetSpec `json:"spec"`
+	Id openapi_types.UUID `json:"id"`
+
+	// MihomoOnly What only mihomo can do, at JSON pointers into spec
+	MihomoOnly *[]ClientRuleFinding `json:"mihomo_only,omitempty"`
+	Name       string               `json:"name"`
+
+	// SingboxDevices Of the devices, those whose app is sing-box
+	SingboxDevices *int                 `json:"singbox_devices,omitempty"`
+	Spec           ClientRulePresetSpec `json:"spec"`
 
 	// SubscriberSelectable Subscribers may choose it for their devices
 	SubscriberSelectable bool `json:"subscriber_selectable"`
@@ -2090,6 +2213,23 @@ type ClientRulePreset struct {
 	TenantDefault bool       `json:"tenant_default"`
 	UpdatedAt     *time.Time `json:"updated_at,omitempty"`
 	Version       int        `json:"version"`
+}
+
+// ClientRulePresetImport defines model for ClientRulePresetImport.
+type ClientRulePresetImport struct {
+	// Yaml A Clash or mihomo configuration, at most 1 MiB
+	Yaml string `json:"yaml"`
+}
+
+// ClientRulePresetImported defines model for ClientRulePresetImported.
+type ClientRulePresetImported struct {
+	// NewRuleSets The rule providers no rule set has the URL of, to add with the template
+	NewRuleSets []ClientRuleSetWrite   `json:"new_rule_sets"`
+	Report      ClientRuleImportReport `json:"report"`
+	Spec        ClientRulePresetSpec   `json:"spec"`
+
+	// Warnings What createClientRulePreset asks to accept
+	Warnings []ClientRuleFinding `json:"warnings"`
 }
 
 // ClientRulePresetList defines model for ClientRulePresetList.
@@ -2111,37 +2251,78 @@ type ClientRulePresetRef struct {
 	Name        string             `json:"name"`
 }
 
+// ClientRulePresetRender defines model for ClientRulePresetRender.
+type ClientRulePresetRender struct {
+	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
+
+	// NewRuleSets Rule sets the spec names that aren't added yet; the configuration has their sources' URLs
+	NewRuleSets *[]ClientRuleSetWrite `json:"new_rule_sets,omitempty"`
+	Spec        ClientRulePresetSpec  `json:"spec"`
+}
+
+// ClientRulePresetRendered defines model for ClientRulePresetRendered.
+type ClientRulePresetRendered struct {
+	// Mihomo The configuration (YAML)
+	Mihomo string `json:"mihomo"`
+
+	// Routes How many routes it has
+	Routes int `json:"routes"`
+}
+
 // ClientRulePresetSpec defines model for ClientRulePresetSpec.
 type ClientRulePresetSpec struct {
-	// Final What traffic that matches no rule does
-	Final  ClientRulePresetSpecFinal `json:"final"`
-	Groups []ClientRuleGroup         `json:"groups"`
+	// BuiltinSettings Templates: Catboat's own settings, such as DNS through the top group, for each setting that extra_settings doesn't have
+	BuiltinSettings *bool `json:"builtin_settings,omitempty"`
+
+	// ExtraSettings Templates: mihomo's other settings, such as dns, tun, sniffer and hosts, as YAML. Every device that uses the template gets them
+	ExtraSettings *string `json:"extra_settings,omitempty"`
+
+	// Final What traffic that matches no rule does: proxy or direct; for templates also reject, group/<name> or route/<route ID>
+	Final  string            `json:"final"`
+	Groups []ClientRuleGroup `json:"groups"`
 
 	// LanBypass LAN and local addresses go directly
 	LanBypass bool `json:"lan_bypass"`
+
+	// ProfileKind neutral, or absent: rules and groups for both kinds of client, at most 200 rules and 30 groups nested 3 deep. mihomo: a configuration template, at most 1,000 rules and 100 groups nested 6 deep, with mihomo's own conditions, groups and settings
+	ProfileKind *ClientRulePresetSpecProfileKind `json:"profile_kind,omitempty"`
+
+	// RejectIpv6 Templates: refuse IPv6 destinations that no rule matched while one of the device's routes doesn't carry IPv6. Neutral presets always do
+	RejectIpv6 *bool `json:"reject_ipv6,omitempty"`
 
 	// RejectQuic Refuse UDP 443, so that browsers use HTTP/2 over TCP
 	RejectQuic bool         `json:"reject_quic"`
 	Rules      []ClientRule `json:"rules"`
 
-	// Top The top group Catboat's members in order; empty lists every route
+	// Top The top group Catboat's members in order; empty lists every route. Empty for a template, whose top group is one of its groups
 	Top []string `json:"top"`
+
+	// TopGroup Templates: the group that proxy means, and where rules go whose group or route a device doesn't have
+	TopGroup *string `json:"top_group,omitempty"`
 }
 
-// ClientRulePresetSpecFinal What traffic that matches no rule does
-type ClientRulePresetSpecFinal string
+// ClientRulePresetSpecProfileKind neutral, or absent: rules and groups for both kinds of client, at most 200 rules and 30 groups nested 3 deep. mihomo: a configuration template, at most 1,000 rules and 100 groups nested 6 deep, with mihomo's own conditions, groups and settings
+type ClientRulePresetSpecProfileKind string
 
 // ClientRulePresetTest defines model for ClientRulePresetTest.
 type ClientRulePresetTest struct {
 	// Inputs Domains or IP addresses
-	Inputs []string             `json:"inputs"`
-	Spec   ClientRulePresetSpec `json:"spec"`
+	Inputs []string `json:"inputs"`
+
+	// NewRuleSets Rule sets the spec names that aren't added yet; the test can't say what they match
+	NewRuleSets *[]ClientRuleSetWrite `json:"new_rule_sets,omitempty"`
+	Spec        ClientRulePresetSpec  `json:"spec"`
 }
 
 // ClientRulePresetWrite defines model for ClientRulePresetWrite.
 type ClientRulePresetWrite struct {
-	Description          *string               `json:"description,omitempty"`
-	Name                 *string               `json:"name,omitempty"`
+	// AcceptWarnings Templates: the warnings accepted, by code: controller_exposed, open_proxy, rule_set_url_secret, dns_not_proxied, ipv6_leak and unknown_condition
+	AcceptWarnings *[]string `json:"accept_warnings,omitempty"`
+	Description    *string   `json:"description,omitempty"`
+	Name           *string   `json:"name,omitempty"`
+
+	// NewRuleSets Rule sets to add with the preset, which its rules may name
+	NewRuleSets          *[]ClientRuleSetWrite `json:"new_rule_sets,omitempty"`
 	Spec                 *ClientRulePresetSpec `json:"spec,omitempty"`
 	SubscriberSelectable *bool                 `json:"subscriber_selectable,omitempty"`
 
@@ -2162,6 +2343,7 @@ type ClientRuleRoute struct {
 
 // ClientRuleSet defines model for ClientRuleSet.
 type ClientRuleSet struct {
+	// Behavior classical: a list of mihomo's own conditions, one a line, for templates; mihomo_format is yaml or text
 	Behavior    ClientRuleSetBehavior `json:"behavior"`
 	Delivery    ClientRuleSetDelivery `json:"delivery"`
 	Description string                `json:"description"`
@@ -2176,17 +2358,24 @@ type ClientRuleSet struct {
 	LastFetchAt     *time.Time                 `json:"last_fetch_at,omitempty"`
 	License         string                     `json:"license"`
 	MihomoFormat    *ClientRuleSetMihomoFormat `json:"mihomo_format,omitempty"`
-	MihomoSourceUrl *string                    `json:"mihomo_source_url,omitempty"`
-	Name            string                     `json:"name"`
-	NextFetchAt     *time.Time                 `json:"next_fetch_at,omitempty"`
+
+	// MihomoOnly It has no file for sing-box, so only templates may name it
+	MihomoOnly      *bool      `json:"mihomo_only,omitempty"`
+	MihomoSourceUrl *string    `json:"mihomo_source_url,omitempty"`
+	Name            string     `json:"name"`
+	NextFetchAt     *time.Time `json:"next_fetch_at,omitempty"`
 
 	// Presets Presets whose rules name it
 	Presets      []ClientRulePresetRef `json:"presets"`
 	RefreshHours int                   `json:"refresh_hours"`
 
 	// Region ISO 3166 code, for the local-region template
-	Region           *string                   `json:"region,omitempty"`
-	SingboxSourceUrl *string                   `json:"singbox_source_url,omitempty"`
+	Region           *string `json:"region,omitempty"`
+	SingboxSourceUrl *string `json:"singbox_source_url,omitempty"`
+	UnconvertedCount *int    `json:"unconverted_count,omitempty"`
+
+	// UnconvertedLines A mirrored classical list: the lines sing-box has no equal for, at most 20; without any, Catboat makes the sing-box file itself. Only when one rule set is read
+	UnconvertedLines *[]string                 `json:"unconverted_lines,omitempty"`
 	UpdatePolicy     ClientRuleSetUpdatePolicy `json:"update_policy"`
 	UpdatedAt        *time.Time                `json:"updated_at,omitempty"`
 
@@ -2197,7 +2386,7 @@ type ClientRuleSet struct {
 	Versions []ClientRuleSetVersion `json:"versions"`
 }
 
-// ClientRuleSetBehavior defines model for ClientRuleSet.Behavior.
+// ClientRuleSetBehavior classical: a list of mihomo's own conditions, one a line, for templates; mihomo_format is yaml or text
 type ClientRuleSetBehavior string
 
 // ClientRuleSetDelivery defines model for ClientRuleSet.Delivery.
@@ -2238,9 +2427,12 @@ type ClientRuleSetRef struct {
 	Description *string                  `json:"description,omitempty"`
 
 	// Entries How many domains or ranges its current file lists; 0 when not known
-	Entries int     `json:"entries"`
-	Name    string  `json:"name"`
-	Region  *string `json:"region,omitempty"`
+	Entries int `json:"entries"`
+
+	// MihomoOnly It has no file for sing-box, so only templates may name it
+	MihomoOnly *bool   `json:"mihomo_only,omitempty"`
+	Name       string  `json:"name"`
+	Region     *string `json:"region,omitempty"`
 
 	// Source The source's host
 	Source *string `json:"source,omitempty"`
@@ -2286,8 +2478,10 @@ type ClientRuleSetSourceMihomoFormat string
 
 // ClientRuleSetVersion defines model for ClientRuleSetVersion.
 type ClientRuleSetVersion struct {
-	Entries    int                            `json:"entries"`
-	FetchedAt  time.Time                      `json:"fetched_at"`
+	Entries   int       `json:"entries"`
+	FetchedAt time.Time `json:"fetched_at"`
+
+	// FileFormat json: a sing-box source file that Catboat made from a classical list
 	FileFormat ClientRuleSetVersionFileFormat `json:"file_format"`
 	Format     ClientRuleSetVersionFormat     `json:"format"`
 	Sha256     string                         `json:"sha256"`
@@ -2300,7 +2494,7 @@ type ClientRuleSetVersion struct {
 	Url *string `json:"url,omitempty"`
 }
 
-// ClientRuleSetVersionFileFormat defines model for ClientRuleSetVersion.FileFormat.
+// ClientRuleSetVersionFileFormat json: a sing-box source file that Catboat made from a classical list
 type ClientRuleSetVersionFileFormat string
 
 // ClientRuleSetVersionFormat defines model for ClientRuleSetVersion.Format.
@@ -2382,7 +2576,7 @@ type ClientRuleTestStep struct {
 	Matched bool                     `json:"matched"`
 	Source  ClientRuleTestStepSource `json:"source"`
 
-	// Untested A rule set the control plane has no copy of to read, taken as not matching
+	// Untested The control plane can't say, such as a rule set it has no copy of to read, a program or a port; taken as not matching
 	Untested *bool `json:"untested,omitempty"`
 }
 
@@ -2393,7 +2587,10 @@ type ClientRuleTestStepSource string
 type ClientRulesConvert struct {
 	Device *DeviceRulesWrite      `json:"device,omitempty"`
 	Preset *ClientRulePresetWrite `json:"preset,omitempty"`
-	Yaml   *string                `json:"yaml,omitempty"`
+
+	// ToTemplate With preset: make it a configuration template (profile_kind mihomo)
+	ToTemplate *bool   `json:"to_template,omitempty"`
+	Yaml       *string `json:"yaml,omitempty"`
 }
 
 // ClientType The client app the device uses, as the subscriber or operator said when adding it: sing-box apps (singbox), mihomo and Clash Meta apps (mihomo), or other apps that import share links (uri). Its URL and QR code are shown with ?format= for that app; absent when not said, and the app is then told by its User-Agent at each pull.
@@ -2870,6 +3067,9 @@ type DevicePaths struct {
 type DeviceRules struct {
 	// AvailableRuleSets The tenant's rule sets a rule may name
 	AvailableRuleSets []ClientRuleSetRef `json:"available_rule_sets"`
+
+	// Formats What the device's subscription URL serves with these rules
+	Formats *[]ClientType `json:"formats,omitempty"`
 
 	// Groups The device's own groups
 	Groups []ClientRuleGroup `json:"groups"`
@@ -6612,6 +6812,12 @@ type CreateClientRulePresetJSONRequestBody = ClientRulePresetWrite
 // UpdateClientRulePresetJSONRequestBody defines body for UpdateClientRulePreset for application/json ContentType.
 type UpdateClientRulePresetJSONRequestBody = ClientRulePresetWrite
 
+// ImportClientRulePresetJSONRequestBody defines body for ImportClientRulePreset for application/json ContentType.
+type ImportClientRulePresetJSONRequestBody = ClientRulePresetImport
+
+// RenderClientRulePresetJSONRequestBody defines body for RenderClientRulePreset for application/json ContentType.
+type RenderClientRulePresetJSONRequestBody = ClientRulePresetRender
+
 // TestClientRulePresetJSONRequestBody defines body for TestClientRulePreset for application/json ContentType.
 type TestClientRulePresetJSONRequestBody = ClientRulePresetTest
 
@@ -7028,6 +7234,16 @@ type ClientInterface interface {
 	UpdateClientRulePresetWithBody(ctx context.Context, id ID, params *UpdateClientRulePresetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateClientRulePreset(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportClientRulePresetWithBody request with any body
+	ImportClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ImportClientRulePreset(ctx context.Context, body ImportClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenderClientRulePresetWithBody request with any body
+	RenderClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RenderClientRulePreset(ctx context.Context, body RenderClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestClientRulePresetWithBody request with any body
 	TestClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8366,6 +8582,54 @@ func (c *Client) UpdateClientRulePresetWithBody(ctx context.Context, id ID, para
 
 func (c *Client) UpdateClientRulePreset(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateClientRulePresetRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportClientRulePresetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportClientRulePreset(ctx context.Context, body ImportClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportClientRulePresetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenderClientRulePresetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenderClientRulePresetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RenderClientRulePreset(ctx context.Context, body RenderClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenderClientRulePresetRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12920,6 +13184,86 @@ func NewUpdateClientRulePresetRequestWithBody(server string, id ID, params *Upda
 		req.Header.Set("If-Match", headerParam0)
 
 	}
+
+	return req, nil
+}
+
+// NewImportClientRulePresetRequest calls the generic ImportClientRulePreset builder with application/json body
+func NewImportClientRulePresetRequest(server string, body ImportClientRulePresetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportClientRulePresetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewImportClientRulePresetRequestWithBody generates requests for ImportClientRulePreset with any type of body
+func NewImportClientRulePresetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets:import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRenderClientRulePresetRequest calls the generic RenderClientRulePreset builder with application/json body
+func NewRenderClientRulePresetRequest(server string, body RenderClientRulePresetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenderClientRulePresetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRenderClientRulePresetRequestWithBody generates requests for RenderClientRulePreset with any type of body
+func NewRenderClientRulePresetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/client-rule-presets:render")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -21296,6 +21640,16 @@ type ClientWithResponsesInterface interface {
 
 	UpdateClientRulePresetWithResponse(ctx context.Context, id ID, params *UpdateClientRulePresetParams, body UpdateClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClientRulePresetResponse, error)
 
+	// ImportClientRulePresetWithBodyWithResponse request with any body
+	ImportClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportClientRulePresetResponse, error)
+
+	ImportClientRulePresetWithResponse(ctx context.Context, body ImportClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportClientRulePresetResponse, error)
+
+	// RenderClientRulePresetWithBodyWithResponse request with any body
+	RenderClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenderClientRulePresetResponse, error)
+
+	RenderClientRulePresetWithResponse(ctx context.Context, body RenderClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*RenderClientRulePresetResponse, error)
+
 	// TestClientRulePresetWithBodyWithResponse request with any body
 	TestClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error)
 
@@ -22902,6 +23256,52 @@ func (r UpdateClientRulePresetResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r UpdateClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ImportClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRulePresetImported
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportClientRulePresetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RenderClientRulePresetResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ClientRulePresetRendered
+	ApplicationproblemJSONDefault *Problem
+}
+
+// Status returns HTTPResponse.Status
+func (r RenderClientRulePresetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenderClientRulePresetResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -27665,6 +28065,40 @@ func (c *ClientWithResponses) UpdateClientRulePresetWithResponse(ctx context.Con
 	return ParseUpdateClientRulePresetResponse(rsp)
 }
 
+// ImportClientRulePresetWithBodyWithResponse request with arbitrary body returning *ImportClientRulePresetResponse
+func (c *ClientWithResponses) ImportClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportClientRulePresetResponse, error) {
+	rsp, err := c.ImportClientRulePresetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportClientRulePresetResponse(rsp)
+}
+
+func (c *ClientWithResponses) ImportClientRulePresetWithResponse(ctx context.Context, body ImportClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportClientRulePresetResponse, error) {
+	rsp, err := c.ImportClientRulePreset(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportClientRulePresetResponse(rsp)
+}
+
+// RenderClientRulePresetWithBodyWithResponse request with arbitrary body returning *RenderClientRulePresetResponse
+func (c *ClientWithResponses) RenderClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenderClientRulePresetResponse, error) {
+	rsp, err := c.RenderClientRulePresetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenderClientRulePresetResponse(rsp)
+}
+
+func (c *ClientWithResponses) RenderClientRulePresetWithResponse(ctx context.Context, body RenderClientRulePresetJSONRequestBody, reqEditors ...RequestEditorFn) (*RenderClientRulePresetResponse, error) {
+	rsp, err := c.RenderClientRulePreset(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenderClientRulePresetResponse(rsp)
+}
+
 // TestClientRulePresetWithBodyWithResponse request with arbitrary body returning *TestClientRulePresetResponse
 func (c *ClientWithResponses) TestClientRulePresetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestClientRulePresetResponse, error) {
 	rsp, err := c.TestClientRulePresetWithBody(ctx, contentType, body, reqEditors...)
@@ -31153,6 +31587,72 @@ func ParseUpdateClientRulePresetResponse(rsp *http.Response) (*UpdateClientRuleP
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ClientRulePreset
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseImportClientRulePresetResponse parses an HTTP response from a ImportClientRulePresetWithResponse call
+func ParseImportClientRulePresetResponse(rsp *http.Response) (*ImportClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRulePresetImported
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenderClientRulePresetResponse parses an HTTP response from a RenderClientRulePresetWithResponse call
+func ParseRenderClientRulePresetResponse(rsp *http.Response) (*RenderClientRulePresetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenderClientRulePresetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClientRulePresetRendered
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

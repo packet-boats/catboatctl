@@ -18,7 +18,7 @@ import (
 func init() {
 	register("rule-sets list", "the rule sets client rules may name: their files, last fetch and what uses them", cmdRuleSets)
 	register("rule-sets show", "RULE_SET: a rule set with every file it keeps", cmdRuleSetShow)
-	register("rule-sets add", "NAME --behavior domain|ipcidr [--singbox URL] [--mihomo URL [--mihomo-format mrs|yaml|text]] [--upstream] [--policy auto|approve|pinned] [--refresh-hours N] [--region XX] [--license TEXT] [--description TEXT]: register a rule set; a mirrored one is fetched at once", cmdRuleSetAdd)
+	register("rule-sets add", "NAME --behavior domain|ipcidr|classical [--singbox URL] [--mihomo URL [--mihomo-format mrs|yaml|text]] [--upstream] [--policy auto|approve|pinned] [--refresh-hours N] [--region XX] [--license TEXT] [--description TEXT]: register a rule set; a mirrored one is fetched at once", cmdRuleSetAdd)
 	register("rule-sets update", "RULE_SET [the flags of add, without --behavior; an empty URL takes that file away]: change a rule set; a changed source is fetched at once", cmdRuleSetUpdate)
 	register("rule-sets refresh", "RULE_SET: fetch a mirrored rule set's sources now and apply its update policy", cmdRuleSetRefresh)
 	register("rule-sets approve", "RULE_SET SHA256: make a kept file the current one, a waiting one or an earlier one", cmdRuleSetApprove)
@@ -62,14 +62,15 @@ func ruleSetFiles(s client.ClientRuleSet) string {
 		if f == "mihomo" {
 			src = s.MihomoSourceUrl
 		}
-		if src == nil {
-			continue
-		}
 		cur := "none yet"
 		for _, v := range s.Versions {
 			if string(v.Format) == f && v.Status == "current" {
 				cur = fmt.Sprintf("%d entries", v.Entries)
 			}
+		}
+		// Catboat makes the sing-box file of a classical list itself.
+		if src == nil && cur == "none yet" {
+			continue
 		}
 		out = append(out, fileName(f)+" "+cur)
 	}
@@ -161,6 +162,14 @@ func printRuleSet(s client.ClientRuleSet) {
 		}
 		fmt.Println("license:", license)
 	}
+	if n := deref(s.UnconvertedCount); n > 0 {
+		fmt.Printf("only mihomo gets this list; sing-box has no equal for %s:\n", plural(n, "line"))
+		for _, l := range deref(s.UnconvertedLines) {
+			fmt.Println("  " + l)
+		}
+	} else if deref(s.MihomoOnly) {
+		fmt.Println("it has no sing-box file, so only configuration templates may name it")
+	}
 	fmt.Printf("used by %d presets and %d devices' own rules\n", len(s.Presets), s.Devices)
 	if len(s.Versions) == 0 {
 		return
@@ -206,7 +215,7 @@ func newRuleSetFlags(name string, add bool) *ruleSetFlags {
 	fs := flags(name)
 	f := &ruleSetFlags{fs: fs}
 	if add {
-		f.behavior = fs.String("behavior", "", "what the files list: domain or ipcidr")
+		f.behavior = fs.String("behavior", "", "what the files list: domain, ipcidr, or classical: conditions of any kind in mihomo's words (yaml or text), for configuration templates")
 	}
 	f.singbox = fs.String("singbox", "", "https:// URL of the sing-box binary rule set (.srs)")
 	f.mihomo = fs.String("mihomo", "", "https:// URL of the mihomo rule provider file")
@@ -287,7 +296,7 @@ func cmdRuleSetAdd(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(pos) != 1 || *f.behavior == "" || (*f.singbox == "" && *f.mihomo == "") {
-		return errors.New("usage: catboatctl rule-sets add NAME --behavior domain|ipcidr [--singbox URL] [--mihomo URL] ...")
+		return errors.New("usage: catboatctl rule-sets add NAME --behavior domain|ipcidr|classical [--singbox URL] [--mihomo URL] ...")
 	}
 	c, _, err := api()
 	if err != nil {

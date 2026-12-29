@@ -131,8 +131,8 @@ func TestClientRuleCommands(t *testing.T) {
 		}
 	}
 	contains(run(cmdClientRules),
-		"All through Catboat (builtin)  default",
-		"Streaming                               1      1       2        yes                     3",
+		"All through Catboat (builtin)  rules  default",
+		"Streaming                      rules           1      1       2        yes                     3",
 		"subscribers change their devices' rules in the portal: off")
 	contains(run(cmdClientRuleShow, "streaming"), "# Streaming, version 3; 2 devices use it.", "#   route/"+westID+"  US West", "kind: ClientRulePreset")
 	// Applying a file that names Streaming changes it at its version; one

@@ -493,9 +493,10 @@ before anything is saved.
 
 ```sh
 catboatctl client-rules list
-catboatctl client-rules show Streaming > streaming.yaml
+catboatctl client-rules show Streaming > streaming.yaml   # --as-template: as a configuration template
 catboatctl client-rules test -f streaming.yaml www.example.com 192.168.1.1
 catboatctl client-rules apply -f streaming.yaml [--default] [--subscriber-selectable=false]
+catboatctl client-rules render Streaming [--subscriber alice --device phone]   # the mihomo configuration it gives
 catboatctl client-rules set-default builtin        # or a preset's name
 catboatctl client-rules delete Streaming
 catboatctl client-rules settings --lan-bypass=false --subscriber-override=true --urltest-url https://cp.example/204
@@ -517,6 +518,43 @@ update, within 12 hours, and their subscription URLs stay the same.
 Subscribers change their own devices' rules in the portal unless the tenant
 or `set-rule-override` says otherwise.
 
+### Configuration templates
+
+A preset can also be a configuration template: a Clash (mihomo) configuration
+of your own, from which every device that uses it gets a configuration with
+its own routes only. Import a file, or write a preset's YAML with
+`client-rules show PRESET --as-template` and add to it.
+
+```sh
+catboatctl client-rules import clash.yaml --name "My Clash" \
+  --map "HK 01=hong-kong" --map "JP 02=group/Asia" --map "old=direct" [--every-route]
+catboatctl client-rules import clash.yaml --print > template.yaml
+catboatctl client-rules render -f template.yaml > check.yaml && mihomo -t -f check.yaml
+catboatctl client-rules apply -f template.yaml [--accept-warnings dns_not_proxied]
+```
+
+The import leaves out the file's proxies and proxy providers, and the
+settings a device keeps to itself, such as the controller and its secret, and
+says which ones. A proxy that has a route's name becomes that route; `--map`
+gives the others a route, a group, `direct`, `reject`, or nothing, and
+`--every-route` lets the groups that named them take every route of the
+device. Rule providers become rule sets, which are added with the template; a
+rule starts to work once its list is fetched. Nothing is saved while a name
+has no target. Everyone whose device uses the template can read its settings
+and rules, so keep secrets out of it.
+
+Some settings can weaken the devices that get them: a controller open to the
+network, an open proxy port, DNS outside the tunnel, IPv6 around it, a rule
+set URL with a secret, or a condition Catboat doesn't know. Saving stops and
+names each one until `--accept-warnings` lists it.
+
+A template takes up to 1,000 rules and 100 groups nested 6 deep, conditions
+on programs, ports, networks, GeoIP, GeoSite and source addresses, and
+`fallback` and `load-balance` groups. sing-box has no equal for some of that:
+`client-rules list` then says "mihomo only", and a device with a sing-box app
+can't take the template. A group whose routes a device doesn't have is left
+out of its configuration, and rules that name it go to the top group.
+
 ### Rule sets
 
 A rule can also name rule sets: lists of domains or IP ranges that someone
@@ -532,12 +570,15 @@ clients download the files from the sources through Catboat instead, which
 stores nothing but takes every change upstream at once. Rule sets decide
 which traffic skips Catboat, so prefer sources that point to a tag or a
 commit, and check each one's license before you mirror it; Catboat has none
-of its own.
+of its own. A `classical` rule set lists mihomo's own conditions and has no
+sing-box source: Catboat makes the sing-box file when every line has an equal
+there, and otherwise only templates may name it.
 
 ```sh
 catboatctl rule-sets add geosite-de --behavior domain --region DE \
   --singbox https://example.org/rules/v1.2/geosite-de.srs \
   --mihomo https://example.org/rules/v1.2/geosite-de.mrs --license "CC BY-SA 4.0"
+catboatctl rule-sets add apps --behavior classical --mihomo https://example.org/rules/v1.2/apps.yaml
 catboatctl rule-sets list
 catboatctl rule-sets show geosite-de           # every file it keeps, by SHA-256
 catboatctl rule-sets refresh geosite-de

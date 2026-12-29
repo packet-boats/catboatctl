@@ -1989,7 +1989,14 @@ paths:
       summary: Add a client rule preset. Audited as client_rule_preset.create.
       description: >-
         name is required. Problems in the rules and groups are 422
-        invalid_fields, each at a JSON pointer into spec.
+        invalid_fields, each at a JSON pointer into spec. A spec with
+        profile_kind mihomo is a configuration template: the devices that
+        use it get a mihomo configuration made from it, with their own
+        routes only. A name an import could not match is refused with the
+        code unmapped_names, and a warning that accept_warnings doesn't
+        list with warnings_unaccepted; the message says what it is about.
+        new_rule_sets are added together with the preset, or not at all;
+        mirrored ones are fetched soon after.
       requestBody:
         required: true
         content:
@@ -2021,7 +2028,9 @@ paths:
         If-Match carries the version read (412 etag_mismatch when it
         changed). The built-in preset takes only tenant_default: true; its
         LAN setting is the tenant's client_lan_bypass. The answer's devices
-        is how many devices the change reaches.
+        is how many devices the change reaches. Warnings, unmatched names
+        and new_rule_sets are as for createClientRulePreset; warnings
+        accepted before stay accepted.
       parameters:
         - $ref: '#/components/parameters/ID'
         - name: If-Match
@@ -2067,14 +2076,64 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ClientRuleTestResults' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-presets:import:
+    post:
+      operationId: importClientRulePreset
+      summary: Read a Clash (mihomo) configuration as the draft of a template. Audited as client_rule_preset.import.
+      description: >-
+        Nothing is saved: the answer is a spec to check, change and send to
+        createClientRulePreset, and a report. The proxies and proxy
+        providers are left out, and so are the settings a device keeps to
+        itself, such as the controller and its secret; the report names
+        them and never repeats their values. A group's or rule's proxy
+        whose name is a route's becomes that route; the others are
+        unmapped/<name> until they are given a route or group. Rules that
+        aren't recognised are kept as text conditions. The audit has the
+        names of the settings left out and counts of the rest. YAML that
+        doesn't parse is 422 invalid_yaml; more than 1 MiB is 413.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRulePresetImport' }
+      responses:
+        '200':
+          description: The draft and what was left out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulePresetImported' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/client-rule-presets:render:
+    post:
+      operationId: renderClientRulePreset
+      summary: The mihomo configuration a preset or template gives a device, with placeholders for its keys
+      description: >-
+        spec is a preset or template, saved or not. credential_id is the
+        device whose routes, and own rules if it has any, are used; without
+        it, the configuration has every active route of the tenant.
+        Passwords, UUIDs and keys are placeholders of the right form, so
+        the text can be checked with mihomo -t but doesn't connect.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientRulePresetRender' }
+      responses:
+        '200':
+          description: The configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientRulePresetRendered' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/client-rules:convert:
     post:
       operationId: convertClientRules
       summary: Turn a preset's or a device's rules into their YAML view, or the YAML view back
       description: >-
         Send yaml to read it, or preset or device to write it. A YAML view
-        that doesn't parse is 422 with the line in the message. Nothing is
-        checked or saved.
+        that doesn't parse is 422 with the line in the message. With
+        to_template, a neutral preset comes back as the template that
+        gives the same rules. Nothing is checked or saved.
       requestBody:
         required: true
         content:
@@ -6857,38 +6916,77 @@ components:
             of this period, or 0
     ClientRuleMatch:
       type: object
-      description: One kind of condition and its values; any value matches
+      description: >-
+        One kind of condition and its values; any value matches. The kinds
+        from process_name on are for templates only.
       properties:
         domain: { type: array, items: { type: string } }
         domain_suffix: { type: array, items: { type: string }, description: The domain and every name under it }
         domain_keyword: { type: array, items: { type: string } }
         ip_cidr: { type: array, items: { type: string }, description: 'IPv4 or IPv6 prefixes, or single addresses' }
         rule_set: { type: array, items: { type: string }, description: "Rule sets by name: the tenant's, or the device's own" }
+        process_name: { type: array, items: { type: string }, description: 'The program that connects; only clients on a computer, and Android package names' }
+        process_path: { type: array, items: { type: string } }
+        process_path_wildcard: { type: array, items: { type: string }, description: 'A path with * and ?' }
+        geoip: { type: array, items: { type: string }, description: "Country codes of mihomo's GeoIP data, or private" }
+        geosite: { type: array, items: { type: string }, description: "Categories of mihomo's GeoSite data" }
+        dst_port: { type: array, items: { type: string }, description: 'Ports and ranges, such as 443 and 6000-7000' }
+        src_ip_cidr: { type: array, items: { type: string } }
+        network: { type: array, items: { type: string, enum: [tcp, udp] } }
+        text:
+          type: array
+          items: { type: string }
+          description: >-
+            Conditions in mihomo's own words, without the target, such as
+            OR,((DOMAIN,a.example),(NETWORK,udp)) or IP-ASN,64500. They are
+            written as they are; rule sets they name must exist
     ClientRule:
       type: object
       required: [match, action]
       properties:
         match: { $ref: '#/components/schemas/ClientRuleMatch' }
-        action: { type: string, enum: [proxy, route, direct, reject], description: 'proxy: the top group Catboat; route: the target' }
-        target: { type: string, description: 'route/<route ID> or group/<name>, for the route action only' }
+        action: { type: string, enum: [proxy, route, direct, reject, reject-drop, pass], description: 'proxy: the top group; route: the target; reject-drop (drop without an answer) and pass (go on with the next rule) are for templates only' }
+        target: { type: string, description: 'route/<route ID> or group/<name>, for the route action only; unmapped/<name> in an imported draft, which can not be saved' }
+        no_resolve: { type: boolean, description: "Templates: an address condition doesn't look a name up to match it. Neutral presets never do" }
+        src: { type: boolean, description: "Templates: ip_cidr, geoip, rule_set or text match the source address instead" }
     ClientRuleGroup:
       type: object
       required: [name, type, members]
       properties:
         name: { type: string, maxLength: 64 }
-        type: { type: string, enum: [select, auto], description: 'select: chosen in the client; auto: the member with the lowest latency' }
-        members: { type: array, items: { type: string }, description: 'route/<route ID> and group/<name>, in order' }
+        type: { type: string, enum: [select, auto, fallback, load-balance], description: 'select: chosen in the client; auto: the member with the lowest latency; for templates also fallback, the first that answers, and load-balance' }
+        members: { type: array, items: { type: string }, description: 'route/<route ID> and group/<name>, in order; for templates also direct, reject, reject-drop and pass' }
         default: { type: string, description: The member a select group starts on; the first when absent }
+        all_routes: { type: boolean, description: "Templates: every route of the device, after the members, narrowed by filter and exclude" }
+        filter: { type: string, maxLength: 512, description: "With all_routes: a regular expression (RE2) for the names of the routes to take" }
+        exclude: { type: string, maxLength: 512, description: "With all_routes: a regular expression (RE2) for the names of the routes to leave out" }
+        options:
+          type: object
+          additionalProperties: true
+          description: "Templates: the group's other mihomo fields, such as url, interval, tolerance, hidden and icon, written as they are"
     ClientRulePresetSpec:
       type: object
       required: [lan_bypass, reject_quic, final, groups, top, rules]
       properties:
         lan_bypass: { type: boolean, description: LAN and local addresses go directly }
         reject_quic: { type: boolean, description: 'Refuse UDP 443, so that browsers use HTTP/2 over TCP' }
-        final: { type: string, enum: [proxy, direct], description: What traffic that matches no rule does }
+        final: { type: string, description: 'What traffic that matches no rule does: proxy or direct; for templates also reject, group/<name> or route/<route ID>' }
         groups: { type: array, items: { $ref: '#/components/schemas/ClientRuleGroup' } }
-        top: { type: array, items: { type: string }, description: "The top group Catboat's members in order; empty lists every route" }
+        top: { type: array, items: { type: string }, description: "The top group Catboat's members in order; empty lists every route. Empty for a template, whose top group is one of its groups" }
         rules: { type: array, items: { $ref: '#/components/schemas/ClientRule' } }
+        profile_kind:
+          type: string
+          enum: [neutral, mihomo]
+          description: >-
+            neutral, or absent: rules and groups for both kinds of client,
+            at most 200 rules and 30 groups nested 3 deep. mihomo: a
+            configuration template, at most 1,000 rules and 100 groups
+            nested 6 deep, with mihomo's own conditions, groups and
+            settings
+        top_group: { type: string, description: "Templates: the group that proxy means, and where rules go whose group or route a device doesn't have" }
+        reject_ipv6: { type: boolean, description: "Templates: refuse IPv6 destinations that no rule matched while one of the device's routes doesn't carry IPv6. Neutral presets always do" }
+        builtin_settings: { type: boolean, description: "Templates: Catboat's own settings, such as DNS through the top group, for each setting that extra_settings doesn't have" }
+        extra_settings: { type: string, maxLength: 131072, description: "Templates: mihomo's other settings, such as dns, tun, sniffer and hosts, as YAML. Every device that uses the template gets them" }
     ClientRulePreset:
       type: object
       required: [id, name, description, builtin, tenant_default, subscriber_selectable, version, devices, spec]
@@ -6903,6 +7001,17 @@ components:
         devices: { type: integer, description: Devices that use it }
         spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
         updated_at: { type: string, format: date-time }
+        formats: { type: array, items: { $ref: '#/components/schemas/ClientType' }, description: "What subscription URLs of its devices serve; a template that needs mihomo has no singbox" }
+        mihomo_only: { type: array, items: { $ref: '#/components/schemas/ClientRuleFinding' }, description: "What only mihomo can do, at JSON pointers into spec" }
+        singbox_devices: { type: integer, description: "Of the devices, those whose app is sing-box" }
+        accepted_warnings: { type: array, items: { type: string }, description: "Templates: the warnings accepted when it was saved" }
+    ClientRuleFinding:
+      type: object
+      required: [path, code]
+      properties:
+        path: { type: string, description: A JSON pointer into the spec }
+        code: { type: string }
+        message: { type: string }
     ClientRulePresetWrite:
       type: object
       properties:
@@ -6911,6 +7020,64 @@ components:
         subscriber_selectable: { type: boolean }
         tenant_default: { type: boolean, description: 'true makes it the default in place of the current one' }
         spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        accept_warnings:
+          type: array
+          items: { type: string }
+          description: >-
+            Templates: the warnings accepted, by code: controller_exposed,
+            open_proxy, rule_set_url_secret, dns_not_proxied, ipv6_leak and
+            unknown_condition
+        new_rule_sets:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ClientRuleSetWrite' }
+          description: Rule sets to add with the preset, which its rules may name
+    ClientRulePresetImport:
+      type: object
+      required: [yaml]
+      properties:
+        yaml: { type: string, description: 'A Clash or mihomo configuration, at most 1 MiB' }
+    ClientRulePresetImported:
+      type: object
+      required: [spec, new_rule_sets, report, warnings]
+      properties:
+        spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        new_rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetWrite' }, description: "The rule providers no rule set has the URL of, to add with the template" }
+        report: { $ref: '#/components/schemas/ClientRuleImportReport' }
+        warnings: { type: array, items: { $ref: '#/components/schemas/ClientRuleFinding' }, description: What createClientRulePreset asks to accept }
+    ClientRuleImportReport:
+      type: object
+      required: [removed_settings, unknown_settings, removed_proxies, removed_providers, matched, unmapped, text_rules, notes]
+      properties:
+        removed_settings: { type: array, items: { type: string }, description: "Settings left out because a device keeps them to itself, or because they can hold secrets" }
+        unknown_settings: { type: array, items: { type: string }, description: "Settings left out because mihomo isn't known to have them, such as the ones that only hold YAML anchors" }
+        removed_proxies: { type: array, items: { type: string }, description: The names of the proxies left out }
+        removed_providers: { type: array, items: { type: string }, description: The names of the proxy providers left out }
+        matched:
+          type: array
+          description: The proxies that became routes
+          items:
+            type: object
+            required: [name, target]
+            properties:
+              name: { type: string }
+              target: { type: string, description: route/<route ID> }
+        unmapped: { type: array, items: { type: string }, description: Names that groups or rules use and that no route or group has }
+        text_rules: { type: integer, description: Rules kept as text conditions }
+        notes: { type: array, items: { $ref: '#/components/schemas/ClientRuleFinding' }, description: "What the import changed or could not keep, at JSON pointers into the configuration sent" }
+    ClientRulePresetRender:
+      type: object
+      required: [spec]
+      properties:
+        spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        new_rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetWrite' }, description: "Rule sets the spec names that aren't added yet; the configuration has their sources' URLs" }
+        credential_id: { type: string, format: uuid }
+    ClientRulePresetRendered:
+      type: object
+      required: [mihomo, routes]
+      properties:
+        mihomo: { type: string, description: The configuration (YAML) }
+        routes: { type: integer, description: How many routes it has }
     ClientRuleRoute:
       type: object
       required: [id, name]
@@ -6930,7 +7097,7 @@ components:
       required: [name, type, members]
       properties:
         name: { type: string }
-        type: { type: string, enum: [select, auto] }
+        type: { type: string, enum: [select, auto, fallback, load-balance] }
         members: { type: array, items: { type: string }, description: Names in the configuration }
         default: { type: string }
     ClientRulePlanRule:
@@ -6939,9 +7106,9 @@ components:
       properties:
         source: { type: string, enum: [device, preset] }
         index: { type: integer }
-        action: { type: string, enum: [proxy, route, direct, reject] }
+        action: { type: string, enum: [proxy, route, direct, reject, reject-drop, pass] }
         target: { type: string, description: "The group's or route's name in the configuration" }
-        unavailable: { type: boolean, description: "The rule's route or group isn't the device's, so it goes through Catboat" }
+        unavailable: { type: boolean, description: "The rule's route or group isn't the device's, so it goes through the top group" }
     ClientRulePlan:
       type: object
       description: What the device's configuration does, with its routes
@@ -6949,7 +7116,9 @@ components:
       properties:
         lan_bypass: { type: boolean }
         reject_quic: { type: boolean }
-        final: { type: string, enum: [proxy, direct] }
+        final: { type: string, enum: [proxy, direct, reject, route] }
+        final_target: { type: string, description: "The group's or route's name, when final is route" }
+        top_group: { type: string, description: "The top group's name; Catboat unless a template names another" }
         groups: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanGroup' } }
         top: { type: array, items: { type: string } }
         rules: { type: array, items: { $ref: '#/components/schemas/ClientRulePlanRule' } }
@@ -6992,6 +7161,7 @@ components:
         rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetSource' }, description: "The device's own rule sets, by URL" }
         rule_set_urls_allowed: { type: boolean, description: The tenant lets devices have rule sets of their own }
         available_rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetRef' }, description: "The tenant's rule sets a rule may name" }
+        formats: { type: array, items: { $ref: '#/components/schemas/ClientType' }, description: "What the device's subscription URL serves with these rules" }
     DeviceRulesWrite:
       type: object
       required: [groups, rules]
@@ -7018,20 +7188,21 @@ components:
       properties:
         name: { type: string }
         description: { type: string }
-        behavior: { type: string, enum: [domain, ipcidr] }
+        behavior: { type: string, enum: [domain, ipcidr, classical] }
         delivery: { type: string, enum: [mirror, upstream] }
         region: { type: string }
         source: { type: string, description: "The source's host" }
         entries: { type: integer, description: "How many domains or ranges its current file lists; 0 when not known" }
         updated_at: { type: string, format: date-time, description: When its current file was adopted }
         testable: { type: boolean, description: The editor's test can say what it matches }
+        mihomo_only: { type: boolean, description: "It has no file for sing-box, so only templates may name it" }
     ClientRuleSetVersion:
       type: object
       required: [format, sha256, file_format, size_bytes, entries, source_url, fetched_at, status, status_at]
       properties:
         format: { type: string, enum: [singbox, mihomo] }
         sha256: { type: string }
-        file_format: { type: string, enum: [srs, mrs, yaml, text] }
+        file_format: { type: string, enum: [srs, mrs, yaml, text, json], description: "json: a sing-box source file that Catboat made from a classical list" }
         size_bytes: { type: integer }
         entries: { type: integer }
         source_url: { type: string }
@@ -7047,7 +7218,7 @@ components:
         name: { type: string }
         description: { type: string }
         region: { type: string, description: 'ISO 3166 code, for the local-region template' }
-        behavior: { type: string, enum: [domain, ipcidr] }
+        behavior: { type: string, enum: [domain, ipcidr, classical], description: "classical: a list of mihomo's own conditions, one a line, for templates; mihomo_format is yaml or text" }
         delivery: { type: string, enum: [mirror, upstream] }
         singbox_source_url: { type: string }
         mihomo_source_url: { type: string }
@@ -7064,13 +7235,16 @@ components:
         presets: { type: array, items: { $ref: '#/components/schemas/ClientRulePresetRef' }, description: Presets whose rules name it }
         devices: { type: integer, description: "Devices whose own rules name it" }
         updated_at: { type: string, format: date-time }
+        mihomo_only: { type: boolean, description: "It has no file for sing-box, so only templates may name it" }
+        unconverted_lines: { type: array, items: { type: string }, description: "A mirrored classical list: the lines sing-box has no equal for, at most 20; without any, Catboat makes the sing-box file itself. Only when one rule set is read" }
+        unconverted_count: { type: integer }
     ClientRuleSetWrite:
       type: object
       properties:
         name: { type: string, minLength: 1, maxLength: 64, description: 'Letters, digits, - _ and .; set when adding' }
         description: { type: string, maxLength: 500 }
         region: { type: string, description: 'ISO 3166 code; empty takes it away' }
-        behavior: { type: string, enum: [domain, ipcidr], description: Set when adding }
+        behavior: { type: string, enum: [domain, ipcidr, classical], description: Set when adding }
         delivery: { type: string, enum: [mirror, upstream] }
         singbox_source_url: { type: string, description: 'An https URL of a .srs file; empty takes the sing-box file away' }
         mihomo_source_url: { type: string, description: 'An https URL; empty takes the mihomo file away' }
@@ -7104,6 +7278,7 @@ components:
       required: [spec, inputs]
       properties:
         spec: { $ref: '#/components/schemas/ClientRulePresetSpec' }
+        new_rule_sets: { type: array, items: { $ref: '#/components/schemas/ClientRuleSetWrite' }, description: "Rule sets the spec names that aren't added yet; the test can't say what they match" }
         inputs: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: Domains or IP addresses }
     DeviceRulesTest:
       type: object
@@ -7118,7 +7293,7 @@ components:
         source: { type: string, enum: [lan, device, preset, ipv6, final] }
         index: { type: integer }
         matched: { type: boolean }
-        untested: { type: boolean, description: "A rule set the control plane has no copy of to read, taken as not matching" }
+        untested: { type: boolean, description: "The control plane can't say, such as a rule set it has no copy of to read, a program or a port; taken as not matching" }
     ClientRuleTestResult:
       type: object
       required: [input, kind, steps]
@@ -7126,7 +7301,7 @@ components:
         input: { type: string }
         kind: { type: string, enum: [domain, ip, invalid] }
         steps: { type: array, items: { $ref: '#/components/schemas/ClientRuleTestStep' }, description: The rules checked in order; the last matched }
-        action: { type: string, enum: [route, direct, reject] }
+        action: { type: string, enum: [route, direct, reject, reject-drop, pass] }
         target: { type: string, description: The group or route the rule sends to }
         path: { type: array, items: { type: string }, description: "Each group's default member down to a route" }
         auto: { type: boolean, description: An auto group on the way picks by latency, so the route may differ }
@@ -7142,6 +7317,7 @@ components:
         yaml: { type: string }
         preset: { $ref: '#/components/schemas/ClientRulePresetWrite' }
         device: { $ref: '#/components/schemas/DeviceRulesWrite' }
+        to_template: { type: boolean, description: "With preset: make it a configuration template (profile_kind mihomo)" }
     Alert:
       type: object
       required: [id, type, subject_type, subject_id, state, opened_at, last_seen_at, occurrences]

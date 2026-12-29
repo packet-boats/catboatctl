@@ -790,9 +790,9 @@ func cmdNotifySet(ctx context.Context, args []string) error {
 		}
 		if s.Port == 0 {
 			switch s.Security {
-			case client.SMTPSettingsSecurityTls:
+			case client.SMTPSettingsSecurity("tls"):
 				s.Port = 465
-			case client.SMTPSettingsSecurityStarttls:
+			case client.SMTPSettingsSecurity("starttls"):
 				s.Port = 587
 			}
 		}

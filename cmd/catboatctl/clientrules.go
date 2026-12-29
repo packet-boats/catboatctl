@@ -20,8 +20,8 @@ import (
 
 func init() {
 	register("client-rules list", "the client rule presets: which is the default, their rules and groups and the devices that use each, and the tenant's settings", cmdClientRules)
-	register("client-rules show", "PRESET: a preset as YAML, with the routes it may name; edit it and give it to client-rules apply", cmdClientRuleShow)
-	register("client-rules apply", "-f FILE [--default] [--subscriber-selectable=BOOL]: create the preset a YAML file names, or change it", cmdClientRuleApply)
+	register("client-rules show", "PRESET [--as-template]: a preset as YAML, with the routes it may name; edit it and give it to client-rules apply. --as-template writes it as a configuration template", cmdClientRuleShow)
+	register("client-rules apply", "-f FILE [--default] [--subscriber-selectable=BOOL] [--accept-warnings CODE,...]: create the preset a YAML file names, or change it", cmdClientRuleApply)
 	register("client-rules test", "PRESET|-f FILE DESTINATION...: where domains and IP addresses go under a preset, saved or in a file", cmdClientRuleTest)
 	register("client-rules set-default", "PRESET: what devices use unless they chose another; builtin is All through Catboat", cmdClientRuleDefault)
 	register("client-rules delete", "PRESET [--yes]: delete a preset that isn't the default and no device chose", cmdClientRuleDelete)
@@ -79,7 +79,7 @@ func cmdClientRules(ctx context.Context, args []string) error {
 		return orJSON(list, err)
 	}
 	tw := table()
-	fmt.Fprintln(tw, "PRESET\tDEFAULT\tRULES\tGROUPS\tDEVICES\tSUBSCRIBERS MAY CHOOSE\tVERSION\tCHANGED")
+	fmt.Fprintln(tw, "PRESET\tKIND\tDEFAULT\tRULES\tGROUPS\tDEVICES\tSUBSCRIBERS MAY CHOOSE\tVERSION\tCHANGED")
 	for _, p := range list.Items {
 		def, sel, changed := "", "yes", "-"
 		if p.TenantDefault {
@@ -94,7 +94,7 @@ func cmdClientRules(ctx context.Context, args []string) error {
 		if p.UpdatedAt != nil {
 			changed = p.UpdatedAt.Local().Format(time.RFC3339)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%s\t%d\t%s\n", presetLabel(p), def, len(p.Spec.Rules), len(p.Spec.Groups), p.Devices, sel, p.Version, changed)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%d\t%s\n", presetLabel(p), presetKind(p), def, len(p.Spec.Rules), len(p.Spec.Groups), p.Devices, sel, p.Version, changed)
 	}
 	tw.Flush()
 	t, err := decode[client.Tenant](c.GetTenant(ctx))
@@ -126,19 +126,25 @@ func routeComments(routes []client.ClientRuleRoute, sets []client.ClientRuleSetR
 	if len(sets) > 0 {
 		b.WriteString("# Rule sets it may name (match: rule_set):\n")
 		for _, s := range sets {
-			fmt.Fprintf(&b, "#   %s  %s, %d entries\n", s.Name, s.Behavior, s.Entries)
+			only := ""
+			if deref(s.MihomoOnly) {
+				only = ", templates only: it has no sing-box file"
+			}
+			fmt.Fprintf(&b, "#   %s  %s, %d entries%s\n", s.Name, s.Behavior, s.Entries, only)
 		}
 	}
 	return b.String()
 }
 
 func cmdClientRuleShow(ctx context.Context, args []string) error {
-	pos, err := parse(flags("client-rules show"), args)
+	fs := flags("client-rules show")
+	as := fs.Bool("as-template", false, "write the preset as a configuration template, with what only mihomo has; once applied it can't go back")
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errors.New("usage: catboatctl client-rules show PRESET")
+		return errors.New("usage: catboatctl client-rules show PRESET [--as-template]")
 	}
 	c, _, err := api()
 	if err != nil {
@@ -153,11 +159,18 @@ func cmdClientRuleShow(ctx context.Context, args []string) error {
 		return orJSON(p, err)
 	}
 	spec := p.Spec
-	y, err := decode[client.ClientRulesConvert](c.ConvertClientRules(ctx, client.ClientRulesConvert{Preset: &client.ClientRulePresetWrite{Name: &p.Name, Description: &p.Description, Spec: &spec}}))
+	y, err := decode[client.ClientRulesConvert](c.ConvertClientRules(ctx, client.ClientRulesConvert{Preset: &client.ClientRulePresetWrite{Name: &p.Name, Description: &p.Description, Spec: &spec}, ToTemplate: as}))
 	if err != nil {
 		return err
 	}
-	fmt.Printf("# %s, version %d; %d devices use it.\n%s", presetLabel(p), p.Version, p.Devices, routeComments(list.Routes, list.RuleSets))
+	fmt.Printf("# %s, version %d; %d devices use it.\n", presetLabel(p), p.Version, p.Devices)
+	if only := deref(p.MihomoOnly); len(only) > 0 {
+		fmt.Println("# Its devices have no sing-box configuration, because of:")
+		for _, f := range only {
+			fmt.Printf("#   %s  %s\n", f.Path, deref(f.Message))
+		}
+	}
+	fmt.Print(routeComments(list.Routes, list.RuleSets))
 	fmt.Print(deref(y.Yaml))
 	return nil
 }
@@ -173,8 +186,21 @@ func readRules(ctx context.Context, c *client.Client, file string) (client.Clien
 	return decode[client.ClientRulesConvert](c.ConvertClientRules(ctx, client.ClientRulesConvert{Yaml: &text}))
 }
 
+// readPreset reads the preset in a YAML file.
+func readPreset(ctx context.Context, c *client.Client, file string) (client.ClientRulePresetSpec, error) {
+	in, err := readRules(ctx, c, file)
+	if err != nil {
+		return client.ClientRulePresetSpec{}, err
+	}
+	if in.Preset == nil || in.Preset.Spec == nil {
+		return client.ClientRulePresetSpec{}, errors.New(file + " is not a preset (kind: ClientRulePreset)")
+	}
+	return *in.Preset.Spec, nil
+}
+
 func cmdClientRuleApply(ctx context.Context, args []string) error {
 	fs := flags("client-rules apply")
+	accept := fs.String("accept-warnings", "", "a configuration template's warnings to accept, by their codes with commas between")
 	file := fs.String("f", "", "the preset as YAML (kind: ClientRulePreset), such as client-rules show writes")
 	def := fs.Bool("default", false, "make it the tenant's default")
 	sel := fs.Bool("subscriber-selectable", true, "subscribers may choose it in the portal")
@@ -198,6 +224,7 @@ func cmdClientRuleApply(ctx context.Context, args []string) error {
 		return errors.New(*file + " is not a preset with a name (kind: ClientRulePreset)")
 	}
 	w := *in.Preset
+	w.AcceptWarnings = splitCodes(*accept)
 	if set["subscriber-selectable"] {
 		w.SubscriberSelectable = sel
 	}
@@ -213,7 +240,7 @@ func cmdClientRuleApply(ctx context.Context, args []string) error {
 	switch {
 	case err != nil:
 		if p, err = decode[client.ClientRulePreset](c.CreateClientRulePreset(ctx, client.CreateClientRulePresetJSONRequestBody(w))); err != nil || output == "json" {
-			return orJSON(p, err)
+			return orJSON(p, warningsHint(err))
 		}
 		fmt.Printf("preset %s created: %d rules, %d groups\n", p.Name, len(p.Spec.Rules), len(p.Spec.Groups))
 	case cur.Builtin:
@@ -221,10 +248,11 @@ func cmdClientRuleApply(ctx context.Context, args []string) error {
 	default:
 		p, err = decode[client.ClientRulePreset](c.UpdateClientRulePreset(ctx, cur.Id, &client.UpdateClientRulePresetParams{IfMatch: strconv.Itoa(cur.Version)}, client.UpdateClientRulePresetJSONRequestBody(w)))
 		if err != nil || output == "json" {
-			return orJSON(p, err)
+			return orJSON(p, warningsHint(err))
 		}
 		fmt.Printf("preset %s saved as version %d: %d rules, %d groups\n", p.Name, p.Version, len(p.Spec.Rules), len(p.Spec.Groups))
 	}
+	printOnlyMihomo(p)
 	if p.TenantDefault {
 		fmt.Println("it is the tenant's default")
 	}
@@ -279,6 +307,8 @@ func printTests(r client.ClientRuleTestResults, device bool) {
 			goes = "directly"
 		case "reject":
 			goes = "refused"
+		case "reject-drop":
+			goes = "dropped without an answer"
 		default:
 			path := deref(x.Path)
 			if len(path) == 0 && x.Target != nil {
@@ -310,14 +340,9 @@ func cmdClientRuleTest(ctx context.Context, args []string) error {
 	}
 	var spec client.ClientRulePresetSpec
 	if *file != "" {
-		in, err := readRules(ctx, c, *file)
-		if err != nil {
+		if spec, err = readPreset(ctx, c, *file); err != nil {
 			return err
 		}
-		if in.Preset == nil || in.Preset.Spec == nil {
-			return errors.New(*file + " is not a preset (kind: ClientRulePreset)")
-		}
-		spec = *in.Preset.Spec
 	} else {
 		if len(pos) < 2 {
 			return errors.New("usage: catboatctl client-rules test PRESET|-f FILE DESTINATION...")

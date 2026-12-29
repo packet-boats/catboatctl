@@ -2,6 +2,18 @@
 
 What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N`, `-beta.N`, `-rc.N`) were for Packet Boats' own testing and were not published. From 1.1 on, test versions such as 1.1.0-alpha.1 are published as pre-releases.
 
+## 1.1.0-beta.1
+
+For `catboat-server` 1.1.0-beta.1, which ships it.
+
+### Added
+
+- **Configuration templates: your own Clash (mihomo) configuration, with each device's routes in it.** `catboatctl client-rules import FILE` reads a Clash configuration and saves it as a preset whose devices get a mihomo configuration made from it, with their own routes only. The import leaves out the proxies, the proxy providers and the settings a device keeps to itself, such as the controller and its secret, and says which. A proxy with a route's name becomes that route; `--map "NAME=ROUTE"` gives the others a route, a group, `direct`, `reject` or nothing, and `--every-route` lets the groups that named them take every route of the device. `--print` writes the template as YAML instead of saving it. Settings that can weaken a device, such as an open controller or DNS outside the tunnel, are refused until `--accept-warnings` names them; `client-rules apply` has the flag too.
+- `catboatctl client-rules render PRESET|-f FILE [--subscriber S --device D]` prints the mihomo configuration a preset gives a device, or one with every active route, with placeholders for passwords and keys. `mihomo -t` can check it.
+- `catboatctl client-rules show PRESET --as-template` writes a preset as a template, to add what only mihomo has: conditions on programs, ports, networks, GeoIP, GeoSite and source addresses, `fallback` and `load-balance` groups, groups with every route a filter names, up to 1,000 rules and 100 groups nested 6 deep, and mihomo's other settings. `client-rules list` shows each preset's kind. A device with a sing-box app can use a template only while nothing in it needs mihomo.
+- `catboatctl rule-sets add --behavior classical` registers a list of mihomo's own conditions (`yaml` or `text`), for templates. Catboat makes the sing-box file itself when sing-box has an equal for every line; `rule-sets show` lists the lines that have none.
+- The Admin API contract adds `POST /v1/client-rule-presets:import` and `POST /v1/client-rule-presets:render`, the template fields of `ClientRulePresetSpec`, `ClientRule`, `ClientRuleMatch` and `ClientRuleGroup`, `accept_warnings` and `new_rule_sets` when a preset is saved, `to_template` in `POST /v1/client-rules:convert`, and `classical` rule sets. These need `catboat-server` 1.1.0-beta.1.
+
 ## 1.1.0-alpha.2
 
 The second test version of 1.1, published as a pre-release, for `catboat-server` 1.1.0-alpha.2, which ships it.
