@@ -26,7 +26,7 @@ import (
 
 func init() {
 	register("migrate plan", "--from-singbox [HOST=]FILE ... [--host HOST] [--out FILE]: read sing-box server configurations on this machine and write a migration file (JSON, mode 0600: it holds keys) of listeners, Nodes, routes, subscribers and devices with their current credentials", cmdMigratePlan)
-	register("migrate apply", "FILE [--yes] [--confirm-unencrypted] [--confirm-shared-address] [--note]: have the Hosts check the VLESS + REALITY sites, create what a migration file lists through the Admin API, with the listeners disabled, publish the routes and import the credentials; then enable each listener and apply it", cmdMigrateApply)
+	register("migrate apply", "FILE [--max-ips [DEVICE=]N ...] [--yes] [--confirm-unencrypted] [--confirm-shared-address] [--note]: have the Hosts check the VLESS + REALITY sites, create what a migration file lists through the Admin API, with the listeners disabled, publish the routes and import the credentials; then enable each listener and apply it", cmdMigrateApply)
 }
 
 // Migration is the file migrate plan writes and migrate apply reads. It
@@ -82,8 +82,11 @@ type MigrationSubscriber struct {
 }
 
 type MigrationDevice struct {
-	Name        string                `json:"name"`
-	AlsoNamed   []string              `json:"also_named,omitempty"` // other user names with the same credential
+	Name      string   `json:"name"`
+	AlsoNamed []string `json:"also_named,omitempty"` // other user names with the same credential
+	// MaxIPs is how many source addresses it may use at once on a Host, 0 for
+	// no limit. Without it, the device gets its subscriber's limit, or 2.
+	MaxIPs      *int                  `json:"max_ips,omitempty"`
 	Credentials []MigrationCredential `json:"credentials"`
 }
 
@@ -321,10 +324,11 @@ func planMigration(srcs []migrationSource) (Migration, error) {
 		if used[name] > 1 {
 			name = fmt.Sprintf("%s-%d", name, used[name])
 		}
-		md := MigrationDevice{Name: name}
+		maxIPs := defaultMaxIPs
+		md := MigrationDevice{Name: name, MaxIPs: &maxIPs}
 		if len(d.names) > 1 {
 			md.AlsoNamed = d.names[1:]
-			note("device %s: %s share a credential across servers; it is one device to Catboat (one slot, one usage); add a device for each physical device later", name, strings.Join(d.names, ", "))
+			note("device %s: %s share a credential across servers; it is one device to Catboat (one slot, one usage, one limit on source addresses); add a device for each physical device later", name, strings.Join(d.names, ", "))
 		}
 		var rs []string
 		for r := range d.creds {
@@ -629,6 +633,9 @@ func cmdMigratePlan(ctx context.Context, args []string) error {
 	for _, n := range m.Notes {
 		fmt.Println("  note: " + n)
 	}
+	if devicesN > 0 {
+		fmt.Printf("  note: each device may use %d source addresses at once on a Host, and the old server had no such limit: where several people or devices share a login, raise the device's max_ips in the file (0: no limit)\n", defaultMaxIPs)
+	}
 	confirm := ""
 	if len(m.Nodes) > 0 {
 		confirm = " --confirm-unencrypted"
@@ -645,6 +652,8 @@ func cmdMigratePlan(ctx context.Context, args []string) error {
 
 func cmdMigrateApply(ctx context.Context, args []string) error {
 	fs := flags("migrate apply")
+	var maxIPs stringsFlag
+	fs.Var(&maxIPs, "max-ips", "N, or DEVICE=N for one device (repeat for more): source addresses a device may use at once on a Host, over max_ips in the file (0: no limit)")
 	o := applyFlags(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
@@ -660,15 +669,20 @@ func cmdMigrateApply(ctx context.Context, args []string) error {
 	if m.Kind != "Migration" {
 		return fmt.Errorf("%s is not a migration file", rest[0])
 	}
+	if err := setMaxIPs(m, maxIPs); err != nil {
+		return fmt.Errorf("--max-ips: %w", err)
+	}
 	requestTimeout = 4 * time.Minute // for the REALITY site checks
 	c, _, err := api()
 	if err != nil {
 		return err
 	}
-	return applyMigration(ctx, c, m, o)
+	return applyMigration(ctx, c, m, o, *o.yes || len(maxIPs) > 0)
 }
 
-func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyOptions) error {
+// applyMigration makes what the file lists. limitsSettled says not to ask
+// about the devices' limits on source addresses.
+func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyOptions, limitsSettled bool) error {
 	hosts := map[string]client.Host{}
 	host := func(name string) (client.Host, error) {
 		if h, ok := hosts[name]; ok {
@@ -729,8 +743,15 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 	if err := checkMigratedRoom(ctx, c, m, host); err != nil {
 		return err
 	}
+	limits, err := migratedLimits(ctx, c, m)
+	if err != nil {
+		return err
+	}
 	sharedSites, err := checkMigratedSites(ctx, c, m, host, *o.shared)
 	if err != nil {
+		return err
+	}
+	if err := chooseMaxIPs(m, limits, limitsSettled); err != nil {
 		return err
 	}
 	// Nodes, by name.
@@ -885,7 +906,7 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		routeIDs[mr.Name] = r.Id
 	}
 	// Subscribers, devices, assignments and imported credentials.
-	for _, ms := range m.Subscribers {
+	for i, ms := range m.Subscribers {
 		sub, err := resolveSubscriber(ctx, c, ms.Name)
 		if err == nil {
 			fmt.Printf("subscriber %s exists; its devices are added to it\n", ms.Name)
@@ -900,13 +921,26 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 		if err != nil {
 			return err
 		}
+		// The limits come before the devices' routes: from then on a device
+		// can connect where its listener is enabled already.
+		own := limits[i].own()
+		if own != nil {
+			if err := createMaxIPs(ctx, c, sub.Id, nil, *own); err != nil {
+				return fmt.Errorf("subscriber %s: %w", ms.Name, err)
+			}
+		}
 		next := cur.Items
-		for _, md := range ms.Devices {
+		for j, md := range ms.Devices {
 			dev, err := resolveDevice(ctx, c, sub, md.Name)
 			if err != nil {
 				key := uuid.NewString()
 				dev, err = decode[client.Credential](c.CreateCredential(ctx, sub.Id, &client.CreateCredentialParams{IdempotencyKey: &key}, client.CredentialCreate{Name: md.Name}))
 				if err != nil {
+					return fmt.Errorf("device %s/%s: %w", ms.Name, md.Name, err)
+				}
+			}
+			if d := limits[i].devices[j]; own == nil && d.limit() != d.now {
+				if err := createMaxIPs(ctx, c, sub.Id, &dev.Id, d.limit()); err != nil {
 					return fmt.Errorf("device %s/%s: %w", ms.Name, md.Name, err)
 				}
 			}
@@ -942,7 +976,15 @@ func applyMigration(ctx context.Context, c *client.Client, m Migration, o applyO
 			fmt.Println("  " + s)
 		}
 	}
-	fmt.Println("one credential is one device: where several people or devices share one, a limit on sources counts them together (catboatctl quotas set --max-ips, 2 in a new quota unless you set it)")
+	if len(limits) > 0 {
+		var all []migratedDevice
+		for _, s := range limits {
+			all = append(all, s.devices...)
+		}
+		fmt.Println("how many source addresses a device may use at once, from its first connection to Catboat, with or without a quota:")
+		printMaxIPs(all)
+		fmt.Println("  one login is one device, however many people or devices share it. To change its limit: catboatctl quotas set --subscriber S --max-ips N (0: no limit), with --device D where the device has a quota of its own")
+	}
 	fmt.Println("next, a Host at a time, when you are ready to move its clients over:")
 	byHost := map[string][]string{}
 	var hostOrder []string

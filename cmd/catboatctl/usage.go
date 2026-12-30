@@ -311,7 +311,7 @@ func cmdQuotaSet(ctx context.Context, args []string) error {
 	hard := optFlag(fs, "hard-limit", "quota bytes per period, or none")
 	soft := optFlag(fs, "soft-limit", "warning level, or none")
 	maxDev := optFlag(fs, "max-devices", "devices the subscriber may hold, or none")
-	maxIPs := optFlag(fs, "max-ips", "sources one device may use at once per Host (0: no limit)")
+	maxIPs := optFlag(fs, "max-ips", "source addresses one device may use at once on a Host (0: no limit); a device without a quota may use 2")
 	exp := optFlag(fs, "expires-at", "when the service ends, or with --device the device: RFC 3339, or none; a later end starts one that expired again")
 	if _, err := parse(fs, args); err != nil {
 		return err

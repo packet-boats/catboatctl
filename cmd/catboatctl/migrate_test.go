@@ -208,8 +208,12 @@ func TestMigratePlanFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "2 listeners, 1 Node, 3 routes, 3 devices") || !strings.Contains(text, "--confirm-unencrypted, then delete it") || !strings.Contains(text, "with --yes it doesn't") {
+	if !strings.Contains(text, "2 listeners, 1 Node, 3 routes, 3 devices") || !strings.Contains(text, "--confirm-unencrypted, then delete it") || !strings.Contains(text, "with --yes it doesn't") ||
+		!strings.Contains(text, "each device may use 2 source addresses at once on a Host, and the old server had no such limit") {
 		t.Errorf("output\n%s", text)
+	}
+	if b, _ := os.ReadFile(out); strings.Count(string(b), `"max_ips": 2`) != 3 {
+		t.Errorf("the file does not show each device's limit:\n%s", b)
 	}
 	fi, err := os.Stat(out)
 	if err != nil || fi.Mode().Perm() != 0o600 {
@@ -348,6 +352,7 @@ type migrationServer struct {
 	ports     map[string]any // the Host's places for routes, on a single Host
 	probes    []string
 	updates   []string // of listeners, as sent
+	quotas    []client.Quota
 }
 
 func newMigrationServer(t *testing.T) *migrationServer {
@@ -541,6 +546,33 @@ func newMigrationServer(t *testing.T) *migrationServer {
 		s.assigned[uuid.MustParse(r.PathValue("id"))] = as.Items
 		send(w, 200, as)
 	}))
+	mux.HandleFunc("GET /v1/quotas", lock(func(w http.ResponseWriter, r *http.Request) {
+		items := []client.Quota{}
+		for _, q := range s.quotas {
+			if q.SubscriberId.String() == r.URL.Query().Get("subscriber_id") {
+				items = append(items, q)
+			}
+		}
+		send(w, 200, map[string]any{"items": items})
+	}))
+	mux.HandleFunc("POST /v1/quotas", lock(func(w http.ResponseWriter, r *http.Request) {
+		var b client.QuotaWrite
+		raw, _ := io.ReadAll(r.Body)
+		json.Unmarshal(raw, &b)
+		if len(s.assigned[b.SubscriberId]) > 0 && b.CredentialId == nil {
+			t.Errorf("a quota for subscriber %s after its devices' routes", b.SubscriberId)
+		}
+		if b.CredentialId != nil && slices.ContainsFunc(s.assigned[b.SubscriberId], func(a client.Assignment) bool { return a.CredentialId == *b.CredentialId }) {
+			t.Errorf("a quota for device %s after its routes", *b.CredentialId)
+		}
+		q := client.Quota{Id: uuid.New(), Scope: client.QuotaScopeSubscriber, SubscriberId: b.SubscriberId, CredentialId: b.CredentialId,
+			Period: client.Monthly, MaxIpsPerDevice: *b.MaxIpsPerDevice, Revision: 1}
+		if b.CredentialId != nil {
+			q.Scope = client.QuotaScopeCredential
+		}
+		s.quotas = append(s.quotas, q)
+		send(w, 201, q)
+	}))
 	mux.HandleFunc("PUT /v1/subscribers/{id}/credentials/{cred}/routes/{route}/imported-credential", lock(func(w http.ResponseWriter, r *http.Request) {
 		b := body(r)
 		sub := uuid.MustParse(r.PathValue("id"))
@@ -685,15 +717,17 @@ func TestMigrateApplyAsks(t *testing.T) {
 		t.Errorf("nobody to answer: %v\n%s", err, out)
 	}
 	s.madeNothing(t)
-	answer(t, "y\n")
+	// The first question is about the devices' limits on source addresses,
+	// until they are imported.
+	answer(t, "\ny\n")
 	if out, err := apply(); err == nil || !strings.Contains(err.Error(), "--yes") || s.applies != 1 {
 		t.Errorf("one answer for three routes: %v, %d applied\n%s", err, s.applies, out)
 	}
-	answer(t, "y\nn\n")
+	answer(t, "\ny\nn\n")
 	if out, err := apply(); err == nil || strings.Contains(err.Error(), "--yes") || s.applies != 2 {
 		t.Errorf("no: %v, %d applied\n%s", err, s.applies, out)
 	}
-	answer(t, "yes\n")
+	answer(t, "\nyes\n")
 	if out, err := apply(); err != nil || s.applies != 3 {
 		t.Errorf("%v, %d applied\n%s", err, s.applies, out)
 	}

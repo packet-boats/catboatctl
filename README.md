@@ -343,7 +343,8 @@ before, so clients don't need new configurations.
 ```sh
 # On your own machine, with a copy of each server's configuration
 catboatctl migrate plan --from-singbox vps-a=old-a.json --from-singbox vps-b=old-b.json --out migration.json
-# Read the notes it prints, then check and edit migration.json (it holds keys: mode 0600)
+# Read the notes it prints, then check and edit migration.json (it holds keys: mode 0600);
+# max_ips says how many source addresses each device may use at once
 catboatctl migrate apply migration.json --confirm-unencrypted   # listeners stay disabled; routes, devices and credentials are set up
 # A Host at a time, when you are ready to move its clients
 catboatctl listeners update vps-a-vless-443 --enable
@@ -390,14 +391,24 @@ and lists what clients will notice at the end:
   serve other sites, as on most CDNs, `--confirm-shared-address` keeps the
   site, and clients don't change. Anyone who finds the entry can then reach
   those sites through the Host.
+- A device may use 2 source addresses at once on a Host unless you set another
+  number, whether or not it has a quota. The old server had no such limit, and
+  a login that several people or devices share is one device, so the
+  connections from the addresses that came last are closed, and their apps
+  don't say why. Set `max_ips` on the device in the file, or pass `--max-ips
+  DEVICE=N`, or `--max-ips N` for every device (0: no limit). Without
+  `--max-ips` or `--yes`, `migrate apply` shows the limits and asks before it
+  makes anything. A limit other than 2 becomes the subscriber's quota, or the
+  device's own where the subscriber has other devices or a quota already.
+  Devices that an earlier run imported keep theirs: change it with `quotas set`.
 - A Host has 40 places: each route takes one there, and each VLESS + REALITY
   listener one more. When the file needs more than a Host has left,
   `migrate apply` stops before making anything.
 
-`migrate apply` asks before it applies each route's plan. `--yes` applies
-them without asking, which a run without a terminal needs, such as in a
-script or over `ssh` without `-t`; without it such a run stops before making
-anything.
+`migrate apply` asks whether to keep the limits on source addresses, and
+before it applies each route's plan. `--yes` goes on without asking, which a
+run without a terminal needs, such as in a script or over `ssh` without `-t`;
+without it such a run stops before making anything.
 
 `listeners apply` plans every pending listener change on the Host. When
 another process holds a port, the plan names it and its systemd unit.
@@ -408,12 +419,12 @@ reconnect, and connections open at the switch are dropped. Services in
 containers can't be taken over: stop them first.
 
 A device with an imported credential shows it as imported. Several clients
-that shared one credential are one device to Catboat, with one device slot
-and one usage. Rotating a device's key, or `devices revert-credential`, moves
-it to a key Catboat derives, and the old one keeps working for the usual
-grace. `devices import-credential` imports one value by hand. A Shadowsocks
-2022 inbound with a single key (no users) becomes a single-key listener
-(Preview), which serves one device on one route.
+that shared one credential are one device to Catboat, with one device slot,
+one usage and one limit on source addresses. Rotating a device's key, or
+`devices revert-credential`, moves it to a key Catboat derives, and the old
+one keeps working for the usual grace. `devices import-credential` imports one
+value by hand. A Shadowsocks 2022 inbound with a single key (no users) becomes
+a single-key listener (Preview), which serves one device on one route.
 
 ### Routes for many subscribers
 
