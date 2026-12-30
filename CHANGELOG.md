@@ -4,7 +4,7 @@ What changed in `catboatctl`, newest first. Pre-releases before 1.0.0 (`-alpha.N
 
 ## 1.1.0-beta.1
 
-For `catboat-server` 1.1.0-beta.1, which ships it.
+The third test version of 1.1, published as a pre-release, for `catboat-server` 1.1.0-beta.1, which ships it.
 
 ### Added
 
