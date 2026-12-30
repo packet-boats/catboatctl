@@ -88,3 +88,44 @@ func TestNodeImportHTTP(t *testing.T) {
 		t.Errorf("unknown type: %v", err)
 	}
 }
+
+// TestNodeAddHostWaits adds a dialing Host to a proxy another Host already
+// reaches: the Node stays ready, and --wait waits for the new Host's probe.
+func TestNodeAddHostWaits(t *testing.T) {
+	const a, b, node = "00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b", "00000000-0000-4000-8000-000000000002"
+	reply := func(w http.ResponseWriter, v string) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, v)
+	}
+	shown := func(status, state string) string {
+		return `{"id":"` + node + `","name":"socks-c","type":"external.socks","endpoint":{"host":"198.51.100.40","port":1080},"has_auth":true,"status":"ready",
+			"dial_hosts":[{"host_id":"` + b + `","host_name":"vps-b","status":"ready","routes":2,"capabilities":{"tcp_connect":{"state":"verified"}}},
+				{"host_id":"` + a + `","host_name":"vps-a","status":"` + status + `","routes":0,"capabilities":{"tcp_connect":{"state":"` + state + `"}}}]}`
+	}
+	asked := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/hosts", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, `{"total":1,"items":[{"id":"`+a+`","name":"vps-a","status":"ready","desired_revision":1,"observed_revision":1,"engine":{}}]}`)
+	})
+	mux.HandleFunc("GET /v1/nodes", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, `{"total":1,"items":[`+shown("ready", "verified")+`]}`)
+	})
+	mux.HandleFunc("PUT /v1/nodes/{id}/dial-hosts/{host}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, shown("probing", "unknown"))
+	})
+	mux.HandleFunc("GET /v1/nodes/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if asked++; asked == 1 {
+			reply(w, shown("probing", "unknown"))
+			return
+		}
+		reply(w, shown("ready", "verified"))
+	})
+	pinnedServer(t, mux)
+	out, err := stdout(t, func() error { return cmdNodeAddHost(context.Background(), []string{"socks-c", "vps-a", "--wait"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != 2 || !strings.Contains(out, "from vps-a  ready  0 routes") {
+		t.Errorf("asked %d times, printed\n%s", asked, out)
+	}
+}

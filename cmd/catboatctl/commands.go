@@ -797,9 +797,21 @@ func cmdNodeImport(ctx context.Context, args []string) error {
 	return nil
 }
 
-func waitProbe(ctx context.Context, c *client.Client, n client.Node) (client.Node, error) {
+// waitProbe waits, for 2 minutes at most, while a Node is probed: from the
+// dialing Host given, or without one until the Node's own status is known.
+// A Node that one Host reaches is ready while another still probes it, so
+// its status says nothing about a Host that was just added.
+func waitProbe(ctx context.Context, c *client.Client, n client.Node, host ...uuid.UUID) (client.Node, error) {
+	probing := func() bool {
+		if len(host) == 0 {
+			return n.Status == client.NodeStatusProbing
+		}
+		return slices.ContainsFunc(n.DialHosts, func(d client.NodeDialHost) bool {
+			return d.HostId == host[0] && string(d.Status) == string(client.NodeStatusProbing)
+		})
+	}
 	deadline := time.Now().Add(2 * time.Minute)
-	for n.Status == client.NodeStatusProbing && time.Now().Before(deadline) {
+	for probing() && time.Now().Before(deadline) {
 		if err := sleep(ctx, time.Second); err != nil {
 			return n, err
 		}
@@ -968,7 +980,7 @@ func cmdNodeAddHost(ctx context.Context, args []string) error {
 		return err
 	}
 	if *wait {
-		if n, err = waitProbe(ctx, c, n); err != nil {
+		if n, err = waitProbe(ctx, c, n, h.Id); err != nil {
 			return err
 		}
 	}
@@ -1023,18 +1035,19 @@ func cmdNodeProbe(ctx context.Context, args []string) error {
 		return err
 	}
 	var p client.ProbeNodeParams
+	var of []uuid.UUID
 	if *from != "" {
 		h, err := dialHostOf(ctx, c, n, *from)
 		if err != nil {
 			return err
 		}
-		p.HostId = &h
+		p.HostId, of = &h, []uuid.UUID{h}
 	}
 	if n, err = decode[client.Node](c.ProbeNode(ctx, n.Id, &p)); err != nil {
 		return err
 	}
 	if *wait {
-		if n, err = waitProbe(ctx, c, n); err != nil {
+		if n, err = waitProbe(ctx, c, n, of...); err != nil {
 			return err
 		}
 	}

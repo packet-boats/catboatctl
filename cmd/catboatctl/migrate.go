@@ -1083,7 +1083,7 @@ func noUDP(ctx context.Context, c *client.Client, h client.Host, node string) (s
 	if err != nil {
 		return "", err
 	}
-	if n, err = waitProbe(ctx, c, n); err != nil {
+	if n, err = waitProbe(ctx, c, n, h.Id); err != nil {
 		return "", err
 	}
 	for _, d := range n.DialHosts {
